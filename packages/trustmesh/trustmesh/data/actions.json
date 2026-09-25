@@ -1,0 +1,95 @@
+{
+  "_comment": "Curated subset of the IAM action universe used by TrustMesh. It is not exhaustive; it covers the services and actions the evaluator, technique matchers, and graph builder reason about. Expanding NotAction and reporting depend on this list, so every action that can create an escalation edge must appear here. Documented in docs/evaluation-logic.md.",
+  "services": {
+    "iam": [
+      "AttachUserPolicy",
+      "AttachRolePolicy",
+      "AttachGroupPolicy",
+      "PutUserPolicy",
+      "PutRolePolicy",
+      "PutGroupPolicy",
+      "CreatePolicy",
+      "CreatePolicyVersion",
+      "SetDefaultPolicyVersion",
+      "CreateAccessKey",
+      "CreateLoginProfile",
+      "UpdateLoginProfile",
+      "CreateUser",
+      "CreateRole",
+      "PassRole",
+      "UpdateAssumeRolePolicy",
+      "AddUserToGroup",
+      "CreateServiceLinkedRole",
+      "DeleteUserPolicy",
+      "DetachUserPolicy",
+      "ListPolicies",
+      "ListAttachedUserPolicies",
+      "GetUser",
+      "GetRole",
+      "TagRole"
+    ],
+    "sts": [
+      "AssumeRole",
+      "AssumeRoleWithSAML",
+      "AssumeRoleWithWebIdentity",
+      "GetCallerIdentity"
+    ],
+    "s3": [
+      "GetObject",
+      "PutObject",
+      "DeleteObject",
+      "ListBucket",
+      "GetBucketPolicy",
+      "PutBucketPolicy",
+      "GetObjectVersion"
+    ],
+    "lambda": [
+      "CreateFunction",
+      "UpdateFunctionCode",
+      "UpdateFunctionConfiguration",
+      "InvokeFunction",
+      "AddPermission",
+      "GetFunction"
+    ],
+    "ec2": [
+      "RunInstances",
+      "CreateKeyPair",
+      "DescribeInstances",
+      "TerminateInstances"
+    ],
+    "kms": [
+      "Decrypt",
+      "Encrypt",
+      "GenerateDataKey",
+      "CreateGrant",
+      "PutKeyPolicy",
+      "DescribeKey"
+    ],
+    "secretsmanager": [
+      "GetSecretValue",
+      "PutSecretValue",
+      "DescribeSecret"
+    ],
+    "ssm": [
+      "SendCommand",
+      "StartSession",
+      "GetParameter",
+      "GetParameters"
+    ],
+    "cloudformation": [
+      "CreateStack",
+      "UpdateStack",
+      "SetStackPolicy"
+    ],
+    "glue": [
+      "CreateDevEndpoint",
+      "UpdateDevEndpoint",
+      "CreateJob"
+    ],
+    "datapipeline": [
+      "CreatePipeline",
+      "PutPipelineDefinition",
+      "ActivatePipeline"
+    ]
+  }
+}

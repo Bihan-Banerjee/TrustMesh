@@ -1,17 +1,22 @@
-//! Case-insensitive glob matcher for IAM action and ARN patterns.
+//! Glob matcher for IAM action and ARN patterns.
 //!
 //! Supports `*` (zero or more characters) and `?` (exactly one character), the
 //! only wildcards IAM policy strings use. The algorithm is the classic linear
 //! backtracking glob match: O(n * m) worst case but effectively linear on real
-//! IAM strings, and it allocates nothing.
+//! IAM strings, and it allocates only when case-folding is requested.
+//!
+//! Action strings are compared case-insensitively (matching IAM), while ARNs are
+//! compared case-sensitively. The `case_insensitive` flag selects which.
 
-/// Case-insensitive wildcard match.
-pub fn wildcard_match_ci(pattern: &str, text: &str) -> bool {
-    // Compare over ASCII-lowercased byte iterators. IAM action and service names
-    // are ASCII, so byte-level lowercasing is correct and avoids allocation.
-    let pat: Vec<u8> = pattern.bytes().map(|b| b.to_ascii_lowercase()).collect();
-    let txt: Vec<u8> = text.bytes().map(|b| b.to_ascii_lowercase()).collect();
-    glob_match(&pat, &txt)
+/// Match `pattern` against `text`, optionally case-insensitively.
+pub fn wildcard_match(pattern: &str, text: &str, case_insensitive: bool) -> bool {
+    if case_insensitive {
+        let pat: Vec<u8> = pattern.bytes().map(|b| b.to_ascii_lowercase()).collect();
+        let txt: Vec<u8> = text.bytes().map(|b| b.to_ascii_lowercase()).collect();
+        glob_match(&pat, &txt)
+    } else {
+        glob_match(pattern.as_bytes(), text.as_bytes())
+    }
 }
 
 fn glob_match(pat: &[u8], txt: &[u8]) -> bool {
@@ -48,32 +53,46 @@ fn glob_match(pat: &[u8], txt: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::wildcard_match_ci;
+    use super::wildcard_match;
+
+    fn ci(pattern: &str, text: &str) -> bool {
+        wildcard_match(pattern, text, true)
+    }
+
+    fn cs(pattern: &str, text: &str) -> bool {
+        wildcard_match(pattern, text, false)
+    }
 
     #[test]
     fn exact_and_case_insensitive() {
-        assert!(wildcard_match_ci("s3:GetObject", "s3:getobject"));
-        assert!(!wildcard_match_ci("s3:GetObject", "s3:PutObject"));
+        assert!(ci("s3:GetObject", "s3:getobject"));
+        assert!(!ci("s3:GetObject", "s3:PutObject"));
+    }
+
+    #[test]
+    fn case_sensitive_for_arns() {
+        assert!(cs("arn:aws:s3:::bucket/*", "arn:aws:s3:::bucket/key"));
+        assert!(!cs("arn:aws:s3:::Bucket/*", "arn:aws:s3:::bucket/key"));
     }
 
     #[test]
     fn star_wildcard() {
-        assert!(wildcard_match_ci("s3:*", "s3:GetObject"));
-        assert!(wildcard_match_ci("s3:Get*", "s3:GetObject"));
-        assert!(!wildcard_match_ci("s3:Get*", "s3:PutObject"));
-        assert!(wildcard_match_ci("*", "iam:PassRole"));
-        assert!(wildcard_match_ci("iam:*Role", "iam:PassRole"));
+        assert!(ci("s3:*", "s3:GetObject"));
+        assert!(ci("s3:Get*", "s3:GetObject"));
+        assert!(!ci("s3:Get*", "s3:PutObject"));
+        assert!(ci("*", "iam:PassRole"));
+        assert!(ci("iam:*Role", "iam:PassRole"));
     }
 
     #[test]
     fn question_wildcard() {
-        assert!(wildcard_match_ci("s3:GetObjec?", "s3:GetObject"));
-        assert!(!wildcard_match_ci("s3:GetObjec?", "s3:GetObjects"));
+        assert!(ci("s3:GetObjec?", "s3:GetObject"));
+        assert!(!ci("s3:GetObjec?", "s3:GetObjects"));
     }
 
     #[test]
     fn empty_star_matches() {
-        assert!(wildcard_match_ci("s3:GetObject*", "s3:GetObject"));
-        assert!(wildcard_match_ci("*s3:GetObject", "s3:GetObject"));
+        assert!(ci("s3:GetObject*", "s3:GetObject"));
+        assert!(ci("*s3:GetObject", "s3:GetObject"));
     }
 }

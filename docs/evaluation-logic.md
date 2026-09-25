@@ -5,8 +5,8 @@ it does not understand. Anything unsupported is surfaced (an edge marked
 conditional, or a documented gap), never dropped. This page tracks the exact
 coverage so findings can be trusted and their limits stated plainly.
 
-This is a living document. Phase 0 records the intended contract; Phase 1 fills
-in each row as the evaluator implements it.
+This is a living document. Phase 1 implemented the evaluator; the tables below
+now record what actually ships.
 
 ## Evaluation order
 
@@ -24,25 +24,32 @@ TrustMesh follows AWS's documented order:
 
 | Feature | Status |
 | --- | --- |
-| `Action` scalar or list | planned Phase 1 |
-| `NotAction` | planned Phase 1 |
+| `Action` scalar or list | supported |
+| `NotAction` | supported (complement over the action catalog) |
 | Wildcards `*` and `?` in actions | supported (Rust core + Python fallback) |
-| Service action catalog expansion (`s3:*`, `s3:Get*`) | planned Phase 1 |
-| `Resource` and `NotResource` ARN matching | planned Phase 1 |
-| ARN wildcards and variables (`${aws:username}`) | partial, documented per row |
+| Service action catalog expansion (`s3:*`, `s3:Get*`) | supported (curated catalog) |
+| `Resource` and `NotResource` ARN matching | supported (case-sensitive glob) |
+| ARN policy variables (`${aws:username}`) | not yet, treated as a literal |
 
 ## Condition operators
 
 | Operator family | Status |
 | --- | --- |
-| `StringEquals` / `StringLike` / `StringNotEquals` | planned Phase 1 |
-| `ArnLike` / `ArnEquals` | planned Phase 1 |
-| `Bool` | planned Phase 1 |
-| `IpAddress` / `NotIpAddress` | planned Phase 1 |
-| `DateGreaterThan` / `DateLessThan` | planned Phase 1 |
-| `Null` | planned Phase 1 |
-| Set operators (`ForAllValues`, `ForAnyValue`) | not yet, reported as unproven |
-| Everything else | reported as unproven (edge marked conditional) |
+| `StringEquals` / `StringLike` / `StringNotEquals` / `StringEqualsIgnoreCase` | supported |
+| `ArnLike` / `ArnEquals` / `ArnNotLike` / `ArnNotEquals` | supported |
+| `Bool` | supported |
+| `Numeric*` (Equals, LessThan, GreaterThan, and equals/negation variants) | supported |
+| `IpAddress` / `NotIpAddress` (CIDR) | supported |
+| `Date*` (Equals, LessThan, GreaterThan, and their variants) | supported |
+| `Null` | supported |
+| `...IfExists` suffix | supported |
+| Set qualifiers (`ForAllValues:`, `ForAnyValue:`) | supported |
+| Any other operator | reported as unsupported (edge marked conditional, never dropped) |
+
+When a condition key's value is not present in the analysis request context (the
+common case, since analysis has no live request), the condition is reported as
+unproven and the edge is marked conditional rather than being asserted or
+dropped.
 
 ## Principal types
 
