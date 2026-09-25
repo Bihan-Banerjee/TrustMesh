@@ -1,0 +1,22 @@
+[package]
+name = "trustmesh_core"
+version = "0.0.0"
+edition = "2021"
+description = "Performance-critical core for TrustMesh: IAM action matching and graph reachability"
+license = "MIT"
+
+[lib]
+name = "trustmesh_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+pyo3 = { version = "0.22", default-features = false, features = ["macros"] }
+
+[features]
+# Enabled by maturin when building the Python wheel. Left off for `cargo test`
+# so the test binary does not need to link libpython.
+extension-module = ["pyo3/extension-module"]
+
+[profile.release]
+lto = true
+codegen-units = 1

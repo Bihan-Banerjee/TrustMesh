@@ -1,0 +1,280 @@
+{
+  "environment_id": "starter-org",
+  "name": "TrustMesh starter organization",
+  "captured_at": "2026-09-24T00:00:00Z",
+  "accounts": [
+    {
+      "account_id": "111122223333",
+      "name": "acme-prod",
+      "scp_ids": []
+    }
+  ],
+  "identities": [
+    {
+      "identity_id": "arn:aws:iam::111122223333:user/alice",
+      "name": "alice",
+      "type": "user",
+      "account": "111122223333",
+      "tags": {
+        "team": "data"
+      },
+      "attached_policy_ids": [],
+      "inline_policies": [
+        {
+          "name": "self-service-iam",
+          "statements": [
+            {
+              "sid": "SelfAttach",
+              "effect": "Allow",
+              "actions": [
+                "iam:AttachUserPolicy",
+                "iam:ListPolicies"
+              ],
+              "not_actions": [],
+              "resources": [
+                "arn:aws:iam::111122223333:user/alice"
+              ],
+              "not_resources": [],
+              "principals": [],
+              "not_principals": [],
+              "conditions": []
+            }
+          ]
+        }
+      ],
+      "group_ids": [],
+      "trust_policy": [],
+      "externally_assumable": false
+    },
+    {
+      "identity_id": "arn:aws:iam::111122223333:role/ci-deployer",
+      "name": "ci-deployer",
+      "type": "role",
+      "account": "111122223333",
+      "tags": {},
+      "attached_policy_ids": [
+        "arn:aws:iam::111122223333:policy/ci-deployer-permissions"
+      ],
+      "inline_policies": [],
+      "group_ids": [],
+      "trust_policy": [
+        {
+          "sid": "AllowAliceAssume",
+          "effect": "Allow",
+          "actions": [
+            "sts:AssumeRole"
+          ],
+          "not_actions": [],
+          "resources": [],
+          "not_resources": [],
+          "principals": [
+            "arn:aws:iam::111122223333:user/alice"
+          ],
+          "not_principals": [],
+          "conditions": []
+        }
+      ],
+      "externally_assumable": false
+    },
+    {
+      "identity_id": "arn:aws:iam::111122223333:role/admin",
+      "name": "admin",
+      "type": "role",
+      "account": "111122223333",
+      "tags": {},
+      "attached_policy_ids": [
+        "arn:aws:iam::aws:policy/AdministratorAccess"
+      ],
+      "inline_policies": [],
+      "group_ids": [],
+      "trust_policy": [
+        {
+          "sid": "AllowCiAssume",
+          "effect": "Allow",
+          "actions": [
+            "sts:AssumeRole"
+          ],
+          "not_actions": [],
+          "resources": [],
+          "not_resources": [],
+          "principals": [
+            "arn:aws:iam::111122223333:role/ci-deployer"
+          ],
+          "not_principals": [],
+          "conditions": []
+        }
+      ],
+      "externally_assumable": false
+    },
+    {
+      "identity_id": "arn:aws:iam::111122223333:role/partner-access",
+      "name": "partner-access",
+      "type": "role",
+      "account": "111122223333",
+      "tags": {},
+      "attached_policy_ids": [
+        "arn:aws:iam::aws:policy/AdministratorAccess"
+      ],
+      "inline_policies": [],
+      "group_ids": [],
+      "trust_policy": [
+        {
+          "sid": "AllowCrossAccount",
+          "effect": "Allow",
+          "actions": [
+            "sts:AssumeRole"
+          ],
+          "not_actions": [],
+          "resources": [],
+          "not_resources": [],
+          "principals": [
+            "arn:aws:iam::999988887777:root"
+          ],
+          "not_principals": [],
+          "conditions": []
+        }
+      ],
+      "externally_assumable": true
+    }
+  ],
+  "resources": [
+    {
+      "arn": "arn:aws:s3:::acme-data-lake",
+      "name": "acme-data-lake",
+      "service": "s3",
+      "resource_type": "bucket",
+      "account": "111122223333",
+      "tags": {
+        "classification": "pii"
+      },
+      "sensitivity": "pii",
+      "resource_policy_id": "arn:aws:s3:::acme-data-lake::resource-policy"
+    },
+    {
+      "arn": "arn:aws:kms:us-east-1:111122223333:key/2f9d",
+      "name": "data-lake-cmk",
+      "service": "kms",
+      "resource_type": "key",
+      "account": "111122223333",
+      "tags": {
+        "classification": "secrets"
+      },
+      "sensitivity": "secrets"
+    }
+  ],
+  "policies": {
+    "arn:aws:iam::aws:policy/AdministratorAccess": {
+      "policy_id": "arn:aws:iam::aws:policy/AdministratorAccess",
+      "name": "AdministratorAccess",
+      "kind": "managed",
+      "version": "2012-10-17",
+      "statements": [
+        {
+          "sid": "AdminAll",
+          "effect": "Allow",
+          "actions": [
+            "*"
+          ],
+          "not_actions": [],
+          "resources": [
+            "*"
+          ],
+          "not_resources": [],
+          "principals": [],
+          "not_principals": [],
+          "conditions": []
+        }
+      ]
+    },
+    "arn:aws:iam::111122223333:policy/ci-deployer-permissions": {
+      "policy_id": "arn:aws:iam::111122223333:policy/ci-deployer-permissions",
+      "name": "ci-deployer-permissions",
+      "kind": "managed",
+      "version": "2012-10-17",
+      "statements": [
+        {
+          "sid": "PassAdminRole",
+          "effect": "Allow",
+          "actions": [
+            "iam:PassRole"
+          ],
+          "not_actions": [],
+          "resources": [
+            "arn:aws:iam::111122223333:role/admin"
+          ],
+          "not_resources": [],
+          "principals": [],
+          "not_principals": [],
+          "conditions": []
+        },
+        {
+          "sid": "CreateLambda",
+          "effect": "Allow",
+          "actions": [
+            "lambda:CreateFunction",
+            "lambda:InvokeFunction"
+          ],
+          "not_actions": [],
+          "resources": [
+            "*"
+          ],
+          "not_resources": [],
+          "principals": [],
+          "not_principals": [],
+          "conditions": []
+        }
+      ],
+      "attached_to": "arn:aws:iam::111122223333:role/ci-deployer"
+    },
+    "arn:aws:s3:::acme-data-lake::resource-policy": {
+      "policy_id": "arn:aws:s3:::acme-data-lake::resource-policy",
+      "name": "data-lake-resource-policy",
+      "kind": "resource",
+      "version": "2012-10-17",
+      "statements": [
+        {
+          "sid": "AccountWideS3",
+          "effect": "Allow",
+          "actions": [
+            "s3:*"
+          ],
+          "not_actions": [],
+          "resources": [
+            "arn:aws:s3:::acme-data-lake",
+            "arn:aws:s3:::acme-data-lake/*"
+          ],
+          "not_resources": [],
+          "principals": [
+            "arn:aws:iam::111122223333:root"
+          ],
+          "not_principals": [],
+          "conditions": []
+        }
+      ],
+      "attached_to": "arn:aws:s3:::acme-data-lake"
+    }
+  },
+  "trusts": [
+    {
+      "from_principal": "arn:aws:iam::111122223333:user/alice",
+      "to_role": "arn:aws:iam::111122223333:role/ci-deployer",
+      "sid": "AllowAliceAssume",
+      "cross_account": false,
+      "conditions": []
+    },
+    {
+      "from_principal": "arn:aws:iam::111122223333:role/ci-deployer",
+      "to_role": "arn:aws:iam::111122223333:role/admin",
+      "sid": "AllowCiAssume",
+      "cross_account": false,
+      "conditions": []
+    },
+    {
+      "from_principal": "arn:aws:iam::999988887777:root",
+      "to_role": "arn:aws:iam::111122223333:role/partner-access",
+      "sid": "AllowCrossAccount",
+      "cross_account": true,
+      "conditions": []
+    }
+  ]
+}
