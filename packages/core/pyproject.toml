@@ -1,0 +1,14 @@
+[build-system]
+requires = ["maturin>=1.5,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "trustmesh-core"
+version = "0.0.0"
+description = "Performance-critical core for TrustMesh (IAM matching and reachability)"
+requires-python = ">=3.11"
+classifiers = ["Programming Language :: Rust"]
+
+[tool.maturin]
+module-name = "trustmesh_core"
+features = ["extension-module"]

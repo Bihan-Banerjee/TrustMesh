@@ -1,0 +1,77 @@
+"""TrustMesh command-line interface.
+
+Phase 0 ships two commands: ``version`` and ``scenarios emit`` (which
+materializes the built-in synthetic environments to JSON on disk). Later phases
+add ``analyze``, ``remediate``, and ``serve`` against this same app object.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import typer
+from rich.console import Console
+from rich.table import Table
+
+from trustmesh import __version__
+from trustmesh.ingest.fixture import dump_environment
+from trustmesh.ingest.scenarios import BUILDERS
+
+app = typer.Typer(
+    add_completion=False,
+    help="Graph-based cloud IAM privilege-escalation analyzer.",
+    no_args_is_help=True,
+)
+scenarios_app = typer.Typer(help="Work with the built-in synthetic scenarios.")
+app.add_typer(scenarios_app, name="scenarios")
+
+console = Console()
+
+
+@app.command()
+def version() -> None:
+    """Print the installed TrustMesh version."""
+
+    console.print(f"trustmesh {__version__}")
+
+
+@scenarios_app.command("list")
+def scenarios_list() -> None:
+    """List the built-in synthetic scenarios."""
+
+    table = Table(title="Built-in scenarios")
+    table.add_column("name", style="cyan")
+    for name in sorted(BUILDERS):
+        table.add_row(name)
+    console.print(table)
+
+
+@scenarios_app.command("emit")
+def scenarios_emit(
+    out_dir: Path = typer.Option(
+        Path("scenarios"),
+        "--out-dir",
+        "-o",
+        help="directory to write scenario environment JSON into",
+    ),
+    name: str = typer.Option(
+        "all", "--name", "-n", help="scenario name, or 'all' for every scenario"
+    ),
+) -> None:
+    """Materialize built-in scenarios to IR-shaped JSON files."""
+
+    targets = sorted(BUILDERS) if name == "all" else [name]
+    for target in targets:
+        builder = BUILDERS.get(target)
+        if builder is None:
+            raise typer.BadParameter(f"unknown scenario: {target}")
+        environment = builder()
+        scenario_dir = out_dir / target
+        scenario_dir.mkdir(parents=True, exist_ok=True)
+        path = scenario_dir / "environment.json"
+        dump_environment(environment, path)
+        console.print(f"wrote {path}")
+
+
+if __name__ == "__main__":
+    app()
