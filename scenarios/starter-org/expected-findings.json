@@ -1,0 +1,128 @@
+{
+  "environment_id": "starter-org",
+  "findings": [
+    {
+      "risk_score": 90.0,
+      "severity": "critical",
+      "confidence": 1.0,
+      "source_id": "arn:aws:iam::111122223333:role/ci-deployer",
+      "target_id": "arn:aws:iam::111122223333:role/admin",
+      "kind": "reach-admin",
+      "length": 1,
+      "technique_ids": [
+        "sts-assume-role"
+      ],
+      "signature": [
+        "arn:aws:iam::111122223333:role/ci-deployer|can-assume|arn:aws:iam::111122223333:role/admin|sts:AssumeRole"
+      ],
+      "components": {
+        "blast_radius": 1.0,
+        "target_sensitivity": 1.0,
+        "ease": 1.0,
+        "exposure": 0.5,
+        "reachable_resource_count": 2,
+        "max_sensitivity": "secrets"
+      },
+      "narrative": "ci-deployer (role) can escalate to administrative access in 1 step. Step 1: assume role admin, allowed by statement Sid AllowCiAssume. Result: full administrative access via admin over account 111122223333."
+    },
+    {
+      "risk_score": 90.0,
+      "severity": "critical",
+      "confidence": 1.0,
+      "source_id": "arn:aws:iam::111122223333:role/ci-deployer",
+      "target_id": "arn:aws:iam::111122223333:role/admin",
+      "kind": "reach-admin",
+      "length": 1,
+      "technique_ids": [
+        "passrole-lambda"
+      ],
+      "signature": [
+        "arn:aws:iam::111122223333:role/ci-deployer|can-run-as|arn:aws:iam::111122223333:role/admin|iam:PassRole+lambda:CreateFunction"
+      ],
+      "components": {
+        "blast_radius": 1.0,
+        "target_sensitivity": 1.0,
+        "ease": 1.0,
+        "exposure": 0.5,
+        "reachable_resource_count": 2,
+        "max_sensitivity": "secrets"
+      },
+      "narrative": "ci-deployer (role) can escalate to administrative access in 1 step. Step 1: run code as role admin by passing it to a new compute resource (statement Sid PassAdminRole; statement Sid CreateLambda). Result: full administrative access via admin over account 111122223333."
+    },
+    {
+      "risk_score": 90.0,
+      "severity": "critical",
+      "confidence": 1.0,
+      "source_id": "arn:aws:iam::111122223333:user/alice",
+      "target_id": "arn:aws:iam::111122223333:user/alice",
+      "kind": "self-escalation",
+      "length": 1,
+      "technique_ids": [
+        "iam-attach-user-policy"
+      ],
+      "signature": [
+        "arn:aws:iam::111122223333:user/alice|can-attach-policy-to|arn:aws:iam::111122223333:user/alice|iam:AttachUserPolicy"
+      ],
+      "components": {
+        "blast_radius": 1.0,
+        "target_sensitivity": 1.0,
+        "ease": 1.0,
+        "exposure": 0.5,
+        "reachable_resource_count": 2,
+        "max_sensitivity": "secrets"
+      },
+      "narrative": "alice (user) can escalate to administrative access directly. Step 1: attach an administrator policy to alice via iam:AttachUserPolicy, allowed by statement Sid SelfAttach. Result: alice gains administrative access."
+    },
+    {
+      "risk_score": 83.3,
+      "severity": "critical",
+      "confidence": 1.0,
+      "source_id": "arn:aws:iam::111122223333:user/alice",
+      "target_id": "arn:aws:iam::111122223333:role/admin",
+      "kind": "reach-admin",
+      "length": 2,
+      "technique_ids": [
+        "sts-assume-role"
+      ],
+      "signature": [
+        "arn:aws:iam::111122223333:user/alice|can-assume|arn:aws:iam::111122223333:role/ci-deployer|sts:AssumeRole",
+        "arn:aws:iam::111122223333:role/ci-deployer|can-assume|arn:aws:iam::111122223333:role/admin|sts:AssumeRole"
+      ],
+      "components": {
+        "blast_radius": 1.0,
+        "target_sensitivity": 1.0,
+        "ease": 0.6667,
+        "exposure": 0.5,
+        "reachable_resource_count": 2,
+        "max_sensitivity": "secrets"
+      },
+      "narrative": "alice (user) can escalate to administrative access in 2 steps. Step 1: assume role ci-deployer, allowed by statement Sid AllowAliceAssume. Step 2: assume role admin, allowed by statement Sid AllowCiAssume. Result: full administrative access via admin over account 111122223333."
+    },
+    {
+      "risk_score": 83.3,
+      "severity": "critical",
+      "confidence": 1.0,
+      "source_id": "arn:aws:iam::111122223333:user/alice",
+      "target_id": "arn:aws:iam::111122223333:role/admin",
+      "kind": "reach-admin",
+      "length": 2,
+      "technique_ids": [
+        "sts-assume-role",
+        "passrole-lambda"
+      ],
+      "signature": [
+        "arn:aws:iam::111122223333:user/alice|can-assume|arn:aws:iam::111122223333:role/ci-deployer|sts:AssumeRole",
+        "arn:aws:iam::111122223333:role/ci-deployer|can-run-as|arn:aws:iam::111122223333:role/admin|iam:PassRole+lambda:CreateFunction"
+      ],
+      "components": {
+        "blast_radius": 1.0,
+        "target_sensitivity": 1.0,
+        "ease": 0.6667,
+        "exposure": 0.5,
+        "reachable_resource_count": 2,
+        "max_sensitivity": "secrets"
+      },
+      "narrative": "alice (user) can escalate to administrative access in 2 steps. Step 1: assume role ci-deployer, allowed by statement Sid AllowAliceAssume. Step 2: run code as role admin by passing it to a new compute resource (statement Sid PassAdminRole; statement Sid CreateLambda). Result: full administrative access via admin over account 111122223333."
+    }
+  ]
+}
