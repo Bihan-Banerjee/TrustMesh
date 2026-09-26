@@ -40,6 +40,52 @@ def version() -> None:
     console.print(f"matcher backend: {backend_name()}")
 
 
+@app.command()
+def analyze(
+    environment: Path = typer.Argument(
+        ..., help="path to an IR-shaped environment JSON file"
+    ),
+    out: Path = typer.Option(
+        None, "--out", "-o", help="write the full analysis JSON to this path"
+    ),
+) -> None:
+    """Find privilege-escalation paths in an environment."""
+
+    import json
+
+    from trustmesh.reach import analyze as run_analysis
+    from trustmesh.reach.report import result_to_dict
+
+    env = load_environment(environment)
+    result = run_analysis(env)
+
+    table = Table(title=f"Escalation paths in {env.environment_id}")
+    table.add_column("source", style="cyan")
+    table.add_column("kind")
+    table.add_column("target", style="magenta")
+    table.add_column("len", justify="right")
+    table.add_column("techniques", style="yellow")
+    table.add_column("confidence")
+    for path in result.escalation_paths:
+        table.add_row(
+            path.source_id.split("/")[-1],
+            path.kind.value,
+            path.target_id.split("/")[-1],
+            str(path.length),
+            ", ".join(path.technique_ids),
+            "conditional" if path.conditional else "proven",
+        )
+    console.print(table)
+    console.print(
+        f"{len(result.escalation_paths)} escalation paths, "
+        f"{len(result.sensitive_access)} sensitive-resource findings"
+    )
+
+    if out is not None:
+        out.write_text(json.dumps(result_to_dict(result), indent=2), encoding="utf-8")
+        console.print(f"wrote {out}")
+
+
 @graph_app.command("build")
 def graph_build(
     environment: Path = typer.Argument(

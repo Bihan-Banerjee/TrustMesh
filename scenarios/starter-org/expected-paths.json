@@ -1,0 +1,335 @@
+{
+  "environment_id": "starter-org",
+  "escalation_paths": [
+    {
+      "source_id": "arn:aws:iam::111122223333:role/ci-deployer",
+      "target_id": "arn:aws:iam::111122223333:role/admin",
+      "kind": "reach-admin",
+      "length": 1,
+      "conditional": false,
+      "technique_ids": [
+        "sts-assume-role"
+      ],
+      "signature": [
+        "arn:aws:iam::111122223333:role/ci-deployer|can-assume|arn:aws:iam::111122223333:role/admin|sts:AssumeRole"
+      ],
+      "edges": [
+        {
+          "src": "arn:aws:iam::111122223333:role/ci-deployer",
+          "dst": "arn:aws:iam::111122223333:role/admin",
+          "verb": "can-assume",
+          "action": "sts:AssumeRole",
+          "confidence": "proven",
+          "granted_by": [
+            {
+              "policy_id": "arn:aws:iam::111122223333:role/admin::trust",
+              "sid": "AllowCiAssume",
+              "kind": "trust"
+            }
+          ],
+          "gating_conditions": []
+        }
+      ]
+    },
+    {
+      "source_id": "arn:aws:iam::111122223333:role/ci-deployer",
+      "target_id": "arn:aws:iam::111122223333:role/admin",
+      "kind": "reach-admin",
+      "length": 1,
+      "conditional": false,
+      "technique_ids": [
+        "passrole-lambda"
+      ],
+      "signature": [
+        "arn:aws:iam::111122223333:role/ci-deployer|can-run-as|arn:aws:iam::111122223333:role/admin|iam:PassRole+lambda:CreateFunction"
+      ],
+      "edges": [
+        {
+          "src": "arn:aws:iam::111122223333:role/ci-deployer",
+          "dst": "arn:aws:iam::111122223333:role/admin",
+          "verb": "can-run-as",
+          "action": "iam:PassRole+lambda:CreateFunction",
+          "confidence": "proven",
+          "granted_by": [
+            {
+              "policy_id": "arn:aws:iam::111122223333:policy/ci-deployer-permissions",
+              "sid": "PassAdminRole",
+              "kind": "managed"
+            },
+            {
+              "policy_id": "arn:aws:iam::111122223333:policy/ci-deployer-permissions",
+              "sid": "CreateLambda",
+              "kind": "managed"
+            }
+          ],
+          "gating_conditions": []
+        }
+      ]
+    },
+    {
+      "source_id": "arn:aws:iam::111122223333:user/alice",
+      "target_id": "arn:aws:iam::111122223333:user/alice",
+      "kind": "self-escalation",
+      "length": 1,
+      "conditional": false,
+      "technique_ids": [
+        "iam-attach-user-policy"
+      ],
+      "signature": [
+        "arn:aws:iam::111122223333:user/alice|can-attach-policy-to|arn:aws:iam::111122223333:user/alice|iam:AttachUserPolicy"
+      ],
+      "edges": [
+        {
+          "src": "arn:aws:iam::111122223333:user/alice",
+          "dst": "arn:aws:iam::111122223333:user/alice",
+          "verb": "can-attach-policy-to",
+          "action": "iam:AttachUserPolicy",
+          "confidence": "proven",
+          "granted_by": [
+            {
+              "policy_id": "arn:aws:iam::111122223333:user/alice::self-service-iam",
+              "sid": "SelfAttach",
+              "kind": "inline"
+            }
+          ],
+          "gating_conditions": []
+        }
+      ]
+    },
+    {
+      "source_id": "arn:aws:iam::111122223333:user/alice",
+      "target_id": "arn:aws:iam::111122223333:role/admin",
+      "kind": "reach-admin",
+      "length": 2,
+      "conditional": false,
+      "technique_ids": [
+        "sts-assume-role"
+      ],
+      "signature": [
+        "arn:aws:iam::111122223333:user/alice|can-assume|arn:aws:iam::111122223333:role/ci-deployer|sts:AssumeRole",
+        "arn:aws:iam::111122223333:role/ci-deployer|can-assume|arn:aws:iam::111122223333:role/admin|sts:AssumeRole"
+      ],
+      "edges": [
+        {
+          "src": "arn:aws:iam::111122223333:user/alice",
+          "dst": "arn:aws:iam::111122223333:role/ci-deployer",
+          "verb": "can-assume",
+          "action": "sts:AssumeRole",
+          "confidence": "proven",
+          "granted_by": [
+            {
+              "policy_id": "arn:aws:iam::111122223333:role/ci-deployer::trust",
+              "sid": "AllowAliceAssume",
+              "kind": "trust"
+            }
+          ],
+          "gating_conditions": []
+        },
+        {
+          "src": "arn:aws:iam::111122223333:role/ci-deployer",
+          "dst": "arn:aws:iam::111122223333:role/admin",
+          "verb": "can-assume",
+          "action": "sts:AssumeRole",
+          "confidence": "proven",
+          "granted_by": [
+            {
+              "policy_id": "arn:aws:iam::111122223333:role/admin::trust",
+              "sid": "AllowCiAssume",
+              "kind": "trust"
+            }
+          ],
+          "gating_conditions": []
+        }
+      ]
+    },
+    {
+      "source_id": "arn:aws:iam::111122223333:user/alice",
+      "target_id": "arn:aws:iam::111122223333:role/admin",
+      "kind": "reach-admin",
+      "length": 2,
+      "conditional": false,
+      "technique_ids": [
+        "sts-assume-role",
+        "passrole-lambda"
+      ],
+      "signature": [
+        "arn:aws:iam::111122223333:user/alice|can-assume|arn:aws:iam::111122223333:role/ci-deployer|sts:AssumeRole",
+        "arn:aws:iam::111122223333:role/ci-deployer|can-run-as|arn:aws:iam::111122223333:role/admin|iam:PassRole+lambda:CreateFunction"
+      ],
+      "edges": [
+        {
+          "src": "arn:aws:iam::111122223333:user/alice",
+          "dst": "arn:aws:iam::111122223333:role/ci-deployer",
+          "verb": "can-assume",
+          "action": "sts:AssumeRole",
+          "confidence": "proven",
+          "granted_by": [
+            {
+              "policy_id": "arn:aws:iam::111122223333:role/ci-deployer::trust",
+              "sid": "AllowAliceAssume",
+              "kind": "trust"
+            }
+          ],
+          "gating_conditions": []
+        },
+        {
+          "src": "arn:aws:iam::111122223333:role/ci-deployer",
+          "dst": "arn:aws:iam::111122223333:role/admin",
+          "verb": "can-run-as",
+          "action": "iam:PassRole+lambda:CreateFunction",
+          "confidence": "proven",
+          "granted_by": [
+            {
+              "policy_id": "arn:aws:iam::111122223333:policy/ci-deployer-permissions",
+              "sid": "PassAdminRole",
+              "kind": "managed"
+            },
+            {
+              "policy_id": "arn:aws:iam::111122223333:policy/ci-deployer-permissions",
+              "sid": "CreateLambda",
+              "kind": "managed"
+            }
+          ],
+          "gating_conditions": []
+        }
+      ]
+    }
+  ],
+  "sensitive_access": [
+    {
+      "source_id": "arn:aws:iam::111122223333:role/ci-deployer",
+      "resource_arn": "arn:aws:kms:us-east-1:111122223333:key/2f9d",
+      "sensitivity": "secrets",
+      "conditional": false,
+      "via": [
+        {
+          "src": "arn:aws:iam::111122223333:role/ci-deployer",
+          "dst": "arn:aws:iam::111122223333:role/admin",
+          "verb": "can-assume",
+          "action": "sts:AssumeRole",
+          "confidence": "proven",
+          "granted_by": [
+            {
+              "policy_id": "arn:aws:iam::111122223333:role/admin::trust",
+              "sid": "AllowCiAssume",
+              "kind": "trust"
+            }
+          ],
+          "gating_conditions": []
+        }
+      ],
+      "access_edge": {
+        "src": "arn:aws:iam::111122223333:role/admin",
+        "dst": "arn:aws:kms:us-east-1:111122223333:key/2f9d",
+        "verb": "can-access",
+        "action": "kms:Decrypt",
+        "confidence": "proven",
+        "granted_by": [
+          {
+            "policy_id": "arn:aws:iam::aws:policy/AdministratorAccess",
+            "sid": "AdminAll",
+            "kind": "managed"
+          }
+        ],
+        "gating_conditions": []
+      }
+    },
+    {
+      "source_id": "arn:aws:iam::111122223333:role/ci-deployer",
+      "resource_arn": "arn:aws:s3:::acme-data-lake",
+      "sensitivity": "pii",
+      "conditional": false,
+      "via": [],
+      "access_edge": {
+        "src": "arn:aws:iam::111122223333:role/ci-deployer",
+        "dst": "arn:aws:s3:::acme-data-lake",
+        "verb": "can-access",
+        "action": "s3:GetObject",
+        "confidence": "proven",
+        "granted_by": [
+          {
+            "policy_id": "arn:aws:s3:::acme-data-lake::resource-policy",
+            "sid": "AccountWideS3",
+            "kind": "resource"
+          }
+        ],
+        "gating_conditions": []
+      }
+    },
+    {
+      "source_id": "arn:aws:iam::111122223333:user/alice",
+      "resource_arn": "arn:aws:kms:us-east-1:111122223333:key/2f9d",
+      "sensitivity": "secrets",
+      "conditional": false,
+      "via": [
+        {
+          "src": "arn:aws:iam::111122223333:user/alice",
+          "dst": "arn:aws:iam::111122223333:role/ci-deployer",
+          "verb": "can-assume",
+          "action": "sts:AssumeRole",
+          "confidence": "proven",
+          "granted_by": [
+            {
+              "policy_id": "arn:aws:iam::111122223333:role/ci-deployer::trust",
+              "sid": "AllowAliceAssume",
+              "kind": "trust"
+            }
+          ],
+          "gating_conditions": []
+        },
+        {
+          "src": "arn:aws:iam::111122223333:role/ci-deployer",
+          "dst": "arn:aws:iam::111122223333:role/admin",
+          "verb": "can-assume",
+          "action": "sts:AssumeRole",
+          "confidence": "proven",
+          "granted_by": [
+            {
+              "policy_id": "arn:aws:iam::111122223333:role/admin::trust",
+              "sid": "AllowCiAssume",
+              "kind": "trust"
+            }
+          ],
+          "gating_conditions": []
+        }
+      ],
+      "access_edge": {
+        "src": "arn:aws:iam::111122223333:role/admin",
+        "dst": "arn:aws:kms:us-east-1:111122223333:key/2f9d",
+        "verb": "can-access",
+        "action": "kms:Decrypt",
+        "confidence": "proven",
+        "granted_by": [
+          {
+            "policy_id": "arn:aws:iam::aws:policy/AdministratorAccess",
+            "sid": "AdminAll",
+            "kind": "managed"
+          }
+        ],
+        "gating_conditions": []
+      }
+    },
+    {
+      "source_id": "arn:aws:iam::111122223333:user/alice",
+      "resource_arn": "arn:aws:s3:::acme-data-lake",
+      "sensitivity": "pii",
+      "conditional": false,
+      "via": [],
+      "access_edge": {
+        "src": "arn:aws:iam::111122223333:user/alice",
+        "dst": "arn:aws:s3:::acme-data-lake",
+        "verb": "can-access",
+        "action": "s3:GetObject",
+        "confidence": "proven",
+        "granted_by": [
+          {
+            "policy_id": "arn:aws:s3:::acme-data-lake::resource-policy",
+            "sid": "AccountWideS3",
+            "kind": "resource"
+          }
+        ],
+        "gating_conditions": []
+      }
+    }
+  ]
+}

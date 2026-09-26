@@ -8,9 +8,14 @@ Account `111122223333` (acme-prod). External account `999988887777` (partner).
 
 ## Seeded escalation setups (expected findings)
 
-These are the paths the Phase 2 reachability engine must find. Once the engine
-exists, the exact expected paths are pinned in `expected-paths.json` in this
-directory and compared in CI.
+These are the paths the reachability engine finds. The exact expected output is
+pinned in `expected-paths.json` in this directory and compared by the golden test
+`tests/reach/test_golden.py`. Regenerate it deliberately only when a change to the
+engine is intended:
+
+```
+trustmesh analyze scenarios/starter-org/environment.json -o scenarios/starter-org/expected-paths.json
+```
 
 1. Self-attach to admin.
    `user/alice` has inline `SelfAttach` allowing `iam:AttachUserPolicy` on
