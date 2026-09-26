@@ -14,7 +14,7 @@ from rich.console import Console
 from rich.table import Table
 
 from trustmesh import __version__
-from trustmesh.ingest.fixture import dump_environment
+from trustmesh.ingest.fixture import dump_environment, load_environment
 from trustmesh.ingest.scenarios import BUILDERS
 
 app = typer.Typer(
@@ -24,6 +24,8 @@ app = typer.Typer(
 )
 scenarios_app = typer.Typer(help="Work with the built-in synthetic scenarios.")
 app.add_typer(scenarios_app, name="scenarios")
+graph_app = typer.Typer(help="Build and export the identity-resource graph.")
+app.add_typer(graph_app, name="graph")
 
 console = Console()
 
@@ -32,7 +34,42 @@ console = Console()
 def version() -> None:
     """Print the installed TrustMesh version."""
 
+    from trustmesh.policy.matching import backend_name
+
     console.print(f"trustmesh {__version__}")
+    console.print(f"matcher backend: {backend_name()}")
+
+
+@graph_app.command("build")
+def graph_build(
+    environment: Path = typer.Argument(
+        ..., help="path to an IR-shaped environment JSON file"
+    ),
+    out: Path = typer.Option(
+        None, "--out", "-o", help="write graphology JSON to this path"
+    ),
+) -> None:
+    """Build the graph for an environment and print a summary."""
+
+    import json
+
+    from trustmesh.graph import build_graph, to_graphology
+
+    env = load_environment(environment)
+    graph = build_graph(env)
+
+    table = Table(title=f"Graph for {env.environment_id}")
+    table.add_column("metric", style="cyan")
+    table.add_column("value", justify="right")
+    table.add_row("nodes", str(graph.node_count))
+    table.add_row("edges", str(graph.edge_count))
+    table.add_row("identities", str(len(graph.identities())))
+    table.add_row("resources", str(len(graph.resources())))
+    console.print(table)
+
+    if out is not None:
+        out.write_text(json.dumps(to_graphology(graph), indent=2), encoding="utf-8")
+        console.print(f"wrote {out}")
 
 
 @scenarios_app.command("list")

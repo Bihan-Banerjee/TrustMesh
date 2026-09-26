@@ -42,3 +42,5 @@ Thumbs.db
 
 .claude
 .claude/
+# Generated graph exports
+scenarios/*/graph.json

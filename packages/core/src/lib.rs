@@ -6,13 +6,8 @@
 //!   2. large-graph reachability (added in Phase 2).
 //!
 //! Every function exposed to Python has a pure-Python reference implementation
-//! in `trustmesh.policy` with the same signature. A conformance test asserts the
-//! two never disagree, so the native build is always optional.
-//!
-//! IAM wildcards use only `*` (any run of characters, including empty) and `?`
-//! (exactly one character). Matching is case-insensitive for action strings,
-//! matching AWS behavior. This module keeps the matcher allocation-free on the
-//! hot path so it stays fast when called across tens of thousands of edges.
+//! in `trustmesh.policy.matching` with the same signature. A conformance test
+//! asserts the two never disagree, so the native build is always optional.
 
 mod matcher;
 
@@ -20,25 +15,31 @@ use pyo3::prelude::*;
 
 /// Return true if `pattern` (which may contain `*` and `?`) matches `text`.
 ///
-/// Case-insensitive, to mirror IAM action comparison.
+/// `case_insensitive` selects action semantics (true) or ARN semantics (false).
 #[pyfunction]
-fn wildcard_match(pattern: &str, text: &str) -> bool {
-    matcher::wildcard_match_ci(pattern, text)
+#[pyo3(signature = (pattern, text, case_insensitive=true))]
+fn wildcard_match(pattern: &str, text: &str, case_insensitive: bool) -> bool {
+    matcher::wildcard_match(pattern, text, case_insensitive)
 }
 
 /// Return the subset of `candidates` matched by any pattern in `patterns`.
 ///
 /// This is the bulk entry point the evaluator uses to expand an action set
 /// against a service action catalog in one call, avoiding per-item Python
-/// overhead.
+/// overhead. Order and duplicates of `candidates` are preserved.
 #[pyfunction]
-fn expand_matches(patterns: Vec<String>, candidates: Vec<String>) -> Vec<String> {
+#[pyo3(signature = (patterns, candidates, case_insensitive=true))]
+fn expand_matches(
+    patterns: Vec<String>,
+    candidates: Vec<String>,
+    case_insensitive: bool,
+) -> Vec<String> {
     candidates
         .into_iter()
         .filter(|candidate| {
             patterns
                 .iter()
-                .any(|pattern| matcher::wildcard_match_ci(pattern, candidate))
+                .any(|pattern| matcher::wildcard_match(pattern, candidate, case_insensitive))
         })
         .collect()
 }
