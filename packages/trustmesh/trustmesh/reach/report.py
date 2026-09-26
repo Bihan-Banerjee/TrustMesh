@@ -1,0 +1,76 @@
+"""Serialize analysis results to a stable JSON shape.
+
+Used by the CLI (``trustmesh analyze``), by the golden regression fixtures, and
+later by the API. The shape is deterministic (sorted, provenance included) so it
+can be diffed in CI and consumed by the frontend.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from trustmesh.ir.edges import PermissionEdge
+from trustmesh.reach.model import AnalysisResult, EscalationPath, SensitiveAccess
+
+
+def edge_to_dict(edge: PermissionEdge) -> dict[str, Any]:
+    return {
+        "src": edge.src,
+        "dst": edge.dst,
+        "verb": edge.verb.value,
+        "action": edge.action,
+        "confidence": edge.confidence.value,
+        "granted_by": [
+            {"policy_id": ref.policy_id, "sid": ref.sid, "kind": ref.kind}
+            for ref in edge.granted_by
+        ],
+        "gating_conditions": list(edge.gating_conditions),
+    }
+
+
+def path_to_dict(path: EscalationPath) -> dict[str, Any]:
+    return {
+        "source_id": path.source_id,
+        "target_id": path.target_id,
+        "kind": path.kind.value,
+        "length": path.length,
+        "conditional": path.conditional,
+        "technique_ids": list(path.technique_ids),
+        "signature": list(path.signature()),
+        "edges": [edge_to_dict(e) for e in path.edges],
+    }
+
+
+def sensitive_to_dict(access: SensitiveAccess) -> dict[str, Any]:
+    return {
+        "source_id": access.source_id,
+        "resource_arn": access.resource_arn,
+        "sensitivity": access.sensitivity,
+        "conditional": access.conditional,
+        "via": [edge_to_dict(e) for e in access.via],
+        "access_edge": edge_to_dict(access.access_edge),
+    }
+
+
+def result_to_dict(
+    result: AnalysisResult, *, include_provenance: bool = True
+) -> dict[str, Any]:
+    """Serialize an AnalysisResult. Golden fixtures omit provenance for stability."""
+
+    paths = [path_to_dict(p) for p in result.escalation_paths]
+    sensitive = [sensitive_to_dict(a) for a in result.sensitive_access]
+    if not include_provenance:
+        paths = [_strip(p) for p in paths]
+        sensitive = [_strip(a) for a in sensitive]
+    return {
+        "environment_id": result.environment_id,
+        "escalation_paths": paths,
+        "sensitive_access": sensitive,
+    }
+
+
+def _strip(entry: dict[str, Any]) -> dict[str, Any]:
+    stripped = {
+        k: v for k, v in entry.items() if k not in ("edges", "via", "access_edge")
+    }
+    return stripped
