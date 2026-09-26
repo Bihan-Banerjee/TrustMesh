@@ -29,6 +29,16 @@ def is_admin_equivalent(env: Environment, identity: Identity) -> bool:
     return evaluate(env, identity, "*", "*").allowed
 
 
+def admin_ids(env: Environment) -> set[str]:
+    """The set of identity ids that already hold administrative privileges."""
+
+    return {
+        identity.identity_id
+        for identity in env.identities
+        if is_admin_equivalent(env, identity)
+    }
+
+
 def analyze(env: Environment, context: RequestContext | None = None) -> AnalysisResult:
     """Run the full reachability analysis for an environment."""
 
@@ -40,14 +50,10 @@ def analyze(env: Environment, context: RequestContext | None = None) -> Analysis
 def analyze_graph(env: Environment, graph: IdentityGraph) -> AnalysisResult:
     """Run reachability against a prebuilt graph (used by the remediation simulator)."""
 
-    admin_ids = {
-        identity.identity_id
-        for identity in env.identities
-        if is_admin_equivalent(env, identity)
-    }
+    admins = admin_ids(env)
 
     def is_admin(node_id: str) -> bool:
-        return node_id in admin_ids
+        return node_id in admins
 
     return AnalysisResult(
         environment_id=env.environment_id,

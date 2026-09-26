@@ -74,3 +74,38 @@ def _strip(entry: dict[str, Any]) -> dict[str, Any]:
         k: v for k, v in entry.items() if k not in ("edges", "via", "access_edge")
     }
     return stripped
+
+
+def scored_path_to_dict(scored: Any) -> dict[str, Any]:
+    """Serialize a ScoredPath. Imported lazily to avoid a risk dependency here."""
+
+    components = scored.components
+    return {
+        "risk_score": scored.risk_score,
+        "severity": scored.severity.value,
+        "confidence": scored.confidence,
+        "source_id": scored.path.source_id,
+        "target_id": scored.path.target_id,
+        "kind": scored.path.kind.value,
+        "length": scored.path.length,
+        "technique_ids": list(scored.path.technique_ids),
+        "signature": list(scored.path.signature()),
+        "components": {
+            "blast_radius": components.blast_radius,
+            "target_sensitivity": components.target_sensitivity,
+            "ease": components.ease,
+            "exposure": components.exposure,
+            "reachable_resource_count": components.reachable_resource_count,
+            "max_sensitivity": components.max_sensitivity,
+        },
+        "narrative": scored.narrative,
+    }
+
+
+def scored_findings_to_dict(environment_id: str, scored: list[Any]) -> dict[str, Any]:
+    """Serialize the ranked, scored findings for an environment."""
+
+    return {
+        "environment_id": environment_id,
+        "findings": [scored_path_to_dict(s) for s in scored],
+    }

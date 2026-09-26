@@ -46,43 +46,58 @@ def analyze(
         ..., help="path to an IR-shaped environment JSON file"
     ),
     out: Path = typer.Option(
-        None, "--out", "-o", help="write the full analysis JSON to this path"
+        None, "--out", "-o", help="write the scored findings JSON to this path"
+    ),
+    explain: bool = typer.Option(
+        False, "--explain", help="print the human-readable narrative for each finding"
     ),
 ) -> None:
-    """Find privilege-escalation paths in an environment."""
+    """Find, score, and explain privilege-escalation paths in an environment."""
 
     import json
 
-    from trustmesh.reach import analyze as run_analysis
-    from trustmesh.reach.report import result_to_dict
+    from trustmesh.reach.report import scored_findings_to_dict
+    from trustmesh.risk import score_environment, score_severity_counts
 
     env = load_environment(environment)
-    result = run_analysis(env)
+    result, scored = score_environment(env)
 
-    table = Table(title=f"Escalation paths in {env.environment_id}")
+    table = Table(title=f"Escalation findings in {env.environment_id}")
+    table.add_column("risk", justify="right", style="bold")
+    table.add_column("severity")
+    table.add_column("conf", justify="right")
     table.add_column("source", style="cyan")
-    table.add_column("kind")
     table.add_column("target", style="magenta")
-    table.add_column("len", justify="right")
     table.add_column("techniques", style="yellow")
-    table.add_column("confidence")
-    for path in result.escalation_paths:
+    for item in scored:
         table.add_row(
-            path.source_id.split("/")[-1],
-            path.kind.value,
-            path.target_id.split("/")[-1],
-            str(path.length),
-            ", ".join(path.technique_ids),
-            "conditional" if path.conditional else "proven",
+            f"{item.risk_score:.1f}",
+            item.severity.value,
+            f"{item.confidence:.2f}",
+            item.path.source_id.split("/")[-1],
+            item.path.target_id.split("/")[-1],
+            ", ".join(item.path.technique_ids),
         )
     console.print(table)
+
+    counts = score_severity_counts(scored)
+    summary = ", ".join(f"{level}: {counts[level]}" for level in counts if counts[level])
     console.print(
-        f"{len(result.escalation_paths)} escalation paths, "
+        f"{len(scored)} escalation findings ({summary or 'none'}); "
         f"{len(result.sensitive_access)} sensitive-resource findings"
     )
 
+    if explain:
+        for item in scored:
+            console.print()
+            console.print(
+                f"[bold]{item.severity.value.upper()} ({item.risk_score:.1f})[/bold]"
+            )
+            console.print(item.narrative)
+
     if out is not None:
-        out.write_text(json.dumps(result_to_dict(result), indent=2), encoding="utf-8")
+        payload = scored_findings_to_dict(env.environment_id, scored)
+        out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         console.print(f"wrote {out}")
 
 
