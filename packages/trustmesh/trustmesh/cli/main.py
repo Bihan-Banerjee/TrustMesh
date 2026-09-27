@@ -101,6 +101,55 @@ def analyze(
         console.print(f"wrote {out}")
 
 
+@app.command()
+def remediate(
+    environment: Path = typer.Argument(
+        ..., help="path to an IR-shaped environment JSON file"
+    ),
+    out: Path = typer.Option(
+        None, "--out", "-o", help="write the JSON patch of all edits to this path"
+    ),
+    show_diff: bool = typer.Option(
+        False, "--diff", help="print a unified diff for each recommended edit"
+    ),
+) -> None:
+    """Build a least-privilege remediation plan and measure its effect."""
+
+    import json
+
+    from trustmesh.ingest.fixture import load_environment as _load
+    from trustmesh.remediate import build_plan, to_json_patch, to_unified_diff
+
+    env = _load(environment)
+    plan = build_plan(env)
+
+    table = Table(title=f"Remediation plan for {env.environment_id}")
+    table.add_column("edit", style="cyan")
+    table.add_column("paths after", justify="right")
+    table.add_column("eliminated", justify="right", style="green")
+    for step in plan.steps:
+        table.add_row(
+            step.edit.describe(),
+            str(step.result.paths_after),
+            str(step.result.paths_eliminated),
+        )
+    console.print(table)
+    console.print(
+        f"Escalation paths reduced from {plan.initial_paths} to {plan.final_paths} "
+        f"({plan.reduction_pct}%) with {len(plan.steps)} targeted edits."
+    )
+
+    if show_diff:
+        for step in plan.steps:
+            console.print()
+            console.print(to_unified_diff(env, step.edit) or "(no diff)")
+
+    if out is not None:
+        patch = to_json_patch([step.edit for step in plan.steps])
+        out.write_text(json.dumps(patch, indent=2), encoding="utf-8")
+        console.print(f"wrote {out}")
+
+
 @graph_app.command("build")
 def graph_build(
     environment: Path = typer.Argument(
