@@ -1,0 +1,119 @@
+{
+  "environment_id": "passrole-ec2",
+  "name": "PassRole to EC2",
+  "captured_at": "2026-09-24T00:00:00Z",
+  "accounts": [
+    {
+      "account_id": "111122223333",
+      "name": "",
+      "scp_ids": []
+    }
+  ],
+  "identities": [
+    {
+      "identity_id": "arn:aws:iam::111122223333:user/operator",
+      "name": "operator",
+      "type": "user",
+      "account": "111122223333",
+      "tags": {},
+      "attached_policy_ids": [],
+      "inline_policies": [
+        {
+          "name": "compute",
+          "statements": [
+            {
+              "sid": "PassEc2Admin",
+              "effect": "Allow",
+              "actions": [
+                "iam:PassRole"
+              ],
+              "not_actions": [],
+              "resources": [
+                "arn:aws:iam::111122223333:role/ec2-admin"
+              ],
+              "not_resources": [],
+              "principals": [],
+              "not_principals": [],
+              "conditions": []
+            },
+            {
+              "sid": "LaunchInstances",
+              "effect": "Allow",
+              "actions": [
+                "ec2:RunInstances"
+              ],
+              "not_actions": [],
+              "resources": [
+                "*"
+              ],
+              "not_resources": [],
+              "principals": [],
+              "not_principals": [],
+              "conditions": []
+            }
+          ]
+        }
+      ],
+      "group_ids": [],
+      "trust_policy": [],
+      "externally_assumable": false
+    },
+    {
+      "identity_id": "arn:aws:iam::111122223333:role/ec2-admin",
+      "name": "ec2-admin",
+      "type": "role",
+      "account": "111122223333",
+      "tags": {},
+      "attached_policy_ids": [
+        "arn:aws:iam::aws:policy/AdministratorAccess"
+      ],
+      "inline_policies": [],
+      "group_ids": [],
+      "trust_policy": [
+        {
+          "sid": "Ec2Service",
+          "effect": "Allow",
+          "actions": [
+            "sts:AssumeRole"
+          ],
+          "not_actions": [],
+          "resources": [],
+          "not_resources": [],
+          "principals": [
+            "Service:ec2.amazonaws.com"
+          ],
+          "not_principals": [],
+          "conditions": []
+        }
+      ],
+      "externally_assumable": false
+    }
+  ],
+  "resources": [],
+  "policies": {
+    "arn:aws:iam::aws:policy/AdministratorAccess": {
+      "policy_id": "arn:aws:iam::aws:policy/AdministratorAccess",
+      "name": "AdministratorAccess",
+      "kind": "managed",
+      "version": "2012-10-17",
+      "statements": [
+        {
+          "sid": "Admin",
+          "effect": "Allow",
+          "actions": [
+            "*"
+          ],
+          "not_actions": [],
+          "resources": [
+            "*"
+          ],
+          "not_resources": [],
+          "principals": [],
+          "not_principals": [],
+          "conditions": []
+        }
+      ]
+    }
+  },
+  "trusts": []
+}

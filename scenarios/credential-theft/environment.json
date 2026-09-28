@@ -1,0 +1,89 @@
+{
+  "environment_id": "credential-theft",
+  "name": "Access-key theft",
+  "captured_at": "2026-09-24T00:00:00Z",
+  "accounts": [
+    {
+      "account_id": "111122223333",
+      "name": "",
+      "scp_ids": []
+    }
+  ],
+  "identities": [
+    {
+      "identity_id": "arn:aws:iam::111122223333:user/helpdesk",
+      "name": "helpdesk",
+      "type": "user",
+      "account": "111122223333",
+      "tags": {},
+      "attached_policy_ids": [],
+      "inline_policies": [
+        {
+          "name": "key-management",
+          "statements": [
+            {
+              "sid": "MintKeys",
+              "effect": "Allow",
+              "actions": [
+                "iam:CreateAccessKey",
+                "iam:ListAccessKeys"
+              ],
+              "not_actions": [],
+              "resources": [
+                "arn:aws:iam::111122223333:user/breakglass"
+              ],
+              "not_resources": [],
+              "principals": [],
+              "not_principals": [],
+              "conditions": []
+            }
+          ]
+        }
+      ],
+      "group_ids": [],
+      "trust_policy": [],
+      "externally_assumable": false
+    },
+    {
+      "identity_id": "arn:aws:iam::111122223333:user/breakglass",
+      "name": "breakglass",
+      "type": "user",
+      "account": "111122223333",
+      "tags": {},
+      "attached_policy_ids": [
+        "arn:aws:iam::aws:policy/AdministratorAccess"
+      ],
+      "inline_policies": [],
+      "group_ids": [],
+      "trust_policy": [],
+      "externally_assumable": false
+    }
+  ],
+  "resources": [],
+  "policies": {
+    "arn:aws:iam::aws:policy/AdministratorAccess": {
+      "policy_id": "arn:aws:iam::aws:policy/AdministratorAccess",
+      "name": "AdministratorAccess",
+      "kind": "managed",
+      "version": "2012-10-17",
+      "statements": [
+        {
+          "sid": "Admin",
+          "effect": "Allow",
+          "actions": [
+            "*"
+          ],
+          "not_actions": [],
+          "resources": [
+            "*"
+          ],
+          "not_resources": [],
+          "principals": [],
+          "not_principals": [],
+          "conditions": []
+        }
+      ]
+    }
+  },
+  "trusts": []
+}

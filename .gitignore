@@ -49,3 +49,6 @@ scenarios/*/graph.json
 benchmarks/results.json
 benchmarks/*.png
 *.db
+
+# TS build cache
+frontend/*.tsbuildinfo

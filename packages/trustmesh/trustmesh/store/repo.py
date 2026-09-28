@@ -12,7 +12,13 @@ from datetime import UTC, datetime
 from typing import Any
 
 from trustmesh.ir.models import Environment
-from trustmesh.store.db import Database, EnvironmentRow, RemediationRow, RunRow
+from trustmesh.store.db import (
+    Database,
+    EnvironmentRow,
+    RemediationRow,
+    RunRow,
+    SnapshotRow,
+)
 
 
 def save_environment(db: Database, env: Environment) -> str:
@@ -85,6 +91,42 @@ def get_run(db: Database, run_id: str) -> dict[str, Any] | None:
             "findings": json.loads(row.findings) if row.findings else None,
             "error": row.error,
         }
+
+
+def save_snapshot(db: Database, environment: Environment) -> str:
+    """Persist a point-in-time capture, keyed by environment id and capture time."""
+
+    captured_at = environment.captured_at or ""
+    snapshot_id = f"{environment.environment_id}@{captured_at}"
+    with db.session() as session:
+        row = session.get(SnapshotRow, snapshot_id)
+        document = environment.model_dump_json(exclude_none=True)
+        if row is None:
+            session.add(
+                SnapshotRow(
+                    id=snapshot_id,
+                    environment_id=environment.environment_id,
+                    captured_at=captured_at,
+                    document=document,
+                )
+            )
+        else:
+            row.document = document
+        session.commit()
+        return snapshot_id
+
+
+def list_snapshots(db: Database, environment_id: str) -> list[Environment]:
+    """Return an environment's snapshots ordered by capture time."""
+
+    with db.session() as session:
+        rows = (
+            session.query(SnapshotRow)
+            .filter(SnapshotRow.environment_id == environment_id)
+            .order_by(SnapshotRow.captured_at)
+            .all()
+        )
+        return [Environment.model_validate_json(row.document) for row in rows]
 
 
 def save_remediation(

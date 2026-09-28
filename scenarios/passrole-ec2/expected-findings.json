@@ -1,0 +1,29 @@
+{
+  "environment_id": "passrole-ec2",
+  "findings": [
+    {
+      "risk_score": 90.0,
+      "severity": "critical",
+      "confidence": 1.0,
+      "source_id": "arn:aws:iam::111122223333:user/operator",
+      "target_id": "arn:aws:iam::111122223333:role/ec2-admin",
+      "kind": "reach-admin",
+      "length": 1,
+      "technique_ids": [
+        "passrole-ec2"
+      ],
+      "signature": [
+        "arn:aws:iam::111122223333:user/operator|can-run-as|arn:aws:iam::111122223333:role/ec2-admin|iam:PassRole+ec2:RunInstances"
+      ],
+      "components": {
+        "blast_radius": 1.0,
+        "target_sensitivity": 1.0,
+        "ease": 1.0,
+        "exposure": 0.5,
+        "reachable_resource_count": 0,
+        "max_sensitivity": "none"
+      },
+      "narrative": "operator (user) can escalate to administrative access in 1 step. Step 1: run code as role ec2-admin by passing it to a new compute resource (statement Sid PassEc2Admin; statement Sid LaunchInstances). Result: full administrative access via ec2-admin over account 111122223333."
+    }
+  ]
+}

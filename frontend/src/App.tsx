@@ -6,8 +6,9 @@ import { PolicyInspector } from "./components/PolicyInspector";
 import { PathView3D } from "./components/PathView3D";
 import { Dashboard } from "./components/Dashboard";
 import { FindingList } from "./components/FindingList";
+import { TimelineView } from "./components/TimelineView";
 
-type Tab = "explorer" | "path3d" | "dashboard";
+type Tab = "explorer" | "path3d" | "dashboard" | "timeline";
 
 export function App() {
   const [report, setReport] = useState<Report | null>(null);
@@ -64,6 +65,12 @@ export function App() {
           >
             Dashboard
           </div>
+          <div
+            className={`tab ${tab === "timeline" ? "active" : ""}`}
+            onClick={() => setTab("timeline")}
+          >
+            Timeline
+          </div>
         </div>
       </div>
 
@@ -105,6 +112,8 @@ export function App() {
         )}
 
         {tab === "dashboard" && <Dashboard report={report} />}
+
+        {tab === "timeline" && <TimelineView />}
       </div>
     </div>
   );
