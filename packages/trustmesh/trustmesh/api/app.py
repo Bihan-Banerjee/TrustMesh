@@ -21,6 +21,7 @@ import uuid
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Response, status
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from trustmesh.ir.models import Environment
@@ -57,6 +58,12 @@ def create_app(db: Database | None = None, synchronous: bool = False) -> FastAPI
     runner = InProcessJobRunner(database, synchronous=synchronous)
 
     app = FastAPI(title="TrustMesh", version="0.0.0")
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origin_regex=r"http://(localhost|127\.0\.0\.1):\d+",
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
     app.state.db = database
     app.state.runner = runner
 
@@ -102,6 +109,24 @@ def create_app(db: Database | None = None, synchronous: bool = False) -> FastAPI
         create_run(database, run_id, environment_id)
         runner.submit_analysis(run_id, environment_id)
         return AnalyzeResponse(run_id=run_id, status="queued")
+
+    @app.get("/environments/{environment_id}/graph")
+    def environment_graph(environment_id: str) -> dict[str, Any]:
+        from trustmesh.graph import build_graph, to_graphology
+
+        env = load_environment(database, environment_id)
+        if env is None:
+            raise HTTPException(status_code=404, detail="environment not found")
+        return to_graphology(build_graph(env))
+
+    @app.get("/environments/{environment_id}/report")
+    def environment_report(environment_id: str) -> dict[str, Any]:
+        from trustmesh.reporting import build_report
+
+        env = load_environment(database, environment_id)
+        if env is None:
+            raise HTTPException(status_code=404, detail="environment not found")
+        return build_report(env)
 
     @app.get("/runs/{run_id}")
     def read_run(run_id: str) -> dict[str, Any]:
