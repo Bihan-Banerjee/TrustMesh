@@ -1,0 +1,36 @@
+{
+  "environment_id": "trust-abuse",
+  "escalation_paths": [
+    {
+      "source_id": "arn:aws:iam::111122223333:user/dev",
+      "target_id": "arn:aws:iam::111122223333:role/deploy-admin",
+      "kind": "reach-admin",
+      "length": 1,
+      "conditional": false,
+      "technique_ids": [
+        "iam-update-assume-role-policy"
+      ],
+      "signature": [
+        "arn:aws:iam::111122223333:user/dev|can-modify-policy-of|arn:aws:iam::111122223333:role/deploy-admin|iam:UpdateAssumeRolePolicy"
+      ],
+      "edges": [
+        {
+          "src": "arn:aws:iam::111122223333:user/dev",
+          "dst": "arn:aws:iam::111122223333:role/deploy-admin",
+          "verb": "can-modify-policy-of",
+          "action": "iam:UpdateAssumeRolePolicy",
+          "confidence": "proven",
+          "granted_by": [
+            {
+              "policy_id": "arn:aws:iam::111122223333:user/dev::trust-editor",
+              "sid": "EditTrust",
+              "kind": "inline"
+            }
+          ],
+          "gating_conditions": []
+        }
+      ]
+    }
+  ],
+  "sensitive_access": []
+}

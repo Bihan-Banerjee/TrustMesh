@@ -89,6 +89,21 @@ export interface Report {
   remediation: Remediation;
 }
 
+export interface TimelinePoint {
+  captured_at: string;
+  escalation_paths: number;
+  severity_counts: Record<string, number>;
+  findings: Finding[];
+  graph: Graphology;
+  added: number;
+  removed: number;
+}
+
+export interface Timeline {
+  scenario: string;
+  points: TimelinePoint[];
+}
+
 export function shortName(id: string): string {
   const slashed = id.split("/").pop() ?? id;
   return slashed.split(":").pop() ?? slashed;

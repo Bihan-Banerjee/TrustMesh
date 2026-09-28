@@ -102,6 +102,65 @@ def analyze(
 
 
 @app.command()
+def report(
+    environment: Path = typer.Argument(
+        ..., help="path to an IR-shaped environment JSON file"
+    ),
+    use_llm: bool = typer.Option(
+        False,
+        "--llm",
+        help="use Claude to rephrase the summary (opt-in, needs credentials)",
+    ),
+    out: Path = typer.Option(
+        None, "--out", "-o", help="write the Markdown report to this path"
+    ),
+) -> None:
+    """Generate a plain-language stakeholder report for an environment."""
+
+    from trustmesh.narrative import generate_stakeholder_report
+    from trustmesh.reporting import build_report
+
+    env = load_environment(environment)
+    bundle = build_report(env)
+    text = generate_stakeholder_report(bundle, use_llm=use_llm)
+    if out is not None:
+        out.write_text(text, encoding="utf-8")
+        console.print(f"wrote {out}")
+    else:
+        console.print(text)
+
+
+@app.command()
+def timeline(
+    scenario: str = typer.Argument(
+        "starter-org", help="scenario name with a built-in history"
+    ),
+) -> None:
+    """Show how a scenario's attack surface changed over time."""
+
+    from trustmesh.snapshots import HISTORIES, build_timeline
+
+    builder = HISTORIES.get(scenario)
+    if builder is None:
+        raise typer.BadParameter(f"no history for scenario: {scenario}")
+    points = build_timeline(builder())
+
+    table = Table(title=f"Attack-surface timeline: {scenario}")
+    table.add_column("captured", style="cyan")
+    table.add_column("paths", justify="right")
+    table.add_column("added", justify="right", style="red")
+    table.add_column("removed", justify="right", style="green")
+    for point in points:
+        table.add_row(
+            point.captured_at[:10],
+            str(point.escalation_paths),
+            str(point.added),
+            str(point.removed),
+        )
+    console.print(table)
+
+
+@app.command()
 def serve(
     host: str = typer.Option("127.0.0.1", help="host to bind"),
     port: int = typer.Option(8000, help="port to bind"),

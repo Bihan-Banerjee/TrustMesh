@@ -1,0 +1,36 @@
+{
+  "environment_id": "credential-theft",
+  "escalation_paths": [
+    {
+      "source_id": "arn:aws:iam::111122223333:user/helpdesk",
+      "target_id": "arn:aws:iam::111122223333:user/breakglass",
+      "kind": "reach-admin",
+      "length": 1,
+      "conditional": false,
+      "technique_ids": [
+        "iam-create-access-key"
+      ],
+      "signature": [
+        "arn:aws:iam::111122223333:user/helpdesk|can-create-credential|arn:aws:iam::111122223333:user/breakglass|iam:CreateAccessKey"
+      ],
+      "edges": [
+        {
+          "src": "arn:aws:iam::111122223333:user/helpdesk",
+          "dst": "arn:aws:iam::111122223333:user/breakglass",
+          "verb": "can-create-credential",
+          "action": "iam:CreateAccessKey",
+          "confidence": "proven",
+          "granted_by": [
+            {
+              "policy_id": "arn:aws:iam::111122223333:user/helpdesk::key-management",
+              "sid": "MintKeys",
+              "kind": "inline"
+            }
+          ],
+          "gating_conditions": []
+        }
+      ]
+    }
+  ],
+  "sensitive_access": []
+}

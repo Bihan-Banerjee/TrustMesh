@@ -1,0 +1,1091 @@
+{
+  "scenario": "starter-org",
+  "points": [
+    {
+      "captured_at": "2026-06-01T00:00:00Z",
+      "escalation_paths": 0,
+      "severity_counts": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0
+      },
+      "findings": [],
+      "graph": {
+        "nodes": [
+          {
+            "key": "arn:aws:iam::111122223333:user/alice",
+            "attributes": {
+              "label": "alice",
+              "kind": "identity",
+              "type": "user",
+              "account": "111122223333",
+              "externally_assumable": "false"
+            }
+          },
+          {
+            "key": "arn:aws:iam::111122223333:role/ci-deployer",
+            "attributes": {
+              "label": "ci-deployer",
+              "kind": "identity",
+              "type": "role",
+              "account": "111122223333",
+              "externally_assumable": "false"
+            }
+          },
+          {
+            "key": "arn:aws:iam::111122223333:role/admin",
+            "attributes": {
+              "label": "admin",
+              "kind": "identity",
+              "type": "role",
+              "account": "111122223333",
+              "externally_assumable": "false"
+            }
+          },
+          {
+            "key": "arn:aws:iam::111122223333:role/partner-access",
+            "attributes": {
+              "label": "partner-access",
+              "kind": "identity",
+              "type": "role",
+              "account": "111122223333",
+              "externally_assumable": "true"
+            }
+          },
+          {
+            "key": "arn:aws:s3:::acme-data-lake",
+            "attributes": {
+              "label": "acme-data-lake",
+              "kind": "resource",
+              "service": "s3",
+              "sensitivity": "pii",
+              "account": "111122223333"
+            }
+          },
+          {
+            "key": "arn:aws:kms:us-east-1:111122223333:key/2f9d",
+            "attributes": {
+              "label": "data-lake-cmk",
+              "kind": "resource",
+              "service": "kms",
+              "sensitivity": "secrets",
+              "account": "111122223333"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "key": "e0",
+            "source": "arn:aws:iam::111122223333:user/alice",
+            "target": "arn:aws:s3:::acme-data-lake",
+            "attributes": {
+              "verb": "can-access",
+              "action": "s3:GetObject",
+              "confidence": "proven",
+              "granted_by": [
+                {
+                  "policy_id": "arn:aws:s3:::acme-data-lake::resource-policy",
+                  "sid": "AccountWideS3",
+                  "kind": "resource"
+                }
+              ],
+              "gating_conditions": []
+            }
+          },
+          {
+            "key": "e1",
+            "source": "arn:aws:iam::111122223333:user/alice",
+            "target": "arn:aws:s3:::acme-data-lake",
+            "attributes": {
+              "verb": "can-access",
+              "action": "s3:PutObject",
+              "confidence": "proven",
+              "granted_by": [
+                {
+                  "policy_id": "arn:aws:s3:::acme-data-lake::resource-policy",
+                  "sid": "AccountWideS3",
+                  "kind": "resource"
+                }
+              ],
+              "gating_conditions": []
+            }
+          },
+          {
+            "key": "e2",
+            "source": "arn:aws:iam::111122223333:role/ci-deployer",
+            "target": "arn:aws:s3:::acme-data-lake",
+            "attributes": {
+              "verb": "can-access",
+              "action": "s3:GetObject",
+              "confidence": "proven",
+              "granted_by": [
+                {
+                  "policy_id": "arn:aws:s3:::acme-data-lake::resource-policy",
+                  "sid": "AccountWideS3",
+                  "kind": "resource"
+                }
+              ],
+              "gating_conditions": []
+            }
+          },
+          {
+            "key": "e3",
+            "source": "arn:aws:iam::111122223333:role/ci-deployer",
+            "target": "arn:aws:s3:::acme-data-lake",
+            "attributes": {
+              "verb": "can-access",
+              "action": "s3:PutObject",
+              "confidence": "proven",
+              "granted_by": [
+                {
+                  "policy_id": "arn:aws:s3:::acme-data-lake::resource-policy",
+                  "sid": "AccountWideS3",
+                  "kind": "resource"
+                }
+              ],
+              "gating_conditions": []
+            }
+          }
+        ]
+      },
+      "added": 0,
+      "removed": 0
+    },
+    {
+      "captured_at": "2026-07-01T00:00:00Z",
+      "escalation_paths": 2,
+      "severity_counts": {
+        "critical": 2,
+        "high": 0,
+        "medium": 0,
+        "low": 0
+      },
+      "findings": [
+        {
+          "risk_score": 90.0,
+          "severity": "critical",
+          "confidence": 1.0,
+          "source_id": "arn:aws:iam::111122223333:role/ci-deployer",
+          "target_id": "arn:aws:iam::111122223333:role/admin",
+          "kind": "reach-admin",
+          "length": 1,
+          "technique_ids": [
+            "sts-assume-role"
+          ],
+          "signature": [
+            "arn:aws:iam::111122223333:role/ci-deployer|can-assume|arn:aws:iam::111122223333:role/admin|sts:AssumeRole"
+          ],
+          "components": {
+            "blast_radius": 1.0,
+            "target_sensitivity": 1.0,
+            "ease": 1.0,
+            "exposure": 0.5,
+            "reachable_resource_count": 2,
+            "max_sensitivity": "secrets"
+          },
+          "narrative": "ci-deployer (role) can escalate to administrative access in 1 step. Step 1: assume role admin, allowed by statement Sid AllowCiAssume. Result: full administrative access via admin over account 111122223333."
+        },
+        {
+          "risk_score": 83.3,
+          "severity": "critical",
+          "confidence": 1.0,
+          "source_id": "arn:aws:iam::111122223333:user/alice",
+          "target_id": "arn:aws:iam::111122223333:role/admin",
+          "kind": "reach-admin",
+          "length": 2,
+          "technique_ids": [
+            "sts-assume-role"
+          ],
+          "signature": [
+            "arn:aws:iam::111122223333:user/alice|can-assume|arn:aws:iam::111122223333:role/ci-deployer|sts:AssumeRole",
+            "arn:aws:iam::111122223333:role/ci-deployer|can-assume|arn:aws:iam::111122223333:role/admin|sts:AssumeRole"
+          ],
+          "components": {
+            "blast_radius": 1.0,
+            "target_sensitivity": 1.0,
+            "ease": 0.6667,
+            "exposure": 0.5,
+            "reachable_resource_count": 2,
+            "max_sensitivity": "secrets"
+          },
+          "narrative": "alice (user) can escalate to administrative access in 2 steps. Step 1: assume role ci-deployer, allowed by statement Sid AllowAliceAssume. Step 2: assume role admin, allowed by statement Sid AllowCiAssume. Result: full administrative access via admin over account 111122223333."
+        }
+      ],
+      "graph": {
+        "nodes": [
+          {
+            "key": "arn:aws:iam::111122223333:user/alice",
+            "attributes": {
+              "label": "alice",
+              "kind": "identity",
+              "type": "user",
+              "account": "111122223333",
+              "externally_assumable": "false"
+            }
+          },
+          {
+            "key": "arn:aws:iam::111122223333:role/ci-deployer",
+            "attributes": {
+              "label": "ci-deployer",
+              "kind": "identity",
+              "type": "role",
+              "account": "111122223333",
+              "externally_assumable": "false"
+            }
+          },
+          {
+            "key": "arn:aws:iam::111122223333:role/admin",
+            "attributes": {
+              "label": "admin",
+              "kind": "identity",
+              "type": "role",
+              "account": "111122223333",
+              "externally_assumable": "false"
+            }
+          },
+          {
+            "key": "arn:aws:iam::111122223333:role/partner-access",
+            "attributes": {
+              "label": "partner-access",
+              "kind": "identity",
+              "type": "role",
+              "account": "111122223333",
+              "externally_assumable": "true"
+            }
+          },
+          {
+            "key": "arn:aws:s3:::acme-data-lake",
+            "attributes": {
+              "label": "acme-data-lake",
+              "kind": "resource",
+              "service": "s3",
+              "sensitivity": "pii",
+              "account": "111122223333"
+            }
+          },
+          {
+            "key": "arn:aws:kms:us-east-1:111122223333:key/2f9d",
+            "attributes": {
+              "label": "data-lake-cmk",
+              "kind": "resource",
+              "service": "kms",
+              "sensitivity": "secrets",
+              "account": "111122223333"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "key": "e0",
+            "source": "arn:aws:iam::111122223333:user/alice",
+            "target": "arn:aws:s3:::acme-data-lake",
+            "attributes": {
+              "verb": "can-access",
+              "action": "s3:GetObject",
+              "confidence": "proven",
+              "granted_by": [
+                {
+                  "policy_id": "arn:aws:s3:::acme-data-lake::resource-policy",
+                  "sid": "AccountWideS3",
+                  "kind": "resource"
+                }
+              ],
+              "gating_conditions": []
+            }
+          },
+          {
+            "key": "e1",
+            "source": "arn:aws:iam::111122223333:user/alice",
+            "target": "arn:aws:s3:::acme-data-lake",
+            "attributes": {
+              "verb": "can-access",
+              "action": "s3:PutObject",
+              "confidence": "proven",
+              "granted_by": [
+                {
+                  "policy_id": "arn:aws:s3:::acme-data-lake::resource-policy",
+                  "sid": "AccountWideS3",
+                  "kind": "resource"
+                }
+              ],
+              "gating_conditions": []
+            }
+          },
+          {
+            "key": "e2",
+            "source": "arn:aws:iam::111122223333:role/ci-deployer",
+            "target": "arn:aws:s3:::acme-data-lake",
+            "attributes": {
+              "verb": "can-access",
+              "action": "s3:GetObject",
+              "confidence": "proven",
+              "granted_by": [
+                {
+                  "policy_id": "arn:aws:s3:::acme-data-lake::resource-policy",
+                  "sid": "AccountWideS3",
+                  "kind": "resource"
+                }
+              ],
+              "gating_conditions": []
+            }
+          },
+          {
+            "key": "e3",
+            "source": "arn:aws:iam::111122223333:role/ci-deployer",
+            "target": "arn:aws:s3:::acme-data-lake",
+            "attributes": {
+              "verb": "can-access",
+              "action": "s3:PutObject",
+              "confidence": "proven",
+              "granted_by": [
+                {
+                  "policy_id": "arn:aws:s3:::acme-data-lake::resource-policy",
+                  "sid": "AccountWideS3",
+                  "kind": "resource"
+                }
+              ],
+              "gating_conditions": []
+            }
+          },
+          {
+            "key": "e4",
+            "source": "arn:aws:iam::111122223333:user/alice",
+            "target": "arn:aws:iam::111122223333:role/ci-deployer",
+            "attributes": {
+              "verb": "can-assume",
+              "action": "sts:AssumeRole",
+              "confidence": "proven",
+              "granted_by": [
+                {
+                  "policy_id": "arn:aws:iam::111122223333:role/ci-deployer::trust",
+                  "sid": "AllowAliceAssume",
+                  "kind": "trust"
+                }
+              ],
+              "gating_conditions": []
+            }
+          },
+          {
+            "key": "e5",
+            "source": "arn:aws:iam::111122223333:role/ci-deployer",
+            "target": "arn:aws:iam::111122223333:role/admin",
+            "attributes": {
+              "verb": "can-assume",
+              "action": "sts:AssumeRole",
+              "confidence": "proven",
+              "granted_by": [
+                {
+                  "policy_id": "arn:aws:iam::111122223333:role/admin::trust",
+                  "sid": "AllowCiAssume",
+                  "kind": "trust"
+                }
+              ],
+              "gating_conditions": []
+            }
+          }
+        ]
+      },
+      "added": 2,
+      "removed": 0
+    },
+    {
+      "captured_at": "2026-08-15T00:00:00Z",
+      "escalation_paths": 4,
+      "severity_counts": {
+        "critical": 4,
+        "high": 0,
+        "medium": 0,
+        "low": 0
+      },
+      "findings": [
+        {
+          "risk_score": 90.0,
+          "severity": "critical",
+          "confidence": 1.0,
+          "source_id": "arn:aws:iam::111122223333:role/ci-deployer",
+          "target_id": "arn:aws:iam::111122223333:role/admin",
+          "kind": "reach-admin",
+          "length": 1,
+          "technique_ids": [
+            "sts-assume-role"
+          ],
+          "signature": [
+            "arn:aws:iam::111122223333:role/ci-deployer|can-assume|arn:aws:iam::111122223333:role/admin|sts:AssumeRole"
+          ],
+          "components": {
+            "blast_radius": 1.0,
+            "target_sensitivity": 1.0,
+            "ease": 1.0,
+            "exposure": 0.5,
+            "reachable_resource_count": 2,
+            "max_sensitivity": "secrets"
+          },
+          "narrative": "ci-deployer (role) can escalate to administrative access in 1 step. Step 1: assume role admin, allowed by statement Sid AllowCiAssume. Result: full administrative access via admin over account 111122223333."
+        },
+        {
+          "risk_score": 90.0,
+          "severity": "critical",
+          "confidence": 1.0,
+          "source_id": "arn:aws:iam::111122223333:role/ci-deployer",
+          "target_id": "arn:aws:iam::111122223333:role/admin",
+          "kind": "reach-admin",
+          "length": 1,
+          "technique_ids": [
+            "passrole-lambda"
+          ],
+          "signature": [
+            "arn:aws:iam::111122223333:role/ci-deployer|can-run-as|arn:aws:iam::111122223333:role/admin|iam:PassRole+lambda:CreateFunction"
+          ],
+          "components": {
+            "blast_radius": 1.0,
+            "target_sensitivity": 1.0,
+            "ease": 1.0,
+            "exposure": 0.5,
+            "reachable_resource_count": 2,
+            "max_sensitivity": "secrets"
+          },
+          "narrative": "ci-deployer (role) can escalate to administrative access in 1 step. Step 1: run code as role admin by passing it to a new compute resource (statement Sid PassAdminRole; statement Sid CreateLambda). Result: full administrative access via admin over account 111122223333."
+        },
+        {
+          "risk_score": 83.3,
+          "severity": "critical",
+          "confidence": 1.0,
+          "source_id": "arn:aws:iam::111122223333:user/alice",
+          "target_id": "arn:aws:iam::111122223333:role/admin",
+          "kind": "reach-admin",
+          "length": 2,
+          "technique_ids": [
+            "sts-assume-role"
+          ],
+          "signature": [
+            "arn:aws:iam::111122223333:user/alice|can-assume|arn:aws:iam::111122223333:role/ci-deployer|sts:AssumeRole",
+            "arn:aws:iam::111122223333:role/ci-deployer|can-assume|arn:aws:iam::111122223333:role/admin|sts:AssumeRole"
+          ],
+          "components": {
+            "blast_radius": 1.0,
+            "target_sensitivity": 1.0,
+            "ease": 0.6667,
+            "exposure": 0.5,
+            "reachable_resource_count": 2,
+            "max_sensitivity": "secrets"
+          },
+          "narrative": "alice (user) can escalate to administrative access in 2 steps. Step 1: assume role ci-deployer, allowed by statement Sid AllowAliceAssume. Step 2: assume role admin, allowed by statement Sid AllowCiAssume. Result: full administrative access via admin over account 111122223333."
+        },
+        {
+          "risk_score": 83.3,
+          "severity": "critical",
+          "confidence": 1.0,
+          "source_id": "arn:aws:iam::111122223333:user/alice",
+          "target_id": "arn:aws:iam::111122223333:role/admin",
+          "kind": "reach-admin",
+          "length": 2,
+          "technique_ids": [
+            "sts-assume-role",
+            "passrole-lambda"
+          ],
+          "signature": [
+            "arn:aws:iam::111122223333:user/alice|can-assume|arn:aws:iam::111122223333:role/ci-deployer|sts:AssumeRole",
+            "arn:aws:iam::111122223333:role/ci-deployer|can-run-as|arn:aws:iam::111122223333:role/admin|iam:PassRole+lambda:CreateFunction"
+          ],
+          "components": {
+            "blast_radius": 1.0,
+            "target_sensitivity": 1.0,
+            "ease": 0.6667,
+            "exposure": 0.5,
+            "reachable_resource_count": 2,
+            "max_sensitivity": "secrets"
+          },
+          "narrative": "alice (user) can escalate to administrative access in 2 steps. Step 1: assume role ci-deployer, allowed by statement Sid AllowAliceAssume. Step 2: run code as role admin by passing it to a new compute resource (statement Sid PassAdminRole; statement Sid CreateLambda). Result: full administrative access via admin over account 111122223333."
+        }
+      ],
+      "graph": {
+        "nodes": [
+          {
+            "key": "arn:aws:iam::111122223333:user/alice",
+            "attributes": {
+              "label": "alice",
+              "kind": "identity",
+              "type": "user",
+              "account": "111122223333",
+              "externally_assumable": "false"
+            }
+          },
+          {
+            "key": "arn:aws:iam::111122223333:role/ci-deployer",
+            "attributes": {
+              "label": "ci-deployer",
+              "kind": "identity",
+              "type": "role",
+              "account": "111122223333",
+              "externally_assumable": "false"
+            }
+          },
+          {
+            "key": "arn:aws:iam::111122223333:role/admin",
+            "attributes": {
+              "label": "admin",
+              "kind": "identity",
+              "type": "role",
+              "account": "111122223333",
+              "externally_assumable": "false"
+            }
+          },
+          {
+            "key": "arn:aws:iam::111122223333:role/partner-access",
+            "attributes": {
+              "label": "partner-access",
+              "kind": "identity",
+              "type": "role",
+              "account": "111122223333",
+              "externally_assumable": "true"
+            }
+          },
+          {
+            "key": "arn:aws:s3:::acme-data-lake",
+            "attributes": {
+              "label": "acme-data-lake",
+              "kind": "resource",
+              "service": "s3",
+              "sensitivity": "pii",
+              "account": "111122223333"
+            }
+          },
+          {
+            "key": "arn:aws:kms:us-east-1:111122223333:key/2f9d",
+            "attributes": {
+              "label": "data-lake-cmk",
+              "kind": "resource",
+              "service": "kms",
+              "sensitivity": "secrets",
+              "account": "111122223333"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "key": "e0",
+            "source": "arn:aws:iam::111122223333:user/alice",
+            "target": "arn:aws:s3:::acme-data-lake",
+            "attributes": {
+              "verb": "can-access",
+              "action": "s3:GetObject",
+              "confidence": "proven",
+              "granted_by": [
+                {
+                  "policy_id": "arn:aws:s3:::acme-data-lake::resource-policy",
+                  "sid": "AccountWideS3",
+                  "kind": "resource"
+                }
+              ],
+              "gating_conditions": []
+            }
+          },
+          {
+            "key": "e1",
+            "source": "arn:aws:iam::111122223333:user/alice",
+            "target": "arn:aws:s3:::acme-data-lake",
+            "attributes": {
+              "verb": "can-access",
+              "action": "s3:PutObject",
+              "confidence": "proven",
+              "granted_by": [
+                {
+                  "policy_id": "arn:aws:s3:::acme-data-lake::resource-policy",
+                  "sid": "AccountWideS3",
+                  "kind": "resource"
+                }
+              ],
+              "gating_conditions": []
+            }
+          },
+          {
+            "key": "e2",
+            "source": "arn:aws:iam::111122223333:role/ci-deployer",
+            "target": "arn:aws:s3:::acme-data-lake",
+            "attributes": {
+              "verb": "can-access",
+              "action": "s3:GetObject",
+              "confidence": "proven",
+              "granted_by": [
+                {
+                  "policy_id": "arn:aws:s3:::acme-data-lake::resource-policy",
+                  "sid": "AccountWideS3",
+                  "kind": "resource"
+                }
+              ],
+              "gating_conditions": []
+            }
+          },
+          {
+            "key": "e3",
+            "source": "arn:aws:iam::111122223333:role/ci-deployer",
+            "target": "arn:aws:s3:::acme-data-lake",
+            "attributes": {
+              "verb": "can-access",
+              "action": "s3:PutObject",
+              "confidence": "proven",
+              "granted_by": [
+                {
+                  "policy_id": "arn:aws:s3:::acme-data-lake::resource-policy",
+                  "sid": "AccountWideS3",
+                  "kind": "resource"
+                }
+              ],
+              "gating_conditions": []
+            }
+          },
+          {
+            "key": "e4",
+            "source": "arn:aws:iam::111122223333:role/ci-deployer",
+            "target": "arn:aws:iam::111122223333:role/admin",
+            "attributes": {
+              "verb": "can-pass-role",
+              "action": "iam:PassRole",
+              "confidence": "proven",
+              "granted_by": [
+                {
+                  "policy_id": "arn:aws:iam::111122223333:policy/ci-deployer-permissions",
+                  "sid": "PassAdminRole",
+                  "kind": "managed"
+                }
+              ],
+              "gating_conditions": []
+            }
+          },
+          {
+            "key": "e5",
+            "source": "arn:aws:iam::111122223333:role/ci-deployer",
+            "target": "arn:aws:iam::111122223333:role/admin",
+            "attributes": {
+              "verb": "can-run-as",
+              "action": "iam:PassRole+lambda:CreateFunction",
+              "confidence": "proven",
+              "granted_by": [
+                {
+                  "policy_id": "arn:aws:iam::111122223333:policy/ci-deployer-permissions",
+                  "sid": "PassAdminRole",
+                  "kind": "managed"
+                },
+                {
+                  "policy_id": "arn:aws:iam::111122223333:policy/ci-deployer-permissions",
+                  "sid": "CreateLambda",
+                  "kind": "managed"
+                }
+              ],
+              "gating_conditions": []
+            }
+          },
+          {
+            "key": "e6",
+            "source": "arn:aws:iam::111122223333:user/alice",
+            "target": "arn:aws:iam::111122223333:role/ci-deployer",
+            "attributes": {
+              "verb": "can-assume",
+              "action": "sts:AssumeRole",
+              "confidence": "proven",
+              "granted_by": [
+                {
+                  "policy_id": "arn:aws:iam::111122223333:role/ci-deployer::trust",
+                  "sid": "AllowAliceAssume",
+                  "kind": "trust"
+                }
+              ],
+              "gating_conditions": []
+            }
+          },
+          {
+            "key": "e7",
+            "source": "arn:aws:iam::111122223333:role/ci-deployer",
+            "target": "arn:aws:iam::111122223333:role/admin",
+            "attributes": {
+              "verb": "can-assume",
+              "action": "sts:AssumeRole",
+              "confidence": "proven",
+              "granted_by": [
+                {
+                  "policy_id": "arn:aws:iam::111122223333:role/admin::trust",
+                  "sid": "AllowCiAssume",
+                  "kind": "trust"
+                }
+              ],
+              "gating_conditions": []
+            }
+          }
+        ]
+      },
+      "added": 2,
+      "removed": 0
+    },
+    {
+      "captured_at": "2026-09-24T00:00:00Z",
+      "escalation_paths": 5,
+      "severity_counts": {
+        "critical": 5,
+        "high": 0,
+        "medium": 0,
+        "low": 0
+      },
+      "findings": [
+        {
+          "risk_score": 90.0,
+          "severity": "critical",
+          "confidence": 1.0,
+          "source_id": "arn:aws:iam::111122223333:role/ci-deployer",
+          "target_id": "arn:aws:iam::111122223333:role/admin",
+          "kind": "reach-admin",
+          "length": 1,
+          "technique_ids": [
+            "sts-assume-role"
+          ],
+          "signature": [
+            "arn:aws:iam::111122223333:role/ci-deployer|can-assume|arn:aws:iam::111122223333:role/admin|sts:AssumeRole"
+          ],
+          "components": {
+            "blast_radius": 1.0,
+            "target_sensitivity": 1.0,
+            "ease": 1.0,
+            "exposure": 0.5,
+            "reachable_resource_count": 2,
+            "max_sensitivity": "secrets"
+          },
+          "narrative": "ci-deployer (role) can escalate to administrative access in 1 step. Step 1: assume role admin, allowed by statement Sid AllowCiAssume. Result: full administrative access via admin over account 111122223333."
+        },
+        {
+          "risk_score": 90.0,
+          "severity": "critical",
+          "confidence": 1.0,
+          "source_id": "arn:aws:iam::111122223333:role/ci-deployer",
+          "target_id": "arn:aws:iam::111122223333:role/admin",
+          "kind": "reach-admin",
+          "length": 1,
+          "technique_ids": [
+            "passrole-lambda"
+          ],
+          "signature": [
+            "arn:aws:iam::111122223333:role/ci-deployer|can-run-as|arn:aws:iam::111122223333:role/admin|iam:PassRole+lambda:CreateFunction"
+          ],
+          "components": {
+            "blast_radius": 1.0,
+            "target_sensitivity": 1.0,
+            "ease": 1.0,
+            "exposure": 0.5,
+            "reachable_resource_count": 2,
+            "max_sensitivity": "secrets"
+          },
+          "narrative": "ci-deployer (role) can escalate to administrative access in 1 step. Step 1: run code as role admin by passing it to a new compute resource (statement Sid PassAdminRole; statement Sid CreateLambda). Result: full administrative access via admin over account 111122223333."
+        },
+        {
+          "risk_score": 90.0,
+          "severity": "critical",
+          "confidence": 1.0,
+          "source_id": "arn:aws:iam::111122223333:user/alice",
+          "target_id": "arn:aws:iam::111122223333:user/alice",
+          "kind": "self-escalation",
+          "length": 1,
+          "technique_ids": [
+            "iam-attach-user-policy"
+          ],
+          "signature": [
+            "arn:aws:iam::111122223333:user/alice|can-attach-policy-to|arn:aws:iam::111122223333:user/alice|iam:AttachUserPolicy"
+          ],
+          "components": {
+            "blast_radius": 1.0,
+            "target_sensitivity": 1.0,
+            "ease": 1.0,
+            "exposure": 0.5,
+            "reachable_resource_count": 2,
+            "max_sensitivity": "secrets"
+          },
+          "narrative": "alice (user) can escalate to administrative access directly. Step 1: attach an administrator policy to alice via iam:AttachUserPolicy, allowed by statement Sid SelfAttach. Result: alice gains administrative access."
+        },
+        {
+          "risk_score": 83.3,
+          "severity": "critical",
+          "confidence": 1.0,
+          "source_id": "arn:aws:iam::111122223333:user/alice",
+          "target_id": "arn:aws:iam::111122223333:role/admin",
+          "kind": "reach-admin",
+          "length": 2,
+          "technique_ids": [
+            "sts-assume-role"
+          ],
+          "signature": [
+            "arn:aws:iam::111122223333:user/alice|can-assume|arn:aws:iam::111122223333:role/ci-deployer|sts:AssumeRole",
+            "arn:aws:iam::111122223333:role/ci-deployer|can-assume|arn:aws:iam::111122223333:role/admin|sts:AssumeRole"
+          ],
+          "components": {
+            "blast_radius": 1.0,
+            "target_sensitivity": 1.0,
+            "ease": 0.6667,
+            "exposure": 0.5,
+            "reachable_resource_count": 2,
+            "max_sensitivity": "secrets"
+          },
+          "narrative": "alice (user) can escalate to administrative access in 2 steps. Step 1: assume role ci-deployer, allowed by statement Sid AllowAliceAssume. Step 2: assume role admin, allowed by statement Sid AllowCiAssume. Result: full administrative access via admin over account 111122223333."
+        },
+        {
+          "risk_score": 83.3,
+          "severity": "critical",
+          "confidence": 1.0,
+          "source_id": "arn:aws:iam::111122223333:user/alice",
+          "target_id": "arn:aws:iam::111122223333:role/admin",
+          "kind": "reach-admin",
+          "length": 2,
+          "technique_ids": [
+            "sts-assume-role",
+            "passrole-lambda"
+          ],
+          "signature": [
+            "arn:aws:iam::111122223333:user/alice|can-assume|arn:aws:iam::111122223333:role/ci-deployer|sts:AssumeRole",
+            "arn:aws:iam::111122223333:role/ci-deployer|can-run-as|arn:aws:iam::111122223333:role/admin|iam:PassRole+lambda:CreateFunction"
+          ],
+          "components": {
+            "blast_radius": 1.0,
+            "target_sensitivity": 1.0,
+            "ease": 0.6667,
+            "exposure": 0.5,
+            "reachable_resource_count": 2,
+            "max_sensitivity": "secrets"
+          },
+          "narrative": "alice (user) can escalate to administrative access in 2 steps. Step 1: assume role ci-deployer, allowed by statement Sid AllowAliceAssume. Step 2: run code as role admin by passing it to a new compute resource (statement Sid PassAdminRole; statement Sid CreateLambda). Result: full administrative access via admin over account 111122223333."
+        }
+      ],
+      "graph": {
+        "nodes": [
+          {
+            "key": "arn:aws:iam::111122223333:user/alice",
+            "attributes": {
+              "label": "alice",
+              "kind": "identity",
+              "type": "user",
+              "account": "111122223333",
+              "externally_assumable": "false"
+            }
+          },
+          {
+            "key": "arn:aws:iam::111122223333:role/ci-deployer",
+            "attributes": {
+              "label": "ci-deployer",
+              "kind": "identity",
+              "type": "role",
+              "account": "111122223333",
+              "externally_assumable": "false"
+            }
+          },
+          {
+            "key": "arn:aws:iam::111122223333:role/admin",
+            "attributes": {
+              "label": "admin",
+              "kind": "identity",
+              "type": "role",
+              "account": "111122223333",
+              "externally_assumable": "false"
+            }
+          },
+          {
+            "key": "arn:aws:iam::111122223333:role/partner-access",
+            "attributes": {
+              "label": "partner-access",
+              "kind": "identity",
+              "type": "role",
+              "account": "111122223333",
+              "externally_assumable": "true"
+            }
+          },
+          {
+            "key": "arn:aws:s3:::acme-data-lake",
+            "attributes": {
+              "label": "acme-data-lake",
+              "kind": "resource",
+              "service": "s3",
+              "sensitivity": "pii",
+              "account": "111122223333"
+            }
+          },
+          {
+            "key": "arn:aws:kms:us-east-1:111122223333:key/2f9d",
+            "attributes": {
+              "label": "data-lake-cmk",
+              "kind": "resource",
+              "service": "kms",
+              "sensitivity": "secrets",
+              "account": "111122223333"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "key": "e0",
+            "source": "arn:aws:iam::111122223333:user/alice",
+            "target": "arn:aws:iam::111122223333:user/alice",
+            "attributes": {
+              "verb": "can-attach-policy-to",
+              "action": "iam:AttachUserPolicy",
+              "confidence": "proven",
+              "granted_by": [
+                {
+                  "policy_id": "arn:aws:iam::111122223333:user/alice::self-service-iam",
+                  "sid": "SelfAttach",
+                  "kind": "inline"
+                }
+              ],
+              "gating_conditions": []
+            }
+          },
+          {
+            "key": "e1",
+            "source": "arn:aws:iam::111122223333:user/alice",
+            "target": "arn:aws:s3:::acme-data-lake",
+            "attributes": {
+              "verb": "can-access",
+              "action": "s3:GetObject",
+              "confidence": "proven",
+              "granted_by": [
+                {
+                  "policy_id": "arn:aws:s3:::acme-data-lake::resource-policy",
+                  "sid": "AccountWideS3",
+                  "kind": "resource"
+                }
+              ],
+              "gating_conditions": []
+            }
+          },
+          {
+            "key": "e2",
+            "source": "arn:aws:iam::111122223333:user/alice",
+            "target": "arn:aws:s3:::acme-data-lake",
+            "attributes": {
+              "verb": "can-access",
+              "action": "s3:PutObject",
+              "confidence": "proven",
+              "granted_by": [
+                {
+                  "policy_id": "arn:aws:s3:::acme-data-lake::resource-policy",
+                  "sid": "AccountWideS3",
+                  "kind": "resource"
+                }
+              ],
+              "gating_conditions": []
+            }
+          },
+          {
+            "key": "e3",
+            "source": "arn:aws:iam::111122223333:role/ci-deployer",
+            "target": "arn:aws:s3:::acme-data-lake",
+            "attributes": {
+              "verb": "can-access",
+              "action": "s3:GetObject",
+              "confidence": "proven",
+              "granted_by": [
+                {
+                  "policy_id": "arn:aws:s3:::acme-data-lake::resource-policy",
+                  "sid": "AccountWideS3",
+                  "kind": "resource"
+                }
+              ],
+              "gating_conditions": []
+            }
+          },
+          {
+            "key": "e4",
+            "source": "arn:aws:iam::111122223333:role/ci-deployer",
+            "target": "arn:aws:s3:::acme-data-lake",
+            "attributes": {
+              "verb": "can-access",
+              "action": "s3:PutObject",
+              "confidence": "proven",
+              "granted_by": [
+                {
+                  "policy_id": "arn:aws:s3:::acme-data-lake::resource-policy",
+                  "sid": "AccountWideS3",
+                  "kind": "resource"
+                }
+              ],
+              "gating_conditions": []
+            }
+          },
+          {
+            "key": "e5",
+            "source": "arn:aws:iam::111122223333:role/ci-deployer",
+            "target": "arn:aws:iam::111122223333:role/admin",
+            "attributes": {
+              "verb": "can-pass-role",
+              "action": "iam:PassRole",
+              "confidence": "proven",
+              "granted_by": [
+                {
+                  "policy_id": "arn:aws:iam::111122223333:policy/ci-deployer-permissions",
+                  "sid": "PassAdminRole",
+                  "kind": "managed"
+                }
+              ],
+              "gating_conditions": []
+            }
+          },
+          {
+            "key": "e6",
+            "source": "arn:aws:iam::111122223333:role/ci-deployer",
+            "target": "arn:aws:iam::111122223333:role/admin",
+            "attributes": {
+              "verb": "can-run-as",
+              "action": "iam:PassRole+lambda:CreateFunction",
+              "confidence": "proven",
+              "granted_by": [
+                {
+                  "policy_id": "arn:aws:iam::111122223333:policy/ci-deployer-permissions",
+                  "sid": "PassAdminRole",
+                  "kind": "managed"
+                },
+                {
+                  "policy_id": "arn:aws:iam::111122223333:policy/ci-deployer-permissions",
+                  "sid": "CreateLambda",
+                  "kind": "managed"
+                }
+              ],
+              "gating_conditions": []
+            }
+          },
+          {
+            "key": "e7",
+            "source": "arn:aws:iam::111122223333:user/alice",
+            "target": "arn:aws:iam::111122223333:role/ci-deployer",
+            "attributes": {
+              "verb": "can-assume",
+              "action": "sts:AssumeRole",
+              "confidence": "proven",
+              "granted_by": [
+                {
+                  "policy_id": "arn:aws:iam::111122223333:role/ci-deployer::trust",
+                  "sid": "AllowAliceAssume",
+                  "kind": "trust"
+                }
+              ],
+              "gating_conditions": []
+            }
+          },
+          {
+            "key": "e8",
+            "source": "arn:aws:iam::111122223333:role/ci-deployer",
+            "target": "arn:aws:iam::111122223333:role/admin",
+            "attributes": {
+              "verb": "can-assume",
+              "action": "sts:AssumeRole",
+              "confidence": "proven",
+              "granted_by": [
+                {
+                  "policy_id": "arn:aws:iam::111122223333:role/admin::trust",
+                  "sid": "AllowCiAssume",
+                  "kind": "trust"
+                }
+              ],
+              "gating_conditions": []
+            }
+          }
+        ]
+      },
+      "added": 1,
+      "removed": 0
+    }
+  ]
+}

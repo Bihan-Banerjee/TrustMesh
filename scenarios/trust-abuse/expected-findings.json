@@ -1,0 +1,29 @@
+{
+  "environment_id": "trust-abuse",
+  "findings": [
+    {
+      "risk_score": 90.0,
+      "severity": "critical",
+      "confidence": 1.0,
+      "source_id": "arn:aws:iam::111122223333:user/dev",
+      "target_id": "arn:aws:iam::111122223333:role/deploy-admin",
+      "kind": "reach-admin",
+      "length": 1,
+      "technique_ids": [
+        "iam-update-assume-role-policy"
+      ],
+      "signature": [
+        "arn:aws:iam::111122223333:user/dev|can-modify-policy-of|arn:aws:iam::111122223333:role/deploy-admin|iam:UpdateAssumeRolePolicy"
+      ],
+      "components": {
+        "blast_radius": 1.0,
+        "target_sensitivity": 1.0,
+        "ease": 1.0,
+        "exposure": 0.5,
+        "reachable_resource_count": 0,
+        "max_sensitivity": "none"
+      },
+      "narrative": "dev (user) can escalate to administrative access in 1 step. Step 1: rewrite the trust policy of role deploy-admin and assume it via iam:UpdateAssumeRolePolicy, allowed by statement Sid EditTrust. Result: full administrative access via deploy-admin over account 111122223333."
+    }
+  ]
+}

@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 760" font-family="Segoe UI, system-ui, sans-serif" font-size="13">
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#6b7a90"/>
+    </marker>
+    <style>
+      .io   { fill:#eef2f7; stroke:#93a1b5; }
+      .eng  { fill:#e8f0fe; stroke:#4d8cff; }
+      .core { fill:#fff3e6; stroke:#ff9f43; }
+      .ui   { fill:#e7f7f3; stroke:#2ec4b6; }
+      .lbl  { fill:#12203a; }
+      .sub  { fill:#4a5a72; font-size:11px; }
+      .flow { stroke:#6b7a90; stroke-width:1.5; fill:none; marker-end:url(#arrow); }
+      rect  { rx:8; stroke-width:1.5; }
+      text  { text-anchor:middle; }
+    </style>
+  </defs>
+
+  <text x="470" y="30" font-size="20" font-weight="700" class="lbl">TrustMesh: identity attack-path analyzer</text>
+
+  <!-- sources -->
+  <rect class="io" x="40"  y="56" width="260" height="46"/>
+  <text class="lbl" x="170" y="76">Terraform synthetic org</text>
+  <text class="sub" x="170" y="92">deliberately vulnerable IAM</text>
+
+  <rect class="io" x="340" y="56" width="260" height="46"/>
+  <text class="lbl" x="470" y="76">Synthetic generator</text>
+  <text class="sub" x="470" y="92">deterministic, scales to 100k</text>
+
+  <rect class="io" x="640" y="56" width="260" height="46"/>
+  <text class="lbl" x="770" y="76">Live AWS (opt-in, read-only)</text>
+  <text class="sub" x="770" y="92">your own sandbox account</text>
+
+  <!-- ingestor -->
+  <rect class="io" x="270" y="132" width="400" height="40"/>
+  <text class="lbl" x="470" y="157">Ingestor  (normalize to canonical IR)</text>
+
+  <!-- IR -->
+  <rect class="io" x="270" y="196" width="400" height="40"/>
+  <text class="lbl" x="470" y="221">Canonical IR: identities, policies, resources, trusts</text>
+
+  <!-- evaluator -->
+  <rect class="eng" x="220" y="260" width="500" height="52"/>
+  <text class="lbl" x="470" y="282">Policy evaluator (deny precedence, conditions, boundaries)</text>
+  <rect class="core" x="612" y="268" width="96" height="36"/>
+  <text class="sub" x="660" y="284" font-weight="700">Rust core</text>
+  <text class="sub" x="660" y="298">+ py fallback</text>
+
+  <!-- graph -->
+  <rect class="eng" x="270" y="336" width="400" height="40"/>
+  <text class="lbl" x="470" y="361">Identity-resource graph builder</text>
+
+  <!-- three engines -->
+  <rect class="eng" x="40"  y="416" width="260" height="58"/>
+  <text class="lbl" x="170" y="440">Reachability + techniques</text>
+  <text class="sub" x="170" y="458">16 published escalation methods</text>
+
+  <rect class="eng" x="340" y="416" width="260" height="58"/>
+  <text class="lbl" x="470" y="440">Risk scoring + explainability</text>
+  <text class="sub" x="470" y="458">blast, sensitivity, ease, exposure</text>
+
+  <rect class="eng" x="640" y="416" width="260" height="58"/>
+  <text class="lbl" x="770" y="440">Remediation simulator</text>
+  <text class="sub" x="770" y="458">what-if, measured before/after</text>
+
+  <!-- persistence / api -->
+  <rect class="io" x="140" y="516" width="300" height="46"/>
+  <text class="lbl" x="290" y="536">Persistence + snapshots</text>
+  <text class="sub" x="290" y="552">SQLite / Postgres, temporal drift</text>
+
+  <rect class="io" x="500" y="516" width="300" height="46"/>
+  <text class="lbl" x="650" y="536">FastAPI + async workers</text>
+  <text class="sub" x="650" y="552">analysis off the request path</text>
+
+  <!-- ui / obs -->
+  <rect class="ui" x="60"  y="616" width="420" height="58"/>
+  <text class="lbl" x="270" y="640">React WebGL UI</text>
+  <text class="sub" x="270" y="658">Sigma 2D explorer, R3F 3D path, dashboard, timeline</text>
+
+  <rect class="io" x="520" y="616" width="360" height="58"/>
+  <text class="lbl" x="700" y="640">Observability</text>
+  <text class="sub" x="700" y="658">structured logs, Prometheus metrics</text>
+
+  <!-- flows -->
+  <path class="flow" d="M170,102 L170,120 L440,120 L440,132"/>
+  <path class="flow" d="M470,102 L470,132"/>
+  <path class="flow" d="M770,102 L770,120 L500,120 L500,132"/>
+  <path class="flow" d="M470,172 L470,196"/>
+  <path class="flow" d="M470,236 L470,260"/>
+  <path class="flow" d="M470,312 L470,336"/>
+  <path class="flow" d="M470,376 L470,392 L170,392 L170,416"/>
+  <path class="flow" d="M470,376 L470,416"/>
+  <path class="flow" d="M470,376 L470,392 L770,392 L770,416"/>
+  <path class="flow" d="M170,474 L170,495 L290,495 L290,516"/>
+  <path class="flow" d="M770,474 L770,495 L650,495 L650,516"/>
+  <path class="flow" d="M290,562 L290,590 L270,590 L270,616"/>
+  <path class="flow" d="M650,562 L650,590 L700,590 L700,616"/>
+</svg>

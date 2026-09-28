@@ -1,0 +1,41 @@
+{
+  "environment_id": "passrole-ec2",
+  "escalation_paths": [
+    {
+      "source_id": "arn:aws:iam::111122223333:user/operator",
+      "target_id": "arn:aws:iam::111122223333:role/ec2-admin",
+      "kind": "reach-admin",
+      "length": 1,
+      "conditional": false,
+      "technique_ids": [
+        "passrole-ec2"
+      ],
+      "signature": [
+        "arn:aws:iam::111122223333:user/operator|can-run-as|arn:aws:iam::111122223333:role/ec2-admin|iam:PassRole+ec2:RunInstances"
+      ],
+      "edges": [
+        {
+          "src": "arn:aws:iam::111122223333:user/operator",
+          "dst": "arn:aws:iam::111122223333:role/ec2-admin",
+          "verb": "can-run-as",
+          "action": "iam:PassRole+ec2:RunInstances",
+          "confidence": "proven",
+          "granted_by": [
+            {
+              "policy_id": "arn:aws:iam::111122223333:user/operator::compute",
+              "sid": "PassEc2Admin",
+              "kind": "inline"
+            },
+            {
+              "policy_id": "arn:aws:iam::111122223333:user/operator::compute",
+              "sid": "LaunchInstances",
+              "kind": "inline"
+            }
+          ],
+          "gating_conditions": []
+        }
+      ]
+    }
+  ],
+  "sensitive_access": []
+}

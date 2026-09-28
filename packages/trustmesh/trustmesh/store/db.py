@@ -69,6 +69,18 @@ class RemediationRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
+class SnapshotRow(Base):
+    """A point-in-time capture of an environment, for temporal drift analysis."""
+
+    __tablename__ = "snapshots"
+
+    id: Mapped[str] = mapped_column(String(96), primary_key=True)
+    environment_id: Mapped[str] = mapped_column(String(256), index=True)
+    captured_at: Mapped[str] = mapped_column(String(64))
+    document: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
 class Database:
     """Owns the engine and session factory, and creates the schema."""
 

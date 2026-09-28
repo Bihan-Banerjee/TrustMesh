@@ -128,6 +128,30 @@ def create_app(db: Database | None = None, synchronous: bool = False) -> FastAPI
             raise HTTPException(status_code=404, detail="environment not found")
         return build_report(env)
 
+    @app.get("/timelines/{scenario}")
+    def scenario_timeline(scenario: str) -> dict[str, Any]:
+        from trustmesh.snapshots import HISTORIES, build_timeline
+
+        builder = HISTORIES.get(scenario)
+        if builder is None:
+            raise HTTPException(status_code=404, detail="no history for scenario")
+        points = build_timeline(builder())
+        return {
+            "scenario": scenario,
+            "points": [
+                {
+                    "captured_at": p.captured_at,
+                    "escalation_paths": p.escalation_paths,
+                    "severity_counts": p.severity_counts,
+                    "findings": p.findings,
+                    "graph": p.graph,
+                    "added": p.added,
+                    "removed": p.removed,
+                }
+                for p in points
+            ],
+        }
+
     @app.get("/runs/{run_id}")
     def read_run(run_id: str) -> dict[str, Any]:
         run = get_run(database, run_id)
