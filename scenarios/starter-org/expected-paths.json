@@ -205,14 +205,19 @@
         {
           "src": "arn:aws:iam::111122223333:role/ci-deployer",
           "dst": "arn:aws:iam::111122223333:role/admin",
-          "verb": "can-assume",
-          "action": "sts:AssumeRole",
+          "verb": "can-run-as",
+          "action": "iam:PassRole+lambda:CreateFunction",
           "confidence": "proven",
           "granted_by": [
             {
-              "policy_id": "arn:aws:iam::111122223333:role/admin::trust",
-              "sid": "AllowCiAssume",
-              "kind": "trust"
+              "policy_id": "arn:aws:iam::111122223333:policy/ci-deployer-permissions",
+              "sid": "PassAdminRole",
+              "kind": "managed"
+            },
+            {
+              "policy_id": "arn:aws:iam::111122223333:policy/ci-deployer-permissions",
+              "sid": "CreateLambda",
+              "kind": "managed"
             }
           ],
           "gating_conditions": []
@@ -222,15 +227,9 @@
         "src": "arn:aws:iam::111122223333:role/admin",
         "dst": "arn:aws:kms:us-east-1:111122223333:key/2f9d",
         "verb": "can-access",
-        "action": "kms:Decrypt",
+        "action": "*",
         "confidence": "proven",
-        "granted_by": [
-          {
-            "policy_id": "arn:aws:iam::aws:policy/AdministratorAccess",
-            "sid": "AdminAll",
-            "kind": "managed"
-          }
-        ],
+        "granted_by": [],
         "gating_conditions": []
       }
     },
@@ -280,14 +279,19 @@
         {
           "src": "arn:aws:iam::111122223333:role/ci-deployer",
           "dst": "arn:aws:iam::111122223333:role/admin",
-          "verb": "can-assume",
-          "action": "sts:AssumeRole",
+          "verb": "can-run-as",
+          "action": "iam:PassRole+lambda:CreateFunction",
           "confidence": "proven",
           "granted_by": [
             {
-              "policy_id": "arn:aws:iam::111122223333:role/admin::trust",
-              "sid": "AllowCiAssume",
-              "kind": "trust"
+              "policy_id": "arn:aws:iam::111122223333:policy/ci-deployer-permissions",
+              "sid": "PassAdminRole",
+              "kind": "managed"
+            },
+            {
+              "policy_id": "arn:aws:iam::111122223333:policy/ci-deployer-permissions",
+              "sid": "CreateLambda",
+              "kind": "managed"
             }
           ],
           "gating_conditions": []
@@ -297,15 +301,9 @@
         "src": "arn:aws:iam::111122223333:role/admin",
         "dst": "arn:aws:kms:us-east-1:111122223333:key/2f9d",
         "verb": "can-access",
-        "action": "kms:Decrypt",
+        "action": "*",
         "confidence": "proven",
-        "granted_by": [
-          {
-            "policy_id": "arn:aws:iam::aws:policy/AdministratorAccess",
-            "sid": "AdminAll",
-            "kind": "managed"
-          }
-        ],
+        "granted_by": [],
         "gating_conditions": []
       }
     },

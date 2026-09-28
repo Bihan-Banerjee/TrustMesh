@@ -102,6 +102,25 @@ def analyze(
 
 
 @app.command()
+def serve(
+    host: str = typer.Option("127.0.0.1", help="host to bind"),
+    port: int = typer.Option(8000, help="port to bind"),
+) -> None:
+    """Run the TrustMesh HTTP API (requires the 'api' extra)."""
+
+    try:
+        import uvicorn
+    except ImportError as exc:  # pragma: no cover
+        raise typer.BadParameter(
+            "the API server needs the 'api' extra: pip install -e '.[api]'"
+        ) from exc
+
+    from trustmesh.api import create_app
+
+    uvicorn.run(create_app(), host=host, port=port)
+
+
+@app.command()
 def remediate(
     environment: Path = typer.Argument(
         ..., help="path to an IR-shaped environment JSON file"

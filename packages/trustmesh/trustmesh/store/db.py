@@ -1,0 +1,85 @@
+"""Database engine and ORM models for persisting analyses.
+
+Uses SQLAlchemy 2.0 with SQLite by default so the service runs with no external
+dependencies; set ``TRUSTMESH_DATABASE_URL`` to a Postgres URL in production. The
+schema records environments, analysis runs (with status and results), and
+remediation plans, which is what the API and the temporal snapshot store build on.
+"""
+
+from __future__ import annotations
+
+import os
+from datetime import UTC, datetime
+
+from sqlalchemy import DateTime, ForeignKey, String, Text, create_engine
+from sqlalchemy.orm import (
+    DeclarativeBase,
+    Mapped,
+    Session,
+    mapped_column,
+    relationship,
+    sessionmaker,
+)
+
+DEFAULT_URL = "sqlite:///trustmesh.db"
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class EnvironmentRow(Base):
+    __tablename__ = "environments"
+
+    id: Mapped[str] = mapped_column(String(256), primary_key=True)
+    name: Mapped[str] = mapped_column(String(512), default="")
+    captured_at: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    document: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    runs: Mapped[list[RunRow]] = relationship(back_populates="environment")
+
+
+class RunRow(Base):
+    __tablename__ = "runs"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    environment_id: Mapped[str] = mapped_column(ForeignKey("environments.id"))
+    status: Mapped[str] = mapped_column(String(32), default="queued")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    finished_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    findings: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    environment: Mapped[EnvironmentRow] = relationship(back_populates="runs")
+
+
+class RemediationRow(Base):
+    __tablename__ = "remediations"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    environment_id: Mapped[str] = mapped_column(ForeignKey("environments.id"))
+    plan: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class Database:
+    """Owns the engine and session factory, and creates the schema."""
+
+    def __init__(self, url: str | None = None) -> None:
+        self.url = url or os.environ.get("TRUSTMESH_DATABASE_URL", DEFAULT_URL)
+        connect_args = (
+            {"check_same_thread": False} if self.url.startswith("sqlite") else {}
+        )
+        self.engine = create_engine(self.url, future=True, connect_args=connect_args)
+        self._session_factory = sessionmaker(bind=self.engine, expire_on_commit=False)
+        Base.metadata.create_all(self.engine)
+
+    def session(self) -> Session:
+        return self._session_factory()

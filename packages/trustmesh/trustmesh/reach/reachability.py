@@ -20,7 +20,7 @@ from __future__ import annotations
 from collections import deque
 from collections.abc import Callable
 
-from trustmesh.graph.model import IdentityGraph, NodeKind
+from trustmesh.graph.model import IdentityGraph
 from trustmesh.ir.edges import EdgeVerb, PermissionEdge
 from trustmesh.reach.model import (
     EscalationKind,
@@ -123,70 +123,102 @@ def find_sensitive_access(
 ) -> list[SensitiveAccess]:
     """Find non-admin principals that can reach a sensitive resource.
 
-    One finding is kept per (source, resource): the shortest route the source has
-    to reach that resource, since that is the cheapest exploitation for an
-    attacker and the clearest thing to report and remediate.
+    Computed by reverse reachability once per sensitive resource rather than a
+    control closure once per source. For each resource, a multi-source BFS runs
+    backward over control edges from every principal that can directly access it,
+    yielding every source that can reach an accessor and the shortest route. This
+    is linear per resource instead of quadratic over sources, which is what lets
+    the analysis scale.
     """
 
-    best: dict[tuple[str, str], SensitiveAccess] = {}
-    for node in graph.identities():
-        if is_admin(node.node_id):
+    # Admin-equivalent principals can access every resource; the builder does not
+    # emit their access edges (they are terminal), so treat them as universal
+    # accessors of every sensitive resource here.
+    admin_nodes = [n.node_id for n in graph.identities() if is_admin(n.node_id)]
+
+    results: list[SensitiveAccess] = []
+    for resource in graph.resources():
+        sensitivity = resource.attrs.get("sensitivity", "none")
+        if sensitivity == "none":
             continue
-        controlled, parent = _controlled_closure(graph, node.node_id)
-        for controlled_id in controlled:
-            for edge in graph.out_edges(controlled_id):
-                if edge.verb is not EdgeVerb.CAN_ACCESS:
-                    continue
-                resource = graph.nodes.get(edge.dst)
-                if resource is None or resource.kind is not NodeKind.RESOURCE:
-                    continue
-                sensitivity = resource.attrs.get("sensitivity", "none")
-                if sensitivity == "none":
-                    continue
-                via = _reconstruct(parent, node.node_id, controlled_id)
-                key = (node.node_id, edge.dst)
-                existing = best.get(key)
-                if existing is not None and len(existing.via) <= len(via):
-                    continue
-                best[key] = SensitiveAccess(
-                    source_id=node.node_id,
-                    resource_arn=edge.dst,
-                    sensitivity=sensitivity,
-                    via=via,
-                    access_edge=edge,
-                    conditional=path_confidence((*via, edge)),
-                )
-    return sorted(best.values(), key=lambda a: (a.source_id, a.resource_arn))
+        access_by_node: dict[str, PermissionEdge] = {}
+        for edge in graph.in_edges(resource.node_id):
+            if edge.verb is EdgeVerb.CAN_ACCESS:
+                access_by_node.setdefault(edge.src, edge)
+        for admin_node in admin_nodes:
+            access_by_node.setdefault(
+                admin_node,
+                PermissionEdge(
+                    src=admin_node,
+                    dst=resource.node_id,
+                    verb=EdgeVerb.CAN_ACCESS,
+                    action="*",
+                ),
+            )
+        if not access_by_node:
+            continue
+        results.extend(
+            _reverse_sensitive_reach(
+                graph, resource.node_id, sensitivity, access_by_node, is_admin
+            )
+        )
+    return sorted(results, key=lambda a: (a.source_id, a.resource_arn))
 
 
-def _controlled_closure(
-    graph: IdentityGraph, source_id: str
-) -> tuple[set[str], dict[str, PermissionEdge]]:
-    """BFS over control edges: which nodes the source comes to control."""
-
-    controlled = {source_id}
-    parent: dict[str, PermissionEdge] = {}
-    queue: deque[str] = deque([source_id])
+def _reverse_sensitive_reach(
+    graph: IdentityGraph,
+    resource_arn: str,
+    sensitivity: str,
+    access_by_node: dict[str, PermissionEdge],
+    is_admin: IsAdmin,
+) -> list[SensitiveAccess]:
+    # BFS backward over control edges from every accessor at once. ``toward`` maps
+    # a node to the control edge that carries it one hop closer to an accessor, so
+    # a forward via-path can be reconstructed.
+    accessors = set(access_by_node)
+    toward: dict[str, PermissionEdge] = {}
+    visited = set(accessors)
+    queue: deque[str] = deque(accessors)
     while queue:
         current = queue.popleft()
-        for edge in graph.out_edges(current):
-            if edge.verb in CONTROL_EDGES and edge.dst not in controlled:
-                controlled.add(edge.dst)
-                parent[edge.dst] = edge
-                queue.append(edge.dst)
-    return controlled, parent
+        for edge in graph.in_edges(current):
+            if edge.verb not in CONTROL_EDGES or edge.src in visited:
+                continue
+            visited.add(edge.src)
+            toward[edge.src] = edge
+            queue.append(edge.src)
+
+    findings: list[SensitiveAccess] = []
+    for source in visited:
+        if is_admin(source):
+            continue
+        via = _forward_via(source, toward, accessors)
+        endpoint = via[-1].dst if via else source
+        access_edge = access_by_node.get(endpoint)
+        if access_edge is None:
+            continue
+        findings.append(
+            SensitiveAccess(
+                source_id=source,
+                resource_arn=resource_arn,
+                sensitivity=sensitivity,
+                via=via,
+                access_edge=access_edge,
+                conditional=path_confidence((*via, access_edge)),
+            )
+        )
+    return findings
 
 
-def _reconstruct(
-    parent: dict[str, PermissionEdge], source_id: str, target_id: str
+def _forward_via(
+    source: str, toward: dict[str, PermissionEdge], accessors: set[str]
 ) -> tuple[PermissionEdge, ...]:
     chain: list[PermissionEdge] = []
-    node = target_id
-    while node != source_id and node in parent:
-        edge = parent[node]
+    node = source
+    while node not in accessors and node in toward:
+        edge = toward[node]
         chain.append(edge)
-        node = edge.src
-    chain.reverse()
+        node = edge.dst
     return tuple(chain)
 
 

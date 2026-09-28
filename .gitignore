@@ -44,3 +44,8 @@ Thumbs.db
 .claude/
 # Generated graph exports
 scenarios/*/graph.json
+
+# Benchmark and runtime artifacts
+benchmarks/results.json
+benchmarks/*.png
+*.db

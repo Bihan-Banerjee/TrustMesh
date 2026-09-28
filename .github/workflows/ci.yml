@@ -23,8 +23,18 @@ jobs:
           python-version: "3.11"
           cache: pip
 
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
       - name: Install package
-        run: python -m pip install -e ".[dev,graph]"
+        run: |
+          python -m pip install maturin
+          python -m pip install -e ".[dev,graph,api]"
+
+      - name: Build native core
+        run: |
+          cd packages/core
+          maturin develop --release
 
       - name: Ruff format check
         run: ruff format --check .
@@ -37,6 +47,9 @@ jobs:
 
       - name: Pytest
         run: pytest --cov --cov-report=term-missing
+
+      - name: Benchmark smoke
+        run: python benchmarks/run.py --quick
 
   rust:
     name: rust core build and test
@@ -60,6 +73,27 @@ jobs:
       - name: Cargo test
         working-directory: packages/core
         run: cargo test
+
+  frontend:
+    name: frontend typecheck and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build
+        working-directory: frontend
+        run: npm run build
 
   terraform:
     name: terraform validate
