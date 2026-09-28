@@ -1,0 +1,144 @@
+"""The TrustMesh HTTP API.
+
+Endpoints:
+
+- ``POST /environments``            store an environment, return its id
+- ``GET  /environments/{id}``       environment metadata
+- ``POST /environments/{id}/analyze``  queue an analysis job, return a run id (202)
+- ``GET  /runs/{id}``               poll a run's status and findings
+- ``POST /environments/{id}/remediate``  build a remediation plan (synchronous)
+- ``GET  /metrics``                 Prometheus metrics
+- ``GET  /healthz``                 liveness
+
+Large analyses run off the request path via the job runner, so ``analyze``
+returns immediately with a run id the client polls. The app is built by a factory
+so tests can inject a synchronous runner and an isolated database.
+"""
+
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+from fastapi import FastAPI, HTTPException, Response, status
+from pydantic import BaseModel
+
+from trustmesh.ir.models import Environment
+from trustmesh.obs.logging import configure_logging
+from trustmesh.obs.metrics import render_metrics
+from trustmesh.remediate import build_plan, to_json_patch
+from trustmesh.remediate.model import RemediationPlan
+from trustmesh.store import (
+    Database,
+    create_run,
+    get_run,
+    load_environment,
+    save_environment,
+    save_remediation,
+)
+from trustmesh.worker import InProcessJobRunner
+
+
+class AnalyzeResponse(BaseModel):
+    run_id: str
+    status: str
+
+
+class EnvironmentSummary(BaseModel):
+    environment_id: str
+    name: str
+    identities: int
+    resources: int
+
+
+def create_app(db: Database | None = None, synchronous: bool = False) -> FastAPI:
+    configure_logging()
+    database = db or Database()
+    runner = InProcessJobRunner(database, synchronous=synchronous)
+
+    app = FastAPI(title="TrustMesh", version="0.0.0")
+    app.state.db = database
+    app.state.runner = runner
+
+    @app.get("/healthz")
+    def healthz() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.get("/metrics")
+    def metrics() -> Response:
+        return Response(content=render_metrics(), media_type="text/plain; version=0.0.4")
+
+    @app.post("/environments", response_model=EnvironmentSummary)
+    def post_environment(env: Environment) -> EnvironmentSummary:
+        save_environment(database, env)
+        return EnvironmentSummary(
+            environment_id=env.environment_id,
+            name=env.name,
+            identities=len(env.identities),
+            resources=len(env.resources),
+        )
+
+    @app.get("/environments/{environment_id}", response_model=EnvironmentSummary)
+    def get_environment(environment_id: str) -> EnvironmentSummary:
+        env = load_environment(database, environment_id)
+        if env is None:
+            raise HTTPException(status_code=404, detail="environment not found")
+        return EnvironmentSummary(
+            environment_id=env.environment_id,
+            name=env.name,
+            identities=len(env.identities),
+            resources=len(env.resources),
+        )
+
+    @app.post(
+        "/environments/{environment_id}/analyze",
+        response_model=AnalyzeResponse,
+        status_code=status.HTTP_202_ACCEPTED,
+    )
+    def analyze_environment(environment_id: str) -> AnalyzeResponse:
+        if load_environment(database, environment_id) is None:
+            raise HTTPException(status_code=404, detail="environment not found")
+        run_id = uuid.uuid4().hex
+        create_run(database, run_id, environment_id)
+        runner.submit_analysis(run_id, environment_id)
+        return AnalyzeResponse(run_id=run_id, status="queued")
+
+    @app.get("/runs/{run_id}")
+    def read_run(run_id: str) -> dict[str, Any]:
+        run = get_run(database, run_id)
+        if run is None:
+            raise HTTPException(status_code=404, detail="run not found")
+        return run
+
+    @app.post("/environments/{environment_id}/remediate")
+    def remediate_environment(environment_id: str) -> dict[str, Any]:
+        env = load_environment(database, environment_id)
+        if env is None:
+            raise HTTPException(status_code=404, detail="environment not found")
+        plan = build_plan(env)
+        payload = _plan_to_dict(plan)
+        rem_id = uuid.uuid4().hex
+        save_remediation(database, rem_id, environment_id, payload)
+        payload["remediation_id"] = rem_id
+        return payload
+
+    return app
+
+
+def _plan_to_dict(plan: RemediationPlan) -> dict[str, Any]:
+    return {
+        "environment_id": plan.environment_id,
+        "initial_paths": plan.initial_paths,
+        "final_paths": plan.final_paths,
+        "reduction_pct": plan.reduction_pct,
+        "edits": to_json_patch([step.edit for step in plan.steps]),
+        "steps": [
+            {
+                "edit": step.edit.describe(),
+                "rationale": step.rationale,
+                "paths_after": step.result.paths_after,
+                "paths_eliminated": step.result.paths_eliminated,
+            }
+            for step in plan.steps
+        ],
+    }

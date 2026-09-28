@@ -276,6 +276,45 @@ def _principal_in(principals: list[str], principal: Identity) -> bool:
     return False
 
 
+def identity_allow_resources(
+    env: Environment, principal: Identity, action: str
+) -> tuple[bool, set[str], list[str]]:
+    """Summarize which resources a principal's identity-based Allows target.
+
+    Returns ``(broad, concrete, wildcards)`` for the given action across the
+    principal's own and group policies:
+
+    - ``broad`` is True if any matching Allow uses ``Resource: "*"``, an empty
+      resource, or ``NotResource`` (so it effectively targets everything),
+    - ``concrete`` is the set of literal ARNs named,
+    - ``wildcards`` is the list of ARN patterns that contain wildcards.
+
+    The graph builder uses this to generate only plausible edge targets instead
+    of testing every principal against every other node, which keeps graph
+    construction near-linear on realistic, sparse policies. Correctness is
+    unaffected: each candidate is still confirmed with a full ``evaluate`` call.
+    """
+
+    broad = False
+    concrete: set[str] = set()
+    wildcards: list[str] = []
+    for item in _collect_identity_statements(env, principal):
+        stmt = item.statement
+        if stmt.effect is not Effect.ALLOW or not _action_applies(stmt, action):
+            continue
+        if stmt.not_resources or not stmt.resources:
+            broad = True
+            continue
+        for resource in stmt.resources:
+            if resource == "*":
+                broad = True
+            elif "*" in resource or "?" in resource:
+                wildcards.append(resource)
+            else:
+                concrete.add(resource)
+    return broad, concrete, wildcards
+
+
 def _collect_identity_statements(
     env: Environment, principal: Identity
 ) -> list[_ApplicableStatement]:

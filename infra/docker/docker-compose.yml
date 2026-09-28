@@ -1,0 +1,38 @@
+# Local development stack: the API plus Postgres and Prometheus.
+# The app also runs standalone with SQLite (no compose needed).
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: trustmesh
+      POSTGRES_PASSWORD: trustmesh
+      POSTGRES_DB: trustmesh
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trustmesh"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile
+    environment:
+      TRUSTMESH_DATABASE_URL: postgresql+psycopg://trustmesh:trustmesh@postgres:5432/trustmesh
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus:latest
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    depends_on:
+      - api
