@@ -10,12 +10,15 @@ from __future__ import annotations
 from pathlib import Path
 
 import typer
+from pydantic import ValidationError
 from rich.console import Console
 from rich.table import Table
 
 from trustmesh import __version__
-from trustmesh.ingest.fixture import dump_environment, load_environment
+from trustmesh.ingest.fixture import dump_environment
+from trustmesh.ingest.fixture import load_environment as _load_environment
 from trustmesh.ingest.scenarios import BUILDERS
+from trustmesh.ir.models import Environment
 
 app = typer.Typer(
     add_completion=False,
@@ -28,6 +31,23 @@ graph_app = typer.Typer(help="Build and export the identity-resource graph.")
 app.add_typer(graph_app, name="graph")
 
 console = Console()
+
+
+def load_environment(path: Path) -> Environment:
+    """Load an environment file, turning I/O and schema errors into clean CLI errors."""
+
+    try:
+        return _load_environment(path)
+    except FileNotFoundError as exc:
+        raise typer.BadParameter(f"environment file not found: {path}") from exc
+    except ValidationError as exc:
+        error_count = len(exc.errors())
+        raise typer.BadParameter(
+            f"{path} is not a valid environment: {error_count} schema "
+            f"error(s). Run 'trustmesh scenarios emit' for a valid example."
+        ) from exc
+    except OSError as exc:
+        raise typer.BadParameter(f"could not read {path}: {exc}") from exc
 
 
 @app.command()
@@ -195,10 +215,9 @@ def remediate(
 
     import json
 
-    from trustmesh.ingest.fixture import load_environment as _load
     from trustmesh.remediate import build_plan, to_json_patch, to_unified_diff
 
-    env = _load(environment)
+    env = load_environment(environment)
     plan = build_plan(env)
 
     table = Table(title=f"Remediation plan for {env.environment_id}")

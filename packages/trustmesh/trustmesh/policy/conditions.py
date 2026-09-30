@@ -79,7 +79,9 @@ def _parse_datetime(value: str) -> datetime | None:
         if parsed.tzinfo is None:
             parsed = parsed.replace(tzinfo=UTC)
         return parsed
-    except ValueError:
+    except (ValueError, OverflowError, OSError):
+        # A malformed or out-of-range value is treated as unparseable rather than
+        # crashing evaluation; the caller reports the condition as not matching.
         return None
 
 

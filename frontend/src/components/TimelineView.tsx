@@ -3,13 +3,6 @@ import { loadTimeline } from "../api";
 import type { Timeline } from "../types";
 import { shortName } from "../types";
 
-const SEV_COLOR: Record<string, string> = {
-  critical: "#ff5d5d",
-  high: "#ff9f43",
-  medium: "#ffd23f",
-  low: "#7bd88f",
-};
-
 export function TimelineView() {
   const [timeline, setTimeline] = useState<Timeline | null>(null);
   const [index, setIndex] = useState(0);
@@ -31,30 +24,33 @@ export function TimelineView() {
   const maxPaths = Math.max(1, ...timeline.points.map((p) => p.escalation_paths));
 
   return (
-    <div className="dashboard">
-      <div className="card">
-        <h3>Attack-surface over time</h3>
-        <p className="muted" style={{ marginTop: 0 }}>
-          Scrub the timeline to see how the environment's escalation exposure
-          changed as permissions were added.
-        </p>
+    <>
+      <div className="view-head">
+        <h2>Attack-Surface Timeline</h2>
+      </div>
+      <p className="view-sub">
+        Scrub through captured snapshots to see how the environment's escalation exposure
+        drifted as permissions were added and removed over time.
+      </p>
 
-        <div className="bars" style={{ height: 140, marginBottom: 16 }}>
+      <div className="card">
+        <div className="bars" style={{ height: 150, marginBottom: 18 }}>
           {timeline.points.map((p, i) => (
-            <div key={p.captured_at} style={{ textAlign: "center" }}>
+            <div key={p.captured_at} style={{ textAlign: "center", flex: 1 }}>
               <div
                 className="bar"
                 style={{
-                  height: `${(p.escalation_paths / maxPaths) * 120 + 4}px`,
-                  background: i === index ? "#4d8cff" : "#31405c",
-                  width: 54,
+                  height: `${(p.escalation_paths / maxPaths) * 130 + 4}px`,
+                  background: i === index ? "#38bdf8" : "#334155",
+                  boxShadow: i === index ? "0 0 20px rgba(56,189,248,.5)" : "none",
+                  width: "100%",
                   cursor: "pointer",
                 }}
                 onClick={() => setIndex(i)}
               >
                 {p.escalation_paths}
               </div>
-              <div className="muted" style={{ marginTop: 6, fontSize: 11 }}>
+              <div className="muted mono" style={{ marginTop: 6, fontSize: 10 }}>
                 {p.captured_at.slice(0, 10)}
               </div>
             </div>
@@ -71,18 +67,28 @@ export function TimelineView() {
         />
       </div>
 
-      <div className="grid" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
-        <div className="card" style={{ textAlign: "center" }}>
-          <div className="big-number">{point.escalation_paths}</div>
-          <div className="muted">escalation paths</div>
+      <div className="grid" style={{ gridTemplateColumns: "repeat(3, 1fr)", margin: "14px 0" }}>
+        <div className="metric">
+          <div className="v">{point.escalation_paths}</div>
+          <div className="k" style={{ marginTop: 6 }}>
+            escalation paths
+          </div>
         </div>
-        <div className="card" style={{ textAlign: "center" }}>
-          <div className="big-number" style={{ color: "#ff5d5d" }}>+{point.added}</div>
-          <div className="muted">new since previous</div>
+        <div className="metric">
+          <div className="v" style={{ color: "var(--rose-text)" }}>
+            +{point.added}
+          </div>
+          <div className="k" style={{ marginTop: 6 }}>
+            new since previous
+          </div>
         </div>
-        <div className="card" style={{ textAlign: "center" }}>
-          <div className="big-number" style={{ color: "#7bd88f" }}>-{point.removed}</div>
-          <div className="muted">closed since previous</div>
+        <div className="metric">
+          <div className="v" style={{ color: "var(--emerald)" }}>
+            -{point.removed}
+          </div>
+          <div className="k" style={{ marginTop: 6 }}>
+            closed since previous
+          </div>
         </div>
       </div>
 
@@ -91,27 +97,31 @@ export function TimelineView() {
         {point.findings.length === 0 && (
           <p className="muted">No escalation paths at this point in time.</p>
         )}
-        <table>
-          <tbody>
-            {point.findings.map((f) => (
-              <tr key={f.signature.join(">")}>
-                <td>
-                  <span
-                    className="sev"
-                    style={{ background: SEV_COLOR[f.severity], color: "#05101f" }}
-                  >
-                    {f.severity}
-                  </span>
-                </td>
-                <td>{shortName(f.source_id)}</td>
-                <td className="muted">to</td>
-                <td>{shortName(f.target_id)}</td>
-                <td className="muted">{f.technique_ids.join(", ")}</td>
+        {point.findings.length > 0 && (
+          <table>
+            <thead>
+              <tr>
+                <th>severity</th>
+                <th>source</th>
+                <th>target</th>
+                <th>techniques</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {point.findings.map((f) => (
+                <tr key={f.signature.join(">")}>
+                  <td>
+                    <span className={`sev ${f.severity}`}>{f.severity}</span>
+                  </td>
+                  <td className="mono">{shortName(f.source_id)}</td>
+                  <td className="mono">{shortName(f.target_id)}</td>
+                  <td className="mono faint">{f.technique_ids.join(", ") || "-"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
-    </div>
+    </>
   );
 }
