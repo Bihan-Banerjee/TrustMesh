@@ -11,10 +11,13 @@ import { Dashboard } from "../components/Dashboard";
 import { TimelineView } from "../components/TimelineView";
 import { PolicyInspector } from "../components/PolicyInspector";
 
-// The 3D view pulls in three.js / r3f; load it only when its tab is opened so it
-// stays out of the initial bundle.
+// The 3D views pull in three.js / r3f; load them only when opened so they stay
+// out of the initial bundle.
 const PathView3D = lazy(() =>
   import("../components/PathView3D").then((m) => ({ default: m.PathView3D })),
+);
+const Topology3D = lazy(() =>
+  import("../components/Topology3D").then((m) => ({ default: m.Topology3D })),
 );
 
 type ViewId = "explorer" | "findings" | "sensitive" | "path3d" | "remediation" | "timeline";
@@ -176,6 +179,7 @@ function ExplorerView({
   activeFinding: number;
   onSelectFinding: (i: number) => void;
 }) {
+  const [mode, setMode] = useState<"2d" | "3d">("2d");
   const sc = report.severity_counts;
   const traverse = report.graph.edges.filter((e) => e.attributes.verb === "can-assume").length;
   return (
@@ -206,13 +210,38 @@ function ExplorerView({
       </div>
 
       <div className="explorer">
-        <div className="graph-wrap">
-          <GraphExplorer
-            report={report}
-            highlighted={highlighted}
-            emphasized={emphasized}
-            onSelectEdge={onSelectEdge}
-          />
+        <div className="graph-col">
+          <div className="subtabs">
+            <button
+              className={`subtab ${mode === "2d" ? "active" : ""}`}
+              onClick={() => setMode("2d")}
+            >
+              <Icon name="nodes" /> 2D Force Graph
+            </button>
+            <button
+              className={`subtab ${mode === "3d" ? "active" : ""}`}
+              onClick={() => setMode("3d")}
+            >
+              <Icon name="layers" /> 3D Topology
+            </button>
+            <span className="subtabs-note mono faint">
+              {mode === "2d" ? "click an edge to inspect" : "drag to orbit"}
+            </span>
+          </div>
+          <div className="graph-wrap">
+            {mode === "2d" ? (
+              <GraphExplorer
+                report={report}
+                highlighted={highlighted}
+                emphasized={emphasized}
+                onSelectEdge={onSelectEdge}
+              />
+            ) : (
+              <Suspense fallback={<div className="center">Loading 3D engine...</div>}>
+                <Topology3D report={report} highlighted={highlighted} emphasized={emphasized} />
+              </Suspense>
+            )}
+          </div>
         </div>
         <div className="inspector">
           {selectedEdge ? (

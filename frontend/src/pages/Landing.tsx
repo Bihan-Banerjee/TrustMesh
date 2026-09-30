@@ -4,7 +4,9 @@ import { Logo } from "../components/Logo";
 import { Icon } from "../lib/icons";
 import type { IconName } from "../lib/icons";
 import { ParticleField } from "../components/ParticleField";
-import { useCountUp, useInView, useScrolled, useScrollY } from "../lib/hooks";
+import { CardArt, EngineCore } from "../components/CardArt";
+import type { ArtVariant } from "../components/CardArt";
+import { useInView, useScrolled, useScrollY } from "../lib/hooks";
 import "../landing.css";
 
 export function Landing() {
@@ -235,82 +237,94 @@ function HeroGraph({ parallax }: { parallax: number }) {
 }
 
 function Stats() {
-  const [ref, inView] = useInView<HTMLDivElement>();
-  const items = [
-    { to: 12, prefix: "<", suffix: "ms", l: "Full-framework AST parse", c: "#7dd3fc" },
-    { to: 384, prefix: "", suffix: "", l: "Lateral attack edges mapped", c: "#f1f5f9" },
-    { to: 100, prefix: "", suffix: "%", l: "Offline, zero telemetry", c: "#34d399" },
-    { to: 0, prefix: "", suffix: "", l: "Cloud IAM keys required", c: "#818cf8" },
+  const guarantees: { color: string; t: string; d: string }[] = [
+    {
+      color: "var(--primary)",
+      t: "0 network calls",
+      d: "Analysis runs fully in-memory. No agent, no API keys, nothing leaves the machine.",
+    },
+    {
+      color: "var(--emerald)",
+      t: "Rust + Python core",
+      d: "The hot-path matcher ships twice and is property-tested for byte-identical output.",
+    },
+    {
+      color: "var(--secondary)",
+      t: "16 escalation techniques",
+      d: "The published Rhino Security Labs catalog, encoded as auditable graph rules.",
+    },
+    {
+      color: "var(--amber)",
+      t: "Deterministic by construction",
+      d: "Explicit-deny precedence, boundaries, SCPs, conditions. Same input, same graph.",
+    },
   ];
   return (
-    <div className="lp-stats" ref={ref}>
-      {items.map((s, i) => (
-        <StatCounter key={i} {...s} active={inView} />
-      ))}
-    </div>
-  );
-}
-
-function StatCounter({
-  to,
-  prefix,
-  suffix,
-  l,
-  c,
-  active,
-}: {
-  to: number;
-  prefix: string;
-  suffix: string;
-  l: string;
-  c: string;
-  active: boolean;
-}) {
-  const v = useCountUp(to, active, 1500);
-  return (
-    <div className="lp-stat">
-      <div className="n" style={{ color: c }}>
-        {prefix}
-        {Math.round(v)}
-        {suffix}
+    <Reveal className="engine-band">
+      <div className="engine-vis">
+        <EngineCore />
       </div>
-      <div className="l">{l}</div>
-    </div>
+      <div className="engine-copy">
+        <span className="eyebrow">// deterministic engine</span>
+        <h2>No agents. No keys. No guesses.</h2>
+        <div className="guarantees">
+          {guarantees.map((g) => (
+            <div className="guarantee" key={g.t}>
+              <span className="g-dot" style={{ color: g.color }} />
+              <div>
+                <div className="g-t">{g.t}</div>
+                <div className="g-d">{g.d}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </Reveal>
   );
 }
 
 function Features() {
-  const features: { icon: IconName; title: string; body: string; tag: string; tagColor: string }[] =
-    [
-      {
-        icon: "nodes",
-        title: "Graphology Traversal",
-        body: "Uncovers multi-hop privilege escalation across assumed roles, instance profiles, and external AWS account trust boundaries.",
-        tag: "16 techniques",
-        tagColor: "#7dd3fc",
-      },
-      {
-        icon: "shield",
-        title: "Offline Air-Gapped Engine",
-        body: "Process state directly from CloudFormation, Terraform plans, or AWS CLI exports. Absolutely no outbound socket opened.",
-        tag: "zero telemetry",
-        tagColor: "#34d399",
-      },
-      {
-        icon: "layers",
-        title: "Deterministic AST Diff",
-        body: "Deconstructs IAM permissions and mathematically synthesizes strict resource-constrained replacement policies.",
-        tag: "100% reproducible",
-        tagColor: "#818cf8",
-      },
-      {
-        icon: "chart",
-        title: "Blast Radius Metrics",
-        body: "Quantifies the hypothetical reach for every identity before a single request passes the perimeter control.",
-        tag: "confidence scored",
-        tagColor: "#fbbf24",
-      },
-    ];
+  const features: {
+    icon: IconName;
+    art: ArtVariant;
+    title: string;
+    body: string;
+    tag: string;
+    color: string;
+  }[] = [
+    {
+      icon: "nodes",
+      art: "mesh",
+      title: "Graphology Traversal",
+      body: "Uncovers multi-hop privilege escalation across assumed roles, instance profiles, and external AWS account trust boundaries.",
+      tag: "16 techniques",
+      color: "var(--primary)",
+    },
+    {
+      icon: "shield",
+      art: "shield",
+      title: "Offline Air-Gapped Engine",
+      body: "Reads state directly from CloudFormation, Terraform plans, or AWS CLI exports. No outbound socket is ever opened.",
+      tag: "zero telemetry",
+      color: "var(--emerald)",
+    },
+    {
+      icon: "layers",
+      art: "diff",
+      title: "Deterministic AST Diff",
+      body: "Deconstructs IAM permissions and synthesizes strict, resource-constrained least-privilege replacement policies.",
+      tag: "100% reproducible",
+      color: "var(--secondary)",
+    },
+    {
+      icon: "chart",
+      art: "blast",
+      title: "Blast Radius Metrics",
+      body: "Quantifies the hypothetical reach of every identity before a single request passes the perimeter control.",
+      tag: "confidence scored",
+      color: "var(--amber)",
+    },
+  ];
   return (
     <section className="lp-section" id="features">
       <Reveal>
@@ -325,15 +339,18 @@ function Features() {
       <div className="feature-grid">
         {features.map((f, i) => (
           <Reveal key={f.title} delay={i * 90}>
-            <div className="feature">
-              <span className="ficon">
-                <Icon name={f.icon} />
-              </span>
-              <h3>{f.title}</h3>
-              <p>{f.body}</p>
-              <span className="badge" style={{ color: f.tagColor, borderColor: `${f.tagColor}55` }}>
-                {f.tag}
-              </span>
+            <div className="feature" style={{ color: f.color }}>
+              <CardArt variant={f.art} />
+              <div className="fbody">
+                <span className="ficon">
+                  <Icon name={f.icon} />
+                </span>
+                <h3>{f.title}</h3>
+                <p>{f.body}</p>
+                <span className="badge" style={{ color: f.color, borderColor: "currentColor" }}>
+                  {f.tag}
+                </span>
+              </div>
             </div>
           </Reveal>
         ))}

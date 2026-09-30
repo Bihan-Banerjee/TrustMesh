@@ -692,10 +692,53 @@ input[type="range"]::-moz-range-thumb {
   display: grid;
   grid-template-columns: 1fr 400px;
   gap: 14px;
+  height: 660px;
+}
+.graph-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+.subtabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.subtab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line-2);
+  background: var(--surface-1);
+  color: var(--muted);
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  transition: all 0.16s ease;
+}
+.subtab:hover {
+  color: var(--text-dim);
+  border-color: var(--line-3);
+}
+.subtab.active {
+  color: var(--primary);
+  border-color: rgba(56, 189, 248, 0.4);
+  background: rgba(56, 189, 248, 0.08);
+  box-shadow: var(--glow-primary);
+}
+.subtabs-note {
+  margin-left: auto;
+  font-size: 11px;
 }
 .graph-wrap {
   position: relative;
-  height: 620px;
+  flex: 1;
+  min-height: 0;
   background: var(--canvas);
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
@@ -755,11 +798,13 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .inspector {
-  height: 620px;
+  height: 100%;
+  min-height: 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  padding-right: 2px;
 }
 .inspect-head {
   display: flex;
@@ -972,9 +1017,14 @@ input[type="range"]::-moz-range-thumb {
   }
   .explorer {
     grid-template-columns: 1fr;
+    height: auto;
+  }
+  .graph-wrap {
+    min-height: 440px;
   }
   .inspector {
     height: auto;
+    max-height: none;
   }
   .metric-row {
     grid-template-columns: repeat(2, 1fr);
@@ -1020,6 +1070,130 @@ input[type="range"]::-moz-range-thumb {
   to {
     transform: rotate(360deg);
   }
+}
+
+/* ============================================================================
+   Interaction polish + console modernization
+   ========================================================================== */
+
+/* subtle HUD backdrop on the console work area */
+.main {
+  background-color: var(--canvas);
+  background-image: radial-gradient(rgba(56, 189, 248, 0.035) 1px, transparent 1px),
+    radial-gradient(900px 340px at 78% -8%, rgba(129, 140, 248, 0.07), transparent 60%),
+    radial-gradient(760px 300px at 0% 0%, rgba(56, 189, 248, 0.06), transparent 55%);
+  background-size: 26px 26px, 100% 100%, 100% 100%;
+}
+.topbar {
+  background: rgba(17, 24, 39, 0.82);
+  backdrop-filter: blur(10px);
+}
+
+/* focus-visible rings for keyboard users */
+.btn:focus-visible,
+.iconbtn:focus-visible,
+.subtab:focus-visible,
+.navitem:focus-visible,
+.toggle button:focus-visible,
+button.link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* press feedback */
+.iconbtn:active,
+.subtab:active,
+.chip:active {
+  transform: translateY(1px);
+}
+
+/* cards + metrics lift and reveal an accent hairline on hover */
+.card,
+.metric,
+.stmt-card {
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+.metric {
+  cursor: default;
+}
+.metric::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--primary), transparent);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.metric:hover {
+  transform: translateY(-2px);
+  border-color: var(--line-3);
+  box-shadow: var(--shadow-pop);
+}
+.metric:hover::before {
+  opacity: 1;
+}
+.card:hover {
+  border-color: var(--line-2);
+}
+
+/* nav active accent bar + smoother hover */
+.navitem {
+  position: relative;
+}
+.navitem.active::before {
+  content: "";
+  position: absolute;
+  left: -12px;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--primary);
+  box-shadow: var(--glow-primary);
+}
+.navitem:hover .icon {
+  transform: translateX(1px);
+  transition: transform 0.16s ease;
+}
+
+/* interactive rows + chips */
+.chip {
+  transition: border-color 0.16s ease, color 0.16s ease, background 0.16s ease;
+}
+.chip:hover {
+  border-color: var(--line-3);
+}
+tr.selectable td {
+  transition: background 0.12s ease;
+}
+.env-pill .dot {
+  animation: tm-pulse 2.6s ease-in-out infinite;
+}
+
+/* buttons: sheen + lift */
+.btn-primary,
+.btn-ghost,
+.btn-danger {
+  position: relative;
+  overflow: hidden;
+}
+.btn-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.35), transparent 70%);
+  transform: translateX(-120%);
+  transition: transform 0.5s ease;
+}
+.btn-primary:hover::after {
+  transform: translateX(120%);
+}
+
+/* smaller footer logo */
+.lp-footer .brand .logo {
+  width: 22px;
+  height: 22px;
 }
 
 @media (prefers-reduced-motion: reduce) {
