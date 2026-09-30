@@ -234,6 +234,74 @@
       }
     ]
   },
+  "statements": {
+    "arn:aws:iam::111122223333:user/alice::self-service-iam#SelfAttach": {
+      "sid": "SelfAttach",
+      "effect": "Allow",
+      "actions": [
+        "iam:AttachUserPolicy",
+        "iam:ListPolicies"
+      ],
+      "resources": [
+        "arn:aws:iam::111122223333:user/alice"
+      ]
+    },
+    "arn:aws:s3:::acme-data-lake::resource-policy#AccountWideS3": {
+      "sid": "AccountWideS3",
+      "effect": "Allow",
+      "actions": [
+        "s3:*"
+      ],
+      "resources": [
+        "arn:aws:s3:::acme-data-lake",
+        "arn:aws:s3:::acme-data-lake/*"
+      ],
+      "principals": [
+        "arn:aws:iam::111122223333:root"
+      ]
+    },
+    "arn:aws:iam::111122223333:policy/ci-deployer-permissions#PassAdminRole": {
+      "sid": "PassAdminRole",
+      "effect": "Allow",
+      "actions": [
+        "iam:PassRole"
+      ],
+      "resources": [
+        "arn:aws:iam::111122223333:role/admin"
+      ]
+    },
+    "arn:aws:iam::111122223333:policy/ci-deployer-permissions#CreateLambda": {
+      "sid": "CreateLambda",
+      "effect": "Allow",
+      "actions": [
+        "lambda:CreateFunction",
+        "lambda:InvokeFunction"
+      ],
+      "resources": [
+        "*"
+      ]
+    },
+    "arn:aws:iam::111122223333:role/ci-deployer::trust#AllowAliceAssume": {
+      "sid": "AllowAliceAssume",
+      "effect": "Allow",
+      "actions": [
+        "sts:AssumeRole"
+      ],
+      "principals": [
+        "arn:aws:iam::111122223333:user/alice"
+      ]
+    },
+    "arn:aws:iam::111122223333:role/admin::trust#AllowCiAssume": {
+      "sid": "AllowCiAssume",
+      "effect": "Allow",
+      "actions": [
+        "sts:AssumeRole"
+      ],
+      "principals": [
+        "arn:aws:iam::111122223333:role/ci-deployer"
+      ]
+    }
+  },
   "findings": [
     {
       "risk_score": 90.0,

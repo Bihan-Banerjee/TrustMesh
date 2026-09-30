@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import os
 from datetime import UTC, datetime
+from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, create_engine
+from sqlalchemy import DateTime, ForeignKey, String, Text, create_engine, event
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import (
     DeclarativeBase,
     Mapped,
@@ -90,8 +92,28 @@ class Database:
             {"check_same_thread": False} if self.url.startswith("sqlite") else {}
         )
         self.engine = create_engine(self.url, future=True, connect_args=connect_args)
+        if self.url.startswith("sqlite"):
+            _enable_sqlite_concurrency(self.engine)
         self._session_factory = sessionmaker(bind=self.engine, expire_on_commit=False)
         Base.metadata.create_all(self.engine)
 
     def session(self) -> Session:
         return self._session_factory()
+
+
+def _enable_sqlite_concurrency(engine: Engine) -> None:
+    """Make file-backed SQLite tolerate the worker pool's concurrent writers.
+
+    Write-ahead logging lets readers and a writer coexist, and a busy timeout
+    makes a competing writer wait for the lock instead of failing immediately
+    with ``database is locked``. Both are no-ops for an in-memory database.
+    """
+
+    @event.listens_for(engine, "connect")
+    def _set_pragmas(dbapi_connection: Any, _record: Any) -> None:
+        cursor = dbapi_connection.cursor()
+        try:
+            cursor.execute("PRAGMA journal_mode=WAL")
+            cursor.execute("PRAGMA busy_timeout=5000")
+        finally:
+            cursor.close()
