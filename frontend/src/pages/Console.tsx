@@ -1,7 +1,15 @@
-import { Suspense, lazy, useEffect, useMemo, useState } from "react";
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { Link } from "react-router-dom";
-import { loadReport } from "../api";
-import type { GraphEdge, Report } from "../types";
+import { currentEnv, isApiMode, loadReport } from "../api";
+import type { Finding, GraphEdge, Report } from "../types";
 import { edgeSignature, shortName } from "../types";
 import { Logo } from "../components/Logo";
 import { Icon } from "../lib/icons";
@@ -10,6 +18,8 @@ import { GraphExplorer } from "../components/GraphExplorer";
 import { Dashboard } from "../components/Dashboard";
 import { TimelineView } from "../components/TimelineView";
 import { PolicyInspector } from "../components/PolicyInspector";
+import { EmptyState } from "../components/EmptyState";
+import { useToast } from "../components/Toast";
 
 // The 3D views pull in three.js / r3f; load them only when opened so they stay
 // out of the initial bundle.
@@ -31,16 +41,63 @@ const NAV: { id: ViewId; label: string; icon: IconName }[] = [
   { id: "timeline", label: "Timeline", icon: "clock" },
 ];
 
+/** True if any of the given text fields contains the (lowercased) query. */
+function matches(query: string, ...fields: string[]): boolean {
+  if (!query) return true;
+  const q = query.toLowerCase();
+  return fields.some((f) => f.toLowerCase().includes(q));
+}
+
 export function Console() {
+  const toast = useToast();
   const [report, setReport] = useState<Report | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<ViewId>("explorer");
   const [selectedEdge, setSelectedEdge] = useState<GraphEdge | null>(null);
   const [activeFinding, setActiveFinding] = useState(0);
+  const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
+
+  const load = useCallback(() => {
+    setError(null);
+    setReport(null);
+    loadReport()
+      .then((r) => {
+        setReport(r);
+        setActiveFinding(0);
+        const crit = r.severity_counts.critical ?? 0;
+        if (crit > 0) {
+          toast.notify({
+            kind: "warning",
+            title: `${crit} critical escalation ${crit === 1 ? "path" : "paths"} found`,
+            message: `${shortName(r.environment_id)} has unmitigated privilege-escalation risk.`,
+          });
+        } else {
+          toast.notify({
+            kind: "success",
+            title: "Analysis loaded",
+            message: isApiMode()
+              ? `Live API: ${currentEnv()}`
+              : "Offline sample bundle (no backend needed).",
+          });
+        }
+      })
+      .catch((e) => {
+        const msg = e instanceof Error ? e.message : String(e);
+        setError(msg);
+        toast.notify({
+          kind: "error",
+          title: "Could not load analysis",
+          message: msg,
+          actionLabel: "Retry",
+          onAction: load,
+        });
+      });
+  }, [toast]);
 
   useEffect(() => {
-    loadReport().then(setReport).catch((e) => setError(String(e)));
-  }, []);
+    load();
+  }, [load]);
 
   const highlighted = useMemo(
     () => new Set(report ? report.findings.flatMap((f) => f.signature) : []),
@@ -53,60 +110,94 @@ export function Console() {
 
   const critCount = report?.severity_counts.critical ?? 0;
 
+  const selectView = (id: ViewId) => {
+    setView(id);
+    setSelectedEdge(null);
+  };
+
   return (
     <div className="console">
       <header className="topbar">
-        <Link className="brand" to="/" style={{ color: "inherit" }}>
+        <Link className="brand" to="/" aria-label="TrustMesh home" style={{ color: "inherit" }}>
           <Logo className="logo" animated />
           <span>TrustMesh</span>
           <span className="verbadge">V2.4-SPEC</span>
         </Link>
 
-        <div className="env-pill">
-          <span className="dot" />
+        <div className="env-pill" title={isApiMode() ? "Connected to live API" : "Offline bundle"}>
+          <span className="dot" style={isApiMode() ? undefined : { background: "var(--muted-2)", boxShadow: "none" }} />
           {report ? shortName(report.environment_id) : "loading"}
-          <span className="faint">&middot; Offline Bundle</span>
+          <span className="faint">&middot; {isApiMode() ? "Live API" : "Offline Bundle"}</span>
         </div>
 
-        <div className="searchbar">
+        <form className="searchbar" role="search" onSubmit={(e) => e.preventDefault()}>
           <Icon name="search" />
-          <input placeholder="Search principals, roles, ARN, or policy statements..." />
-        </div>
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            aria-label="Search principals, roles, ARNs, and findings"
+            placeholder="Search principals, roles, ARN, or findings..."
+          />
+          {query && (
+            <button
+              type="button"
+              className="search-clear"
+              aria-label="Clear search"
+              onClick={() => setQuery("")}
+            >
+              &times;
+            </button>
+          )}
+        </form>
 
         <div className="status">
-          <span className="chip crit">
+          <span className="chip crit" title="Critical findings">
             <span className="sev-dot" /> {critCount} CRIT
           </span>
-          <span className="chip">
+          <span className="chip" title="Graph nodes">
             <Icon name="nodes" /> {report ? report.graph.nodes.length : 0} Nodes
           </span>
-          <button className="iconbtn">
+          <button
+            className="iconbtn"
+            aria-label="Show finding summary"
+            onClick={() =>
+              report
+                ? toast.notify({
+                    kind: critCount > 0 ? "warning" : "info",
+                    title: `${report.findings.length} escalation findings`,
+                    message: `${critCount} critical, ${report.sensitive_access.length} sensitive-access paths.`,
+                  })
+                : undefined
+            }
+          >
             <Icon name="bell" />
           </button>
         </div>
       </header>
 
       <div className="console-body">
-        <nav className="rail">
+        <nav className="rail" aria-label="Views">
           <div className="rail-head">
             <span>Workstation Intelligence</span>
-            <span className="live" />
+            <span className="live" aria-hidden="true" />
           </div>
           {NAV.map((n) => (
-            <div
+            <button
               key={n.id}
+              type="button"
               className={`navitem${view === n.id ? " active" : ""}`}
-              onClick={() => {
-                setView(n.id);
-                setSelectedEdge(null);
-              }}
+              aria-current={view === n.id ? "page" : undefined}
+              onClick={() => selectView(n.id)}
             >
               <Icon name={n.icon} className="icon" />
               <span className="lbl">{n.label}</span>
               {n.id === "findings" && report && report.findings.length > 0 && (
-                <span className="count">{report.findings.length}</span>
+                <span className="count" aria-label={`${report.findings.length} findings`}>
+                  {report.findings.length}
+                </span>
               )}
-            </div>
+            </button>
           ))}
           <div className="guard">
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11 }}>
@@ -115,20 +206,38 @@ export function Console() {
                 ACTIVE
               </span>
             </div>
-            <div className="grow">
+            <div className="grow" aria-hidden="true">
               <i />
             </div>
           </div>
         </nav>
 
-        <main className="main">
-          {error && <div className="center">Could not load analysis: {error}</div>}
-          {!error && !report && <div className="center">Initializing IAM graph runtime...</div>}
+        <main className="main" id="main" tabIndex={-1}>
+          {error && (
+            <div className="view">
+              <EmptyState
+                icon="warn"
+                title="Could not load analysis"
+                message={error}
+                action={
+                  <button className="btn btn-primary" onClick={load}>
+                    <Icon name="activity" /> Retry
+                  </button>
+                }
+              />
+            </div>
+          )}
+          {!error && !report && (
+            <div className="center" role="status">
+              Initializing IAM graph runtime...
+            </div>
+          )}
           {report && (
             <div className="view">
               {view === "explorer" && (
                 <ExplorerView
                   report={report}
+                  query={deferredQuery}
                   highlighted={highlighted}
                   emphasized={activeSignature}
                   selectedEdge={selectedEdge}
@@ -140,13 +249,14 @@ export function Console() {
               {view === "findings" && (
                 <FindingsView
                   report={report}
+                  query={deferredQuery}
                   active={activeFinding}
                   onSelect={setActiveFinding}
                 />
               )}
-              {view === "sensitive" && <SensitiveView report={report} />}
+              {view === "sensitive" && <SensitiveView report={report} query={deferredQuery} />}
               {view === "path3d" && (
-                <Suspense fallback={<div className="center">Loading 3D engine...</div>}>
+                <Suspense fallback={<div className="center" role="status">Loading 3D engine...</div>}>
                   <PathView3D report={report} active={activeFinding} onSelect={setActiveFinding} />
                 </Suspense>
               )}
@@ -164,6 +274,7 @@ export function Console() {
 
 function ExplorerView({
   report,
+  query,
   highlighted,
   emphasized,
   selectedEdge,
@@ -172,6 +283,7 @@ function ExplorerView({
   onSelectFinding,
 }: {
   report: Report;
+  query: string;
   highlighted: Set<string>;
   emphasized: Set<string>;
   selectedEdge: GraphEdge | null;
@@ -182,6 +294,10 @@ function ExplorerView({
   const [mode, setMode] = useState<"2d" | "3d">("2d");
   const sc = report.severity_counts;
   const traverse = report.graph.edges.filter((e) => e.attributes.verb === "can-assume").length;
+  const sensitive = report.sensitive_access
+    .filter((s) => matches(query, shortName(s.source_id), shortName(s.resource_arn), s.sensitivity))
+    .slice(0, 8);
+
   return (
     <>
       <div className="view-head">
@@ -211,14 +327,20 @@ function ExplorerView({
 
       <div className="explorer">
         <div className="graph-col">
-          <div className="subtabs">
+          <div className="subtabs" role="tablist" aria-label="Graph view mode">
             <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "2d"}
               className={`subtab ${mode === "2d" ? "active" : ""}`}
               onClick={() => setMode("2d")}
             >
               <Icon name="nodes" /> 2D Force Graph
             </button>
             <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "3d"}
               className={`subtab ${mode === "3d" ? "active" : ""}`}
               onClick={() => setMode("3d")}
             >
@@ -237,13 +359,13 @@ function ExplorerView({
                 onSelectEdge={onSelectEdge}
               />
             ) : (
-              <Suspense fallback={<div className="center">Loading 3D engine...</div>}>
+              <Suspense fallback={<div className="center" role="status">Loading 3D engine...</div>}>
                 <Topology3D report={report} highlighted={highlighted} emphasized={emphasized} />
               </Suspense>
             )}
           </div>
         </div>
-        <div className="inspector">
+        <div className="inspector" aria-label="Inspector">
           {selectedEdge ? (
             <div className="card">
               <PolicyInspector
@@ -263,39 +385,40 @@ function ExplorerView({
           <Icon name="route" style={{ color: "var(--rose-text)" }} />
           <h3 style={{ margin: 0 }}>Identified sensitive access paths &amp; blast radius chains</h3>
         </div>
-        <table>
-          <thead>
-            <tr>
-              <th>severity</th>
-              <th>source principal</th>
-              <th>target resource</th>
-              <th>sensitivity</th>
-            </tr>
-          </thead>
-          <tbody>
-            {report.sensitive_access.slice(0, 8).map((s, i) => (
-              <tr key={i}>
-                <td>
-                  <span className={`sev ${s.sensitivity === "none" ? "low" : "critical"}`}>
-                    {s.conditional ? "conditional" : "direct"}
-                  </span>
-                </td>
-                <td className="mono">{shortName(s.source_id)}</td>
-                <td className="mono" style={{ color: "var(--rose-text)" }}>
-                  {shortName(s.resource_arn)}
-                </td>
-                <td className="mono faint">{s.sensitivity}</td>
-              </tr>
-            ))}
-            {report.sensitive_access.length === 0 && (
+        {sensitive.length === 0 ? (
+          <p className="muted" style={{ margin: 0 }}>
+            {query
+              ? "No sensitive-access paths match your search."
+              : "No sensitive-resource access paths detected."}
+          </p>
+        ) : (
+          <table>
+            <thead>
               <tr>
-                <td colSpan={4} className="muted">
-                  No sensitive-resource access paths detected.
-                </td>
+                <th scope="col">reachability</th>
+                <th scope="col">source principal</th>
+                <th scope="col">target resource</th>
+                <th scope="col">sensitivity</th>
               </tr>
-            )}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {sensitive.map((s, i) => (
+                <tr key={`${s.source_id}-${s.resource_arn}-${i}`}>
+                  <td>
+                    <span className={`sev ${s.conditional ? "medium" : "critical"}`}>
+                      {s.conditional ? "conditional" : "direct"}
+                    </span>
+                  </td>
+                  <td className="mono">{shortName(s.source_id)}</td>
+                  <td className="mono" style={{ color: "var(--rose-text)" }}>
+                    {shortName(s.resource_arn)}
+                  </td>
+                  <td className="mono faint">{s.sensitivity}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
     </>
   );
@@ -310,6 +433,7 @@ function FindingDetail({
   active: number;
   onSelect: (i: number) => void;
 }) {
+  const toast = useToast();
   const finding = report.findings[active];
   const edgeBySig = useMemo(() => {
     const m = new Map<string, GraphEdge>();
@@ -319,10 +443,11 @@ function FindingDetail({
 
   if (!finding) {
     return (
-      <div className="card">
-        <h3>No escalation findings</h3>
-        <p className="muted">This environment has no privilege-escalation paths.</p>
-      </div>
+      <EmptyState
+        icon="shieldCheck"
+        title="No escalation findings"
+        message="This environment has no privilege-escalation paths. Zero standing privilege."
+      />
     );
   }
 
@@ -332,6 +457,8 @@ function FindingDetail({
     const edge = edgeBySig.get(sig);
     edge?.attributes.granted_by.forEach((r) => stmtRefs.set(`${r.policy_id}#${r.sid}`, r));
   });
+
+  const eliminated = report.remediation.initial_paths - report.remediation.final_paths;
 
   return (
     <>
@@ -358,7 +485,11 @@ function FindingDetail({
           <Mini k="reachable" v={String(finding.components.reachable_resource_count)} />
         </div>
 
+        <label className="sr-only" htmlFor="finding-select">
+          Select escalation finding
+        </label>
         <select
+          id="finding-select"
           value={active}
           onChange={(e) => onSelect(Number(e.target.value))}
           style={{ width: "100%", marginTop: 14 }}
@@ -389,11 +520,11 @@ function FindingDetail({
         const stmt = statements[key];
         return (
           <div className="stmt-card crit" key={key}>
-            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
-              <span className="mono" style={{ fontSize: 11, color: "var(--rose-text)" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8, gap: 8 }}>
+              <span className="mono" style={{ fontSize: 11, color: "var(--rose-text)", overflowWrap: "anywhere" }}>
                 {key}
               </span>
-              <span className="badge" style={{ color: "var(--rose-text)", borderColor: "rgba(244,63,94,.3)" }}>
+              <span className="badge" style={{ color: "var(--rose-text)", borderColor: "rgba(244,63,94,.3)", flex: "none" }}>
                 {ref.kind}
               </span>
             </div>
@@ -412,14 +543,32 @@ function FindingDetail({
         </h3>
         <p className="muted" style={{ margin: "0 0 12px" }}>
           Constrain the resource statement to a strict whitelist. Applying{" "}
-          {report.remediation.steps.length} targeted edits eliminates{" "}
-          {report.remediation.initial_paths - report.remediation.final_paths} attack chains.
+          {report.remediation.steps.length} targeted edits eliminates {eliminated} attack{" "}
+          {eliminated === 1 ? "chain" : "chains"}.
         </p>
-        <div style={{ display: "flex", gap: 8 }}>
-          <button className="btn btn-primary sm">
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button
+            className="btn btn-primary sm"
+            onClick={() =>
+              toast.notify({
+                kind: "info",
+                title: "Policy diff ready",
+                message: `${report.remediation.steps.length} edits. Run 'trustmesh remediate <env> --diff' for the full unified diff.`,
+              })
+            }
+          >
             <Icon name="layers" /> Review Diff
           </button>
-          <button className="btn btn-ghost sm">
+          <button
+            className="btn btn-ghost sm"
+            onClick={() =>
+              toast.notify({
+                kind: "success",
+                title: "Revocation simulated",
+                message: `Escalation paths ${report.remediation.initial_paths} to ${report.remediation.final_paths} (${report.remediation.reduction_pct}% reduction).`,
+              })
+            }
+          >
             <Icon name="play" /> Simulate Revocation
           </button>
         </div>
@@ -432,14 +581,29 @@ function FindingDetail({
 
 function FindingsView({
   report,
+  query,
   active,
   onSelect,
 }: {
   report: Report;
+  query: string;
   active: number;
   onSelect: (i: number) => void;
 }) {
   const sc = report.severity_counts;
+  const rows = report.findings
+    .map((f, i) => ({ f, i }))
+    .filter(({ f }) =>
+      matches(
+        query,
+        f.severity,
+        shortName(f.source_id),
+        shortName(f.target_id),
+        f.technique_ids.join(" "),
+        f.risk_score.toFixed(0),
+      ),
+    );
+
   return (
     <>
       <div className="view-head">
@@ -466,62 +630,92 @@ function FindingsView({
         />
       </div>
 
-      <div className="card">
-        <table>
-          <thead>
-            <tr>
-              <th>severity</th>
-              <th>risk</th>
-              <th>source principal</th>
-              <th>target resource</th>
-              <th>techniques</th>
-              <th>conf</th>
-            </tr>
-          </thead>
-          <tbody>
-            {report.findings.map((f, i) => (
-              <tr
-                key={f.signature.join(">")}
-                className={`selectable ${i === active ? "active" : ""}`}
-                onClick={() => onSelect(i)}
-              >
-                <td>
-                  <span className={`sev ${f.severity}`}>{f.severity}</span>
-                </td>
-                <td className="mono">{f.risk_score.toFixed(0)}</td>
-                <td className="mono">{shortName(f.source_id)}</td>
-                <td className="mono" style={{ color: "var(--rose-text)" }}>
-                  {shortName(f.target_id)}
-                </td>
-                <td className="mono faint">{f.technique_ids.join(", ") || "-"}</td>
-                <td className="mono">{f.confidence.toFixed(2)}</td>
+      {report.findings.length === 0 ? (
+        <EmptyState
+          icon="shieldCheck"
+          title="No escalation findings"
+          message="No privilege-escalation paths were found in this environment."
+        />
+      ) : rows.length === 0 ? (
+        <EmptyState icon="search" title="No matching findings" message={`Nothing matches "${query}".`} />
+      ) : (
+        <div className="card">
+          {query && (
+            <p className="muted mono" style={{ margin: "0 0 10px", fontSize: 12 }}>
+              {rows.length} of {report.findings.length} findings
+            </p>
+          )}
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">severity</th>
+                <th scope="col">risk</th>
+                <th scope="col">source principal</th>
+                <th scope="col">target resource</th>
+                <th scope="col">techniques</th>
+                <th scope="col">conf</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {report.findings[active] && (
-        <div className="card" style={{ marginTop: 14 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
-            <span className={`sev ${report.findings[active].severity}`}>
-              {report.findings[active].severity} finding
-            </span>
-            <b>
-              {shortName(report.findings[active].source_id)} &rarr;{" "}
-              {shortName(report.findings[active].target_id)}
-            </b>
-          </div>
-          <p className="narrative">{report.findings[active].narrative}</p>
+            </thead>
+            <tbody>
+              {rows.map(({ f, i }) => (
+                <tr
+                  key={f.signature.join(">")}
+                  className={`selectable ${i === active ? "active" : ""}`}
+                  tabIndex={0}
+                  role="button"
+                  aria-pressed={i === active}
+                  aria-label={`${f.severity} finding, ${shortName(f.source_id)} to ${shortName(f.target_id)}`}
+                  onClick={() => onSelect(i)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onSelect(i);
+                    }
+                  }}
+                >
+                  <td>
+                    <span className={`sev ${f.severity}`}>{f.severity}</span>
+                  </td>
+                  <td className="mono">{f.risk_score.toFixed(0)}</td>
+                  <td className="mono">{shortName(f.source_id)}</td>
+                  <td className="mono" style={{ color: "var(--rose-text)" }}>
+                    {shortName(f.target_id)}
+                  </td>
+                  <td className="mono faint">{f.technique_ids.join(", ") || "-"}</td>
+                  <td className="mono">{f.confidence.toFixed(2)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
+
+      {report.findings[active] && <FindingNarrative finding={report.findings[active]} />}
     </>
+  );
+}
+
+function FindingNarrative({ finding }: { finding: Finding }) {
+  return (
+    <div className="card" style={{ marginTop: 14 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
+        <span className={`sev ${finding.severity}`}>{finding.severity} finding</span>
+        <b>
+          {shortName(finding.source_id)} &rarr; {shortName(finding.target_id)}
+        </b>
+      </div>
+      <p className="narrative">{finding.narrative}</p>
+    </div>
   );
 }
 
 /* ---------------------------- Sensitive access ---------------------------- */
 
-function SensitiveView({ report }: { report: Report }) {
+function SensitiveView({ report, query }: { report: Report; query: string }) {
+  const rows = report.sensitive_access.filter((s) =>
+    matches(query, shortName(s.source_id), shortName(s.resource_arn), s.sensitivity),
+  );
+
   return (
     <>
       <div className="view-head">
@@ -531,41 +725,44 @@ function SensitiveView({ report }: { report: Report }) {
         Non-administrative principals with a reachable path to a tagged sensitive
         resource, and whether that path is gated by an unproven condition.
       </p>
-      <div className="card">
-        <table>
-          <thead>
-            <tr>
-              <th>reachability</th>
-              <th>source principal</th>
-              <th>target resource</th>
-              <th>sensitivity</th>
-            </tr>
-          </thead>
-          <tbody>
-            {report.sensitive_access.map((s, i) => (
-              <tr key={i}>
-                <td>
-                  <span className={`sev ${s.conditional ? "medium" : "critical"}`}>
-                    {s.conditional ? "conditional" : "direct"}
-                  </span>
-                </td>
-                <td className="mono">{shortName(s.source_id)}</td>
-                <td className="mono" style={{ color: "var(--rose-text)" }}>
-                  {shortName(s.resource_arn)}
-                </td>
-                <td className="mono faint">{s.sensitivity}</td>
-              </tr>
-            ))}
-            {report.sensitive_access.length === 0 && (
+      {report.sensitive_access.length === 0 ? (
+        <EmptyState
+          icon="lock"
+          title="No sensitive access paths"
+          message="No non-admin principal can reach a tagged sensitive resource."
+        />
+      ) : rows.length === 0 ? (
+        <EmptyState icon="search" title="No matches" message={`Nothing matches "${query}".`} />
+      ) : (
+        <div className="card">
+          <table>
+            <thead>
               <tr>
-                <td colSpan={4} className="muted">
-                  No sensitive-resource access paths detected.
-                </td>
+                <th scope="col">reachability</th>
+                <th scope="col">source principal</th>
+                <th scope="col">target resource</th>
+                <th scope="col">sensitivity</th>
               </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {rows.map((s, i) => (
+                <tr key={`${s.source_id}-${s.resource_arn}-${i}`}>
+                  <td>
+                    <span className={`sev ${s.conditional ? "medium" : "critical"}`}>
+                      {s.conditional ? "conditional" : "direct"}
+                    </span>
+                  </td>
+                  <td className="mono">{shortName(s.source_id)}</td>
+                  <td className="mono" style={{ color: "var(--rose-text)" }}>
+                    {shortName(s.resource_arn)}
+                  </td>
+                  <td className="mono faint">{s.sensitivity}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </>
   );
 }

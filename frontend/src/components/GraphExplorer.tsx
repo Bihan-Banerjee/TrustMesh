@@ -154,13 +154,13 @@ export function GraphExplorer({ report, highlighted, emphasized, onSelectEdge }:
           <span className="sev-dot" /> attack chains: on
         </span>
         <div style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
-          <button className="iconbtn" title="Zoom in" onClick={() => zoom("in")}>
+          <button className="iconbtn" aria-label="Zoom in" title="Zoom in" onClick={() => zoom("in")}>
             <Icon name="zoomIn" />
           </button>
-          <button className="iconbtn" title="Zoom out" onClick={() => zoom("out")}>
+          <button className="iconbtn" aria-label="Zoom out" title="Zoom out" onClick={() => zoom("out")}>
             <Icon name="zoomOut" />
           </button>
-          <button className="iconbtn" title="Fit" onClick={() => zoom("reset")}>
+          <button className="iconbtn" aria-label="Fit graph to view" title="Fit" onClick={() => zoom("reset")}>
             <Icon name="fit" />
           </button>
         </div>

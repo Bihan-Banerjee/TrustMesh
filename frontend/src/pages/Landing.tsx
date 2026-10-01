@@ -7,6 +7,7 @@ import { ParticleField } from "../components/ParticleField";
 import { CardArt, EngineCore } from "../components/CardArt";
 import type { ArtVariant } from "../components/CardArt";
 import { useInView, useScrolled, useScrollY } from "../lib/hooks";
+import { useToast } from "../components/Toast";
 import "../landing.css";
 
 export function Landing() {
@@ -22,7 +23,7 @@ export function Landing() {
 
       <Nav scrolled={scrolled} />
 
-      <div className="lp-wrap">
+      <div className="lp-wrap" id="main" tabIndex={-1}>
         <Hero parallax={y} />
         <Stats />
         <Features />
@@ -92,16 +93,22 @@ function Nav({ scrolled }: { scrolled: boolean }) {
 }
 
 function Hero({ parallax }: { parallax: number }) {
+  const toast = useToast();
   const [copied, setCopied] = useState(false);
   const cmd = "pip install trustmesh && trustmesh analyze --offline";
 
   const copy = () => {
-    navigator.clipboard?.writeText(cmd).then(
+    if (!navigator.clipboard) {
+      toast.notify({ kind: "warning", title: "Clipboard unavailable", message: "Copy the command manually." });
+      return;
+    }
+    navigator.clipboard.writeText(cmd).then(
       () => {
         setCopied(true);
         window.setTimeout(() => setCopied(false), 1600);
+        toast.notify({ kind: "success", title: "Copied to clipboard", duration: 2000 });
       },
-      () => undefined,
+      () => toast.notify({ kind: "warning", title: "Could not copy", message: "Copy the command manually." }),
     );
   };
 
@@ -136,9 +143,9 @@ function Hero({ parallax }: { parallax: number }) {
             <Icon name="play" /> Explore Live Interactive Demo
           </Link>
           <div className="install-box">
-            <span className="prompt">$</span>
+            <span className="prompt" aria-hidden="true">$</span>
             <span className="mono">{cmd}</span>
-            <button className="copy" onClick={copy}>
+            <button className="copy" aria-label="Copy install command" onClick={copy}>
               {copied ? "copied" : "copy"}
             </button>
           </div>

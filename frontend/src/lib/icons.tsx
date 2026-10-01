@@ -31,7 +31,9 @@ export type IconName =
   | "layers"
   | "activity"
   | "shieldCheck"
-  | "route";
+  | "route"
+  | "warn"
+  | "info";
 
 const PATHS: Record<IconName, JSX.Element> = {
   nodes: (
@@ -160,6 +162,18 @@ const PATHS: Record<IconName, JSX.Element> = {
       <circle cx="6" cy="18" r="2.4" />
       <circle cx="18" cy="6" r="2.4" />
       <path d="M8 16.5c6-1 8-3 8.5-8.5" />
+    </>
+  ),
+  warn: (
+    <>
+      <path d="M12 4 2.5 20h19L12 4Z" />
+      <path d="M12 10v4.5M12 17.4v.1" />
+    </>
+  ),
+  info: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 11v5M12 8v.1" />
     </>
   ),
 };

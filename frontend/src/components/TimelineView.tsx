@@ -1,24 +1,66 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { loadTimeline } from "../api";
 import type { Timeline } from "../types";
 import { shortName } from "../types";
+import { Icon } from "../lib/icons";
+import { EmptyState } from "./EmptyState";
+import { useToast } from "./Toast";
 
 export function TimelineView() {
+  const toast = useToast();
   const [timeline, setTimeline] = useState<Timeline | null>(null);
   const [index, setIndex] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    setError(null);
+    setTimeline(null);
     loadTimeline()
       .then((t) => {
         setTimeline(t);
-        setIndex(t.points.length - 1);
+        setIndex(Math.max(0, t.points.length - 1));
       })
-      .catch((e) => setError(String(e)));
-  }, []);
+      .catch((e) => {
+        const msg = e instanceof Error ? e.message : String(e);
+        setError(msg);
+        toast.notify({ kind: "error", title: "Could not load timeline", message: msg });
+      });
+  }, [toast]);
 
-  if (error) return <div className="center">Could not load timeline: {error}</div>;
-  if (!timeline) return <div className="center">Loading timeline...</div>;
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  if (error) {
+    return (
+      <EmptyState
+        icon="warn"
+        title="Could not load timeline"
+        message={error}
+        action={
+          <button className="btn btn-primary" onClick={load}>
+            <Icon name="activity" /> Retry
+          </button>
+        }
+      />
+    );
+  }
+  if (!timeline) {
+    return (
+      <div className="center" role="status">
+        Loading timeline...
+      </div>
+    );
+  }
+  if (timeline.points.length === 0) {
+    return (
+      <EmptyState
+        icon="clock"
+        title="No snapshots"
+        message="This scenario has no captured history to scrub through."
+      />
+    );
+  }
 
   const point = timeline.points[index];
   const maxPaths = Math.max(1, ...timeline.points.map((p) => p.escalation_paths));
@@ -63,6 +105,8 @@ export function TimelineView() {
           max={timeline.points.length - 1}
           value={index}
           onChange={(e) => setIndex(Number(e.target.value))}
+          aria-label="Timeline snapshot"
+          aria-valuetext={`${point.captured_at.slice(0, 10)}, ${point.escalation_paths} paths`}
           style={{ width: "100%" }}
         />
       </div>

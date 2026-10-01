@@ -127,9 +127,11 @@ docs                 architecture and evaluation-logic notes
 
 ## How it works
 
-See [docs/architecture.md](docs/architecture.md) for the component walkthrough and
-[docs/evaluation-logic.md](docs/evaluation-logic.md) for exactly which AWS policy
-semantics are supported. The reachability model treats administrative access as
+For a complete, plain-language plus technical explanation of the whole project
+(aim, scope, every technology and why, limitations, and roadmap), see
+[docs/PROJECT.md](docs/PROJECT.md). See [docs/architecture.md](docs/architecture.md)
+for the component walkthrough and [docs/evaluation-logic.md](docs/evaluation-logic.md)
+for exactly which AWS policy semantics are supported. The reachability model treats administrative access as
 terminal, follows control-gaining edges (assume, run-as, mint-credential,
 rewrite-trust) to grow an attacker's controlled set, and flags a path when it
 reaches an admin-equivalent identity or grants admin to a principal it already
