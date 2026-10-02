@@ -103,6 +103,7 @@ _POSITIVE_BASES: dict[str, BaseMatcher] = {
     "StringEqualsIgnoreCase": _string_equals_ignore_case,
     "StringLike": _string_like,
     "Bool": _bool_equals,
+    "BinaryEquals": _string_equals,
     "ArnEquals": _string_equals,
     "ArnLike": _arn_like,
     "IpAddress": _ip_in_cidr,

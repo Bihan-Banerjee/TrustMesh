@@ -93,7 +93,12 @@ What is intentionally out of scope (today):
 - It models a documented subset of AWS, not every service and condition key. Any
   operator it does not understand is surfaced as "unproven", never silently
   ignored.
-- Azure and GCP are design targets for the schema but are not implemented.
+- Azure and GCP have experimental, structural ingestors
+  (``ingest/azure.py``, ``ingest/gcp.py``) that map their native exports into the
+  shared IR so a subscription or project can be loaded and visualized. They map
+  structure, not each cloud's evaluation semantics, so the AWS-specific escalation
+  technique matchers do not yet interpret Azure or GCP action verbs. This is the
+  first step toward true multi-cloud, not full parity.
 - It does not change your cloud. Remediations are produced as diffs and patches for
   a human to apply.
 
@@ -362,14 +367,25 @@ consumes exactly the `/report` and `/timelines` payloads documented in
 
 ---
 
+## Security hardening and CI (current state)
+
+The HTTP API has optional edge protections in ``api/security.py``: a shared API key
+(``TRUSTMESH_API_KEY``), a request body-size limit, and a per-IP sliding-window rate
+limit, plus an identity+resource cap on submitted environments. Expensive graph and
+report builds can be run off the request path via ``POST /environments/{id}/jobs``
+and polled, for very large environments. CI runs lint, type-check, the full test
+suite, a benchmark smoke run (whose charts are uploaded as an artifact), an axe
+accessibility check (``scripts/a11y-check.mjs``), and a Lighthouse budget
+(``.lighthouserc.json``).
+
 ## What could be added next
 
-See the "Roadmap" section the maintainer keeps; in short: real bloom and
-post-processing in the 3D views, a functional node-level click-through from the 3D
-graph into the inspector, authentication and rate limiting on the API, an Azure or
-GCP ingestor, a larger action catalogue, server-side pagination for very large
-findings lists, saved views and shareable deep links, and CI publishing of the
-benchmark chart.
+Mutual TLS termination at a gateway and per-key (not per-IP) rate limiting;
+expanding the Azure and GCP ingestors from structural mapping to real per-cloud
+evaluation semantics; true server-side pagination for very large findings lists;
+an even larger action catalogue; OpenTelemetry traces and a Grafana dashboard; and
+tightening the Lighthouse performance budget once the landing animations are
+profiled.
 
 ---
 

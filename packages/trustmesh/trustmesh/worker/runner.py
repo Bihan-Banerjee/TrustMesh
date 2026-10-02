@@ -29,41 +29,89 @@ from trustmesh.store import Database, get_run, load_environment, set_run_status
 log = get_logger("trustmesh.worker")
 
 
-def run_analysis(db: Database, run_id: str, environment_id: str) -> None:
-    """Run one analysis job to completion, recording status and metrics."""
+JOB_KINDS = frozenset({"analyze", "graph", "report"})
+
+
+def _run_analyze(env: object) -> dict[str, Any]:
+    from trustmesh.ir.models import Environment
+
+    assert isinstance(env, Environment)
+    with ANALYSIS_LATENCY.time():
+        graph = build_graph(env)
+        admins = admin_ids(env)
+        result = analyze_graph(env, graph)
+        scored = score_paths(graph, env, result, lambda node: node in admins)
+    GRAPH_NODES.set(graph.node_count)
+    GRAPH_EDGES.set(graph.edge_count)
+    PATHS_FOUND.observe(len(result.escalation_paths))
+    findings = scored_findings_to_dict(env.environment_id, scored)
+    findings["sensitive_access_count"] = len(result.sensitive_access)
+    return findings
+
+
+def _run_graph(env: object) -> dict[str, Any]:
+    from trustmesh.graph import build_graph as _build
+    from trustmesh.graph import to_graphology
+    from trustmesh.ir.models import Environment
+
+    assert isinstance(env, Environment)
+    graph = _build(env)
+    GRAPH_NODES.set(graph.node_count)
+    GRAPH_EDGES.set(graph.edge_count)
+    return {"graph": to_graphology(graph)}
+
+
+def _run_report(env: object) -> dict[str, Any]:
+    from trustmesh.ir.models import Environment
+    from trustmesh.reporting import build_report
+
+    assert isinstance(env, Environment)
+    return build_report(env)
+
+
+def run_job(
+    db: Database, run_id: str, environment_id: str, kind: str = "analyze"
+) -> None:
+    """Run one job (analyze, graph, or report) to completion, recording status.
+
+    The result is stored on the run (as its ``findings`` payload) so a client can
+    kick off expensive graph or report builds off the request path and poll for
+    them, the same way analyses already work.
+    """
+
+    if kind not in JOB_KINDS:
+        set_run_status(db, run_id, "failed", error=f"unknown job kind: {kind}")
+        return
 
     set_run_status(db, run_id, "running")
-    log.info("analysis_started", run_id=run_id, environment_id=environment_id)
+    log.info("job_started", run_id=run_id, environment_id=environment_id, kind=kind)
     try:
         env = load_environment(db, environment_id)
         if env is None:
             raise ValueError(f"environment not found: {environment_id}")
 
-        with ANALYSIS_LATENCY.time():
-            graph = build_graph(env)
-            admins = admin_ids(env)
-            result = analyze_graph(env, graph)
-            scored = score_paths(graph, env, result, lambda node: node in admins)
+        if kind == "graph":
+            result = _run_graph(env)
+        elif kind == "report":
+            result = _run_report(env)
+        else:
+            result = _run_analyze(env)
 
-        GRAPH_NODES.set(graph.node_count)
-        GRAPH_EDGES.set(graph.edge_count)
-        PATHS_FOUND.observe(len(result.escalation_paths))
-        ANALYSES_TOTAL.labels(outcome="success").inc()
-
-        findings = scored_findings_to_dict(env.environment_id, scored)
-        findings["sensitive_access_count"] = len(result.sensitive_access)
-        set_run_status(db, run_id, "completed", findings=findings)
-        log.info(
-            "analysis_completed",
-            run_id=run_id,
-            paths=len(result.escalation_paths),
-            nodes=graph.node_count,
-            edges=graph.edge_count,
-        )
+        if kind == "analyze":
+            ANALYSES_TOTAL.labels(outcome="success").inc()
+        set_run_status(db, run_id, "completed", findings=result)
+        log.info("job_completed", run_id=run_id, kind=kind)
     except Exception as exc:
-        ANALYSES_TOTAL.labels(outcome="error").inc()
+        if kind == "analyze":
+            ANALYSES_TOTAL.labels(outcome="error").inc()
         set_run_status(db, run_id, "failed", error=str(exc))
-        log.error("analysis_failed", run_id=run_id, error=str(exc))
+        log.error("job_failed", run_id=run_id, kind=kind, error=str(exc))
+
+
+def run_analysis(db: Database, run_id: str, environment_id: str) -> None:
+    """Run one analysis job (kept for backward compatibility)."""
+
+    run_job(db, run_id, environment_id, "analyze")
 
 
 class InProcessJobRunner:
@@ -77,10 +125,13 @@ class InProcessJobRunner:
         self._pool = ThreadPoolExecutor(max_workers=max_workers)
 
     def submit_analysis(self, run_id: str, environment_id: str) -> None:
+        self.submit_job(run_id, environment_id, "analyze")
+
+    def submit_job(self, run_id: str, environment_id: str, kind: str) -> None:
         if self._synchronous:
-            run_analysis(self._db, run_id, environment_id)
+            run_job(self._db, run_id, environment_id, kind)
         else:
-            self._pool.submit(run_analysis, self._db, run_id, environment_id)
+            self._pool.submit(run_job, self._db, run_id, environment_id, kind)
 
     def wait(self, run_id: str, timeout: float = 30.0) -> dict[str, Any] | None:
         """Block until a run leaves the queued/running state (for tests)."""

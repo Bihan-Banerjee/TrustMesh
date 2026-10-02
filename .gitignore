@@ -50,5 +50,8 @@ benchmarks/results.json
 benchmarks/*.png
 *.db
 
+# Lighthouse CI output
+.lighthouseci/
+
 # TS build cache
 frontend/*.tsbuildinfo
