@@ -7,6 +7,7 @@ import {
   QuadraticBezierLine,
   Stars,
 } from "@react-three/drei";
+import { Bloom, EffectComposer } from "@react-three/postprocessing";
 import * as THREE from "three";
 import type { Report } from "../types";
 import { shortName } from "../types";
@@ -158,6 +159,7 @@ function Scene({ steps }: { steps: Step[] }) {
 
   return (
     <>
+      <color attach="background" args={["#070b12"]} />
       <ambientLight intensity={0.6} />
       <pointLight position={[8, 8, 8]} intensity={1.4} color="#7dd3fc" />
       <pointLight position={[-8, -4, -6]} intensity={0.8} color="#818cf8" />
@@ -215,6 +217,15 @@ export function PathView3D({ report, active, onSelect }: Props) {
           maxDistance={26}
           enablePan
         />
+        <EffectComposer>
+          <Bloom
+            intensity={1.15}
+            luminanceThreshold={0.2}
+            luminanceSmoothing={0.35}
+            mipmapBlur
+            radius={0.75}
+          />
+        </EffectComposer>
       </Canvas>
 
       <div className="hud tl">

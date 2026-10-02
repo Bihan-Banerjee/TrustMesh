@@ -1,0 +1,382 @@
+# TrustMesh: the complete project explanation
+
+This document explains TrustMesh from the ground up: what it is, the problem it
+solves, how it works at both a high level (for anyone) and a low level (for
+engineers), every technology it uses and why, and its aims, scope, limitations,
+and roadmap. It is written so that a non-technical reader can follow the ideas and
+an engineer can still find the precise detail.
+
+If you only read one section, read "In one paragraph" and "The problem, in plain
+words" below.
+
+---
+
+## In one paragraph
+
+Cloud accounts (like Amazon Web Services) are governed by thousands of small
+permission rules that say who can do what. On their own each rule looks harmless,
+but chained together they can let a low-privilege account quietly take over the
+whole cloud. TrustMesh reads all of those rules from a file (no live access to your
+cloud required), turns the accounts and resources into a network diagram (a
+"graph"), works out every chain of permissions that leads to administrator access
+or to sensitive data, scores how dangerous each chain is, explains it in plain
+language pointing at the exact rule that caused it, and then proposes a precise fix
+and proves the fix works by re-running the analysis. It ships with a fast web
+interface (2D and 3D views) and a command-line tool.
+
+---
+
+## The problem, in plain words
+
+Imagine an office building where every door has a keycard rule. Alice's card
+cannot open the vault. But Alice's card can open the mailroom; in the mailroom
+there is a spare card for Bob; Bob's card can reprogram other cards; so Alice can
+make herself a card that opens the vault. No single door was "wrong", yet Alice can
+reach the vault.
+
+Cloud identity and access management (IAM) works the same way. A permission like
+"can create a new login for another user" or "can attach a policy to a role" seems
+reasonable in isolation. Combined, they form a "privilege-escalation path": a route
+from a weak starting point to full control. Attackers hunt for these paths. Defence
+teams struggle to find them because the rules are numerous, written in dense JSON,
+and interact in non-obvious ways across accounts.
+
+TrustMesh exists to find those paths automatically, before an attacker does, and to
+tell a security team exactly which rule to change to close each one.
+
+---
+
+## Project aim and goals
+
+Primary aim: given a description of a cloud environment's identities, resources,
+and policies, find every privilege-escalation and sensitive-access path, rank them
+by real-world risk, explain each one in human terms traced to the exact policy
+statement, and recommend a minimal, provable fix.
+
+Concrete goals:
+
+1. Correctness first. Evaluate AWS policy semantics the way AWS does (explicit deny
+   wins, permission boundaries and service control policies restrict, conditions
+   are honoured), because a security tool that is subtly wrong is worse than none.
+2. Offline and private by default. Everything works from a JSON file with no cloud
+   credentials and no network calls, so it is safe to run on sensitive data and in
+   air-gapped environments. Live cloud reading is an opt-in extra.
+3. Explainability. Every finding points at the exact statement ("Sid") that caused
+   it, so a human can verify and act on it.
+4. Actionability. Do not just warn. Propose a specific edit (remove an action,
+   scope a resource, add a condition) and measure the before and after.
+5. Scale. Stay usable from a handful of identities up to 100,000 or more.
+6. A memorable demo. A polished web interface that makes the analysis tangible.
+
+---
+
+## Scope
+
+What TrustMesh covers today:
+
+- AWS IAM: users, roles, groups, federated and service principals; managed and
+  inline policies; resource-based policies; trust (assume-role) policies;
+  permission boundaries; and service control policies (SCPs).
+- A documented subset of AWS actions and services (`iam`, `s3`, `lambda`, `ec2`,
+  `sts`, `kms`, `secretsmanager`, and more), expandable through a data file.
+- A broad set of condition operators (string, numeric, date, IP/CIDR, ARN, Bool,
+  Null, plus the `IfExists` and `ForAllValues`/`ForAnyValue` qualifiers).
+- Sixteen published privilege-escalation techniques (the Rhino Security Labs
+  catalogue).
+- Risk scoring, remediation simulation, temporal drift ("time travel"), a CTF-style
+  scenario library, and an optional LLM-written stakeholder summary.
+
+What is intentionally out of scope (today):
+
+- It is a static analyzer, not a runtime monitor. It reasons about what the
+  policies allow, not about live API calls or CloudTrail logs.
+- It models a documented subset of AWS, not every service and condition key. Any
+  operator it does not understand is surfaced as "unproven", never silently
+  ignored.
+- Azure and GCP are design targets for the schema but are not implemented.
+- It does not change your cloud. Remediations are produced as diffs and patches for
+  a human to apply.
+
+---
+
+## How it works, at a high level
+
+Think of a pipeline, like a factory line. Raw material (policy JSON) goes in; a
+ranked, explained, fixable list of attack paths comes out.
+
+```
+Policy JSON  ->  Normalize  ->  Evaluate rules  ->  Build the graph
+                                                          |
+                   +--------------------------------------+
+                   |                 |                     |
+             Find attack paths   Score the risk      Simulate the fix
+                   |                 |                     |
+                   +--------------------------------------+
+                                     |
+                         Explain, store, serve to the UI
+```
+
+1. Normalize. Messy real-world policy JSON is converted into one clean internal
+   shape (the "IR", intermediate representation) so every later step is simpler.
+2. Evaluate. For any question like "can principal X do action A on resource R?",
+   the evaluator answers yes or no exactly the way AWS would.
+3. Build the graph. Identities and resources become dots (nodes); permissions
+   become arrows (edges). An arrow means "this principal can do something that
+   gains control of, or access to, that node".
+4. Find paths. Starting from each low-privilege identity, follow the arrows to see
+   who can reach administrator access or a sensitive resource.
+5. Score. Rank each path by how much damage it enables (blast radius), how
+   sensitive the target is, how easy it is, and whether the entry point is exposed
+   to the outside.
+6. Explain. Turn the path into a plain-language story citing the exact statements.
+7. Simulate a fix. Apply a proposed change to a copy, re-run the analysis, and
+   report how many paths it removed.
+8. Serve. A web API and a React interface present all of this; a CLI does the same
+   from the terminal.
+
+---
+
+## How it works, at a low level
+
+This section follows the code. Paths are relative to the repository root.
+
+### 1. The intermediate representation (IR)
+
+`packages/trustmesh/trustmesh/ir/models.py` defines the vendor-neutral schema with
+pydantic v2 models: `Identity`, `Resource`, `Policy`, `Statement`, `Condition`,
+`Account`, `TrustRelationship`, and the top-level `Environment`. Two rules matter:
+
+- Statement identity is preserved end to end. Every `Statement` keeps a stable
+  `sid`, so any edge or finding can be traced back to the exact statement.
+- Models reject unknown fields (`extra="forbid"`), so malformed input fails loudly
+  rather than being silently misread.
+
+Ingestors live in `ingest/`: `fixture.py` loads and saves environments as JSON,
+`generator.py` creates synthetic organizations that scale to 100k identities,
+`scenarios.py` holds the built-in CTF scenarios, and `aws.py` normalizes raw
+AWS-style policy documents (the several shorthand encodings AWS allows) into IR
+statements. A live, read-only AWS ingestor is the opt-in path.
+
+### 2. The policy evaluator (the correctness-critical core)
+
+`policy/evaluator.py` implements AWS's documented evaluation order in
+`evaluate(env, principal, action, resource, context)`:
+
+1. An explicit `Deny` that definitively applies beats everything.
+2. Otherwise an `Allow` is required. Same-account requests need either an
+   identity-based or a resource-based allow; cross-account requests need both.
+3. A permission boundary, if attached, can only remove access.
+4. Service control policies, if present, can only remove access.
+
+Conditions are handled honestly (`policy/conditions.py`): a condition that is
+proven false blocks the statement; one that cannot be proven (missing context key,
+or an operator TrustMesh does not support) is recorded as "unproven" and surfaced
+as a conditional edge rather than dropped. This is why the tool never hides a
+possible escalation behind a condition it could not evaluate.
+
+Wildcard and ARN matching is the first hot path (`policy/matching.py`). It is a
+single seam with two implementations behind one interface: a pure-Python reference
+matcher, and a compiled Rust matcher (`packages/core`, built with PyO3/maturin). A
+property-based conformance test asserts the two never disagree, so the native build
+is always optional and always safe.
+
+### 3. The graph builder
+
+`graph/builder.py` is statement-driven, not pair-driven. Instead of testing every
+principal against every other node (quadratic, does not scale), it reads each
+principal's own `Allow` statements to generate only the plausible edge targets,
+then confirms each candidate with a full `evaluate` call so the semantics stay
+exact. Admin-equivalent principals are treated as terminal and get no outward
+edges, which removes the fan-out that a few broad admins would otherwise cause and
+keeps construction close to linear on realistic, sparse policies. Edge verbs
+include `can-assume`, `can-attach-policy-to`, `can-create-credential`,
+`can-modify-policy-of`, `can-pass-role`, `can-run-as`, and `can-access`. Every edge
+records the statement references that permitted it and any gating conditions.
+
+### 4. Reachability and techniques
+
+`reach/reachability.py` models an attacker's growing control. From each non-admin
+principal it follows "control-gaining" edges (assume, run-as, mint-credential,
+rewrite-trust) and flags a path when it reaches an admin-equivalent identity or
+grants admin to a principal it already controls. Sensitive-resource access is
+computed by a reverse breadth-first search once per sensitive resource (rather than
+a control closure once per source), which is what keeps the analysis near-linear
+instead of quadratic. `reach/techniques.py` encodes the sixteen published AWS
+escalation techniques as declarative rules, so each match is auditable and the set
+is extensible.
+
+### 5. Risk and explainability
+
+`risk/scoring.py` combines blast radius (count and sensitivity of newly reachable
+resources), target sensitivity, ease (path length), and external exposure into a
+composite score, with a separate confidence score (`risk/confidence.py`) that
+reflects how many gating conditions were proven versus assumed. `narrative/
+explain.py` turns the provenance chain into a deterministic, human-readable story.
+`narrative/llm.py` optionally rephrases that story for non-technical readers using
+Claude, strictly grounded on the computed facts, with a deterministic template
+fallback so it always works offline.
+
+### 6. Remediation
+
+`remediate/` recommends a specific edit per path (remove a named action, scope a
+resource ARN, or add a condition), applies it to a deep copy of the environment
+(`apply.py`), re-runs reachability (`simulator.py`), and reports the measured
+before and after. It emits both a JSON patch and a PR-style unified diff
+(`diff.py`) so the output is directly applicable.
+
+### 7. Temporal drift
+
+`snapshots/` stores point-in-time captures of an environment and diffs consecutive
+snapshots, producing a timeline of how the attack surface grew or shrank. This
+feeds the timeline view and the risk-trend story.
+
+### 8. Service, persistence, observability
+
+`api/app.py` is a FastAPI service: submit an environment, kick off an analysis
+(which runs off the request path via the in-process job runner in `worker/`), poll
+the run, fetch the graph or the full report, request a remediation, or read a
+scenario timeline. `store/` persists environments, runs, remediations, and
+snapshots with SQLAlchemy (SQLite by default; Postgres via `TRUSTMESH_DATABASE_URL`;
+SQLite is put into WAL mode with a busy timeout so the worker threads do not collide).
+`obs/` provides structured logging and Prometheus metrics.
+
+### 9. The frontend
+
+`frontend/` is a React, Vite, TypeScript app. It has a marketing landing page and a
+"console" with six views (topology explorer with 2D and 3D graphs, findings,
+sensitive access, 3D attack path, remediation dashboard, and timeline). The 2D graph
+uses Sigma.js over graphology (WebGL); the 3D views use react-three-fiber. The UI
+consumes exactly the `/report` and `/timelines` payloads documented in
+`docs/frontend-contract.md`, and works fully offline from a bundled sample.
+
+---
+
+## Every technology, and why it was chosen
+
+| Technology | What it is (plain words) | Why it is used here |
+| --- | --- | --- |
+| Python 3.11 | A readable, batteries-included programming language | Fast to write correct logic for the parsing, evaluation, scoring, and orchestration; huge ecosystem |
+| pydantic v2 | A library that validates data against a defined shape | Turns messy external JSON into trustworthy typed objects and fails loudly on bad input |
+| Rust + PyO3 + maturin | A fast compiled language, glued to Python | The wildcard/ARN matcher runs millions of times; Rust makes it several times faster while a Python twin keeps it optional and verifiable |
+| Hypothesis | A property-based testing library | Proves general rules (for example, the Rust and Python matchers never disagree; adding a Deny never increases access) rather than a few hand-picked cases |
+| graphology model (CSR-style adjacency) | A way to store a network of nodes and edges efficiently | The analysis is fundamentally a graph problem; a compact adjacency keeps traversal fast |
+| FastAPI | A modern Python web framework | Typed request and response models, automatic validation, async support, minimal boilerplate |
+| SQLAlchemy 2.0 | A database toolkit for Python | One code path for SQLite locally and Postgres in production |
+| SQLite / PostgreSQL | An embedded database / a production database | SQLite needs no setup for local use; Postgres scales for a real deployment |
+| structlog + prometheus_client | Structured logging and metrics | Makes the service observable: latency, graph size, paths found, core versus fallback timing |
+| Typer + Rich | Libraries for building a pretty command-line interface | A clean CLI (`trustmesh analyze`, `remediate`, `timeline`, `report`, `serve`) with readable tables |
+| Terraform | Infrastructure-as-code | Describes a deliberately vulnerable sample organization that renders to fixtures without touching a real cloud |
+| Docker + Helm | Container packaging and Kubernetes deployment | Lets the service run the same way on a laptop and a cluster |
+| React 18 + Vite + TypeScript | A UI library, a fast build tool, and typed JavaScript | Component-based UI, instant dev feedback, and type safety across the frontend |
+| Sigma.js + graphology (WebGL) | A graph-drawing engine | Renders large graphs smoothly on the GPU |
+| react-three-fiber + three.js + drei | 3D rendering for the web | The 3D topology and attack-path views; lazy-loaded so the initial page stays light |
+| react-router (HashRouter) | Client-side routing | Separates the landing page from the console and works from any static or offline host |
+| Anthropic SDK (Claude) | An API for a large language model | Optional plain-language stakeholder summaries, strictly grounded and behind a flag |
+| GitHub Actions | Continuous integration | Runs lint, type-check, tests, and a benchmark on every push |
+
+---
+
+## Key design decisions and the reasoning
+
+- Deterministic over probabilistic. The same input always produces the same graph
+  and the same findings. Security teams need results they can reproduce and audit,
+  and determinism makes the scenario goldens double as regression tests.
+- Offline-first. No credentials, no network, no telemetry by default. This makes
+  the tool safe to run on sensitive configuration and trivial to demo.
+- Two implementations of the hot path. Keeping a pure-Python reference next to the
+  Rust core means the project always runs without a compiler, the two can be
+  benchmarked head to head, and a property test guarantees they agree.
+- Statement-driven graph construction. Generating only plausible edges from each
+  principal's own statements (then confirming each with a full evaluate) is what
+  turns an O(N squared) problem into something close to linear on real policies.
+- Reverse BFS for sensitive access. Searching backward from each sensitive resource
+  once, instead of forward from every source, is the other half of the scalability
+  story.
+- Honesty about the unknown. Unsupported condition operators and unprovable
+  conditions become visible "conditional" edges, never silent passes or drops.
+- Explainability as a first-class output. Provenance (the exact statements) is
+  carried through every stage so findings and fixes are verifiable by a human.
+
+---
+
+## Limitations and known gaps
+
+- Static analysis only. It reasons about what policies permit, not about live
+  activity. It will flag a path that is allowed even if no one has ever used it
+  (which is usually what you want), and it cannot see controls enforced only at
+  runtime.
+- Partial AWS coverage. The action catalogue and condition operators are a
+  documented subset. Anything unsupported is surfaced as unproven, so you are never
+  misled, but you may need to extend the catalogue for full coverage of a specific
+  service.
+- Single-cloud. Only AWS is implemented; the schema is designed for Azure and GCP
+  but those ingestors do not exist yet.
+- The Python reachability enumeration is the reference implementation; its
+  depth-first search is bounded by a maximum depth and a per-source cap, which on a
+  pathologically dense graph can truncate before every path is enumerated. Real,
+  sparse environments are unaffected, and the compiled core is the scale path.
+- The web API has no authentication. It is designed to run locally or behind your
+  own gateway; do not expose it directly to the internet without adding auth.
+- The LLM summary, when enabled, depends on an external service and is explicitly
+  labelled; the deterministic template is the default.
+
+---
+
+## Security and privacy posture
+
+- By default the tool makes no outbound network connections and requires no cloud
+  credentials.
+- The web interface restricts cross-origin requests to localhost and never puts
+  sensitive data in URLs.
+- Live AWS ingestion, when used, is read-only and scoped to an account you control.
+- The optional LLM feature is off by default, is clearly labelled when on, and is
+  constrained to rephrasing already-computed facts (it cannot invent findings).
+
+---
+
+## Performance characteristics
+
+- The native Rust matcher is roughly four times faster than the Python reference on
+  bulk action matching.
+- Graph construction and reachability are close to linear on realistic, sparse
+  policies, so a 100,000-identity synthetic environment analyzes in about a hundred
+  seconds (see `benchmarks/`).
+- The frontend keeps its initial bundle small by lazy-loading the 3D engine
+  (three.js) only when a 3D view is opened, caps the particle background and pauses
+  it when off-screen, and renders large graphs on the GPU.
+
+---
+
+## Testing strategy
+
+- Unit tests for every evaluation rule, table-driven.
+- Property-based tests (Hypothesis) for general invariants, including Rust versus
+  Python matcher parity.
+- Golden-file tests: each CTF scenario has expected paths and findings, so a change
+  in behaviour is caught immediately.
+- Type checking (mypy strict) and linting (ruff) on the whole package, plus
+  TypeScript strict mode and a production build for the frontend.
+- The full suite currently has 127 passing tests. See
+  `docs/frontend-contract.md` for the UI data contract and the memory note
+  "TrustMesh verification commands" for the exact check suite.
+
+---
+
+## What could be added next
+
+See the "Roadmap" section the maintainer keeps; in short: real bloom and
+post-processing in the 3D views, a functional node-level click-through from the 3D
+graph into the inspector, authentication and rate limiting on the API, an Azure or
+GCP ingestor, a larger action catalogue, server-side pagination for very large
+findings lists, saved views and shareable deep links, and CI publishing of the
+benchmark chart.
+
+---
+
+## Where to read more
+
+- `README.md` for the quick start and the measured results.
+- `docs/architecture.md` for the component walkthrough and `docs/architecture.svg`
+  for the diagram.
+- `docs/evaluation-logic.md` for exactly which AWS semantics are supported.
+- `docs/frontend-contract.md` for the UI data contract.

@@ -4,26 +4,42 @@ import { Logo } from "../components/Logo";
 import { Icon } from "../lib/icons";
 import type { IconName } from "../lib/icons";
 import { ParticleField } from "../components/ParticleField";
+import { MouseTrail } from "../components/MouseTrail";
 import { CardArt, EngineCore } from "../components/CardArt";
 import type { ArtVariant } from "../components/CardArt";
 import { useInView, useScrolled, useScrollY } from "../lib/hooks";
+import { useToast } from "../components/Toast";
+import { ThemeToggle } from "../components/ThemeToggle";
 import "../landing.css";
 
 export function Landing() {
   const scrolled = useScrolled(20);
   const y = useScrollY();
+  // The background drifts slowly (and the blobs in varied directions) while the
+  // foreground scrolls normally, for a layered parallax feel. The layer is
+  // oversized vertically so the drift never reveals an edge.
+  const vh = typeof window !== "undefined" ? window.innerHeight : 800;
+  const bgDrift = Math.min(y * 0.08, vh * 0.3);
 
   return (
     <div className="landing">
-      <div className="lp-blob a" style={{ transform: `translateY(${y * 0.12}px)` }} />
-      <div className="lp-blob b" style={{ transform: `translateY(${y * -0.08}px)` }} />
-      <div className="lp-blob c" style={{ transform: `translateY(${(y - 1600) * 0.06}px)` }} />
-      <div className="lp-blob d" style={{ transform: `translateY(${(y - 2600) * -0.05}px)` }} />
+      <MouseTrail />
+      <div
+        className="lp-bg"
+        aria-hidden="true"
+        style={{ transform: `translateY(${bgDrift}px)` }}
+      >
+        <ParticleField />
+        <div className="lp-blob a" style={{ transform: `translateY(${y * -0.06}px)` }} />
+        <div className="lp-blob b" style={{ transform: `translateY(${y * 0.1}px)` }} />
+        <div className="lp-blob c" style={{ transform: `translateY(${y * -0.04}px)` }} />
+        <div className="lp-blob d" style={{ transform: `translateY(${y * 0.07}px)` }} />
+      </div>
 
       <Nav scrolled={scrolled} />
 
-      <div className="lp-wrap">
-        <Hero parallax={y} />
+      <div className="lp-wrap" id="main" tabIndex={-1}>
+        <Hero />
         <Stats />
         <Features />
         <Scenarios />
@@ -75,6 +91,7 @@ function Nav({ scrolled }: { scrolled: boolean }) {
       </div>
       <div className="spacer" />
       <div className="nav-cta">
+        <ThemeToggle className="btn btn-ghost sm" />
         <a
           className="btn btn-ghost sm"
           href="https://github.com/Bihan-Banerjee/TrustMesh"
@@ -91,26 +108,28 @@ function Nav({ scrolled }: { scrolled: boolean }) {
   );
 }
 
-function Hero({ parallax }: { parallax: number }) {
+function Hero() {
+  const toast = useToast();
   const [copied, setCopied] = useState(false);
   const cmd = "pip install trustmesh && trustmesh analyze --offline";
 
   const copy = () => {
-    navigator.clipboard?.writeText(cmd).then(
+    if (!navigator.clipboard) {
+      toast.notify({ kind: "warning", title: "Clipboard unavailable", message: "Copy the command manually." });
+      return;
+    }
+    navigator.clipboard.writeText(cmd).then(
       () => {
         setCopied(true);
         window.setTimeout(() => setCopied(false), 1600);
+        toast.notify({ kind: "success", title: "Copied to clipboard", duration: 2000 });
       },
-      () => undefined,
+      () => toast.notify({ kind: "warning", title: "Could not copy", message: "Copy the command manually." }),
     );
   };
 
   return (
     <header className="lp-hero">
-      <div className="lp-particles">
-        <ParticleField />
-      </div>
-
       <Reveal>
         <span className="lp-eyebrow">
           <span className="pip" /> v2.4 engine release &middot; deterministic iam graphology
@@ -136,9 +155,9 @@ function Hero({ parallax }: { parallax: number }) {
             <Icon name="play" /> Explore Live Interactive Demo
           </Link>
           <div className="install-box">
-            <span className="prompt">$</span>
+            <span className="prompt" aria-hidden="true">$</span>
             <span className="mono">{cmd}</span>
-            <button className="copy" onClick={copy}>
+            <button className="copy" aria-label="Copy install command" onClick={copy}>
               {copied ? "copied" : "copy"}
             </button>
           </div>
@@ -146,13 +165,13 @@ function Hero({ parallax }: { parallax: number }) {
       </Reveal>
 
       <Reveal delay={300}>
-        <HeroGraph parallax={parallax} />
+        <HeroGraph />
       </Reveal>
     </header>
   );
 }
 
-function HeroGraph({ parallax }: { parallax: number }) {
+function HeroGraph() {
   // Node coordinates within the 960x302 card body.
   const nodes = [
     { x: 90, y: 150, icon: "bolt" as IconName, cap: "api-public-ingress", crit: false },
@@ -169,7 +188,7 @@ function HeroGraph({ parallax }: { parallax: number }) {
     [3, 4],
   ];
   return (
-    <div className="hero-graph" style={{ transform: `translateY(${parallax * -0.04}px)` }}>
+    <div className="hero-graph">
       <div className="winbar">
         <span className="dots">
           <i style={{ background: "#f43f5e" }} />

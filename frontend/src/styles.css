@@ -68,6 +68,59 @@
   --topbar-h: 60px;
 }
 
+/* Light theme. The data-heavy widgets (graph canvas, 3D, terminal) intentionally
+   stay dark because visualizations read best on a dark field. */
+:root[data-theme="light"] {
+  --canvas: #f1f5f9;
+  --surface-1: #ffffff;
+  --surface-2: #eef2f8;
+  --surface-3: #e2e8f0;
+  --panel: #ffffff;
+  --panel-glass: rgba(255, 255, 255, 0.82);
+
+  --text: #0f172a;
+  --text-dim: #1e293b;
+  --muted: #475569;
+  --muted-2: #64748b;
+  --faint: #94a3b8;
+
+  --line: #e2e8f0;
+  --line-2: #cbd5e1;
+  --line-3: #94a3b8;
+
+  --primary: #0284c7;
+  --primary-bright: #0ea5e9;
+  --secondary: #6366f1;
+  --emerald: #059669;
+  --amber: #d97706;
+  --orange: #ea580c;
+  --rose: #e11d48;
+  --rose-text: #be123c;
+
+  --sev-low: #0284c7;
+
+  --glow-primary: 0 0 12px rgba(2, 132, 199, 0.25);
+  --glow-critical: 0 0 14px rgba(225, 29, 72, 0.3);
+
+  --shadow-pop: 0 10px 28px -6px rgba(15, 23, 42, 0.22);
+  --inner-sheen: inset 0 1px 0 0 rgba(255, 255, 255, 0.7);
+}
+:root[data-theme="light"] pre,
+:root[data-theme="light"] .codeblock {
+  color: #334155;
+  background: #f8fafc;
+}
+/* keep the data viz and the terminal on a dark field even in light mode */
+:root[data-theme="light"] .graph-wrap,
+:root[data-theme="light"] .terminal,
+:root[data-theme="light"] .terminal .tbar {
+  background: #0b0f17;
+  border-color: #1e293b;
+}
+:root[data-theme="light"] .topbar {
+  background: rgba(255, 255, 255, 0.85);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -1194,6 +1247,379 @@ tr.selectable td {
 .lp-footer .brand .logo {
   width: 22px;
   height: 22px;
+}
+
+/* nav item rendered as a <button> needs a reset */
+.navitem {
+  font: inherit;
+  background: none;
+  width: 100%;
+  text-align: left;
+}
+
+/* accessibility helpers */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.skip-link {
+  position: fixed;
+  left: 10px;
+  top: -56px;
+  z-index: 300;
+  background: var(--primary);
+  color: #04202e;
+  font-weight: 600;
+  padding: 9px 16px;
+  border-radius: var(--r-md);
+  transition: top 0.2s ease;
+}
+.skip-link:focus {
+  top: 10px;
+}
+.main:focus {
+  outline: none;
+}
+
+/* search clear button */
+.search-clear {
+  background: none;
+  border: none;
+  color: var(--muted-2);
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  padding: 0 2px;
+}
+.search-clear:hover {
+  color: var(--text);
+}
+
+/* toasts */
+.toast-viewport {
+  position: fixed;
+  bottom: 18px;
+  right: 18px;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(360px, calc(100vw - 36px));
+  pointer-events: none;
+}
+.toast {
+  pointer-events: auto;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-left-width: 3px;
+  border-radius: var(--r-lg);
+  padding: 12px;
+  box-shadow: var(--shadow-pop);
+  animation: toast-in 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.toast.success {
+  border-left-color: var(--emerald);
+}
+.toast.info {
+  border-left-color: var(--primary);
+}
+.toast.warning {
+  border-left-color: var(--amber);
+}
+.toast.error {
+  border-left-color: var(--rose);
+}
+.toast-ic {
+  font-size: 16px;
+  margin-top: 1px;
+  flex: none;
+}
+.toast.success .toast-ic {
+  color: var(--emerald);
+}
+.toast.info .toast-ic {
+  color: var(--primary);
+}
+.toast.warning .toast-ic {
+  color: var(--amber);
+}
+.toast.error .toast-ic {
+  color: var(--rose-text);
+}
+.toast-body {
+  flex: 1;
+  min-width: 0;
+}
+.toast-title {
+  font-weight: 600;
+  font-size: 13px;
+}
+.toast-msg {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 3px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.toast-action {
+  margin-top: 8px;
+  background: none;
+  border: 1px solid var(--line-2);
+  color: var(--primary);
+  border-radius: var(--r-sm);
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  font-family: var(--font-mono);
+}
+.toast-action:hover {
+  border-color: var(--line-3);
+}
+.toast-close {
+  background: none;
+  border: none;
+  color: var(--muted-2);
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+  padding: 0 2px;
+  flex: none;
+}
+.toast-close:hover {
+  color: var(--text);
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* empty states */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+  padding: 56px 24px;
+  color: var(--muted);
+}
+.empty-ic {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  background: var(--surface-1);
+  border: 1px solid var(--line-2);
+  color: var(--muted-2);
+}
+.empty-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+}
+.empty-msg {
+  max-width: 440px;
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 0;
+}
+
+/* pagination */
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 14px;
+}
+.pager .btn[disabled] {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* related-finding buttons in the node inspector */
+.related-finding {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 8px 10px;
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+  color: var(--text);
+  font: inherit;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.related-finding:hover {
+  border-color: var(--line-3);
+  background: var(--surface-2);
+}
+
+/* saved views popover */
+.saved-views {
+  position: relative;
+}
+.saved-pop {
+  position: absolute;
+  right: 0;
+  top: 42px;
+  z-index: 50;
+  width: 250px;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-pop);
+  padding: 8px;
+}
+.saved-save {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  background: none;
+  border: none;
+  color: var(--primary);
+  cursor: pointer;
+  padding: 8px;
+  border-radius: var(--r-sm);
+  font-size: 13px;
+  font-family: var(--font-ui);
+}
+.saved-save:hover {
+  background: var(--surface-2);
+}
+.saved-pop ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.saved-pop li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.saved-item {
+  flex: 1;
+  background: none;
+  border: none;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  padding: 7px 8px;
+  border-radius: var(--r-sm);
+  font-size: 12px;
+  font-family: var(--font-mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.saved-item:hover {
+  background: var(--surface-2);
+}
+.saved-del {
+  background: none;
+  border: none;
+  color: var(--muted-2);
+  cursor: pointer;
+  font-size: 16px;
+  padding: 0 6px;
+}
+.saved-del:hover {
+  color: var(--rose-text);
+}
+
+/* mouse trail (landing) */
+.mouse-trail {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 60;
+}
+
+/* custom cursor */
+.custom-cursor-on,
+.custom-cursor-on * {
+  cursor: none !important;
+}
+.cursor-dot,
+.cursor-ring {
+  position: fixed;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 9999;
+  border-radius: 50%;
+  opacity: 0;
+  will-change: transform;
+}
+.cursor-dot {
+  width: 6px;
+  height: 6px;
+  background: var(--primary);
+  box-shadow: 0 0 8px var(--primary);
+}
+.cursor-ring {
+  width: 28px;
+  height: 28px;
+  border: 1.5px solid rgba(56, 189, 248, 0.55);
+  transition: width 0.18s ease, height 0.18s ease, border-color 0.18s ease,
+    background 0.18s ease, opacity 0.2s ease;
+}
+.cursor-ring.hovering {
+  width: 46px;
+  height: 46px;
+  border-color: rgba(129, 140, 248, 0.8);
+  background: rgba(129, 140, 248, 0.08);
+}
+.cursor-ring.pressing {
+  width: 20px;
+  height: 20px;
+  border-color: var(--primary-bright);
+}
+@media (hover: none), (pointer: coarse) {
+  .cursor-dot,
+  .cursor-ring {
+    display: none;
+  }
+}
+
+/* responsiveness refinements */
+.view-head {
+  flex-wrap: wrap;
+}
+.terminal .tbody {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .topbar .status .chip {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

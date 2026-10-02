@@ -12,6 +12,7 @@ interface Props {
   highlighted: Set<string>;
   emphasized: Set<string>;
   onSelectEdge: (edge: GraphEdge) => void;
+  onSelectNode?: (nodeId: string) => void;
 }
 
 const IDENTITY = "#38bdf8";
@@ -42,11 +43,19 @@ function nodesInSignatures(sigs: Set<string>): Set<string> {
   return out;
 }
 
-export function GraphExplorer({ report, highlighted, emphasized, onSelectEdge }: Props) {
+export function GraphExplorer({
+  report,
+  highlighted,
+  emphasized,
+  onSelectEdge,
+  onSelectNode,
+}: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const sigmaRef = useRef<Sigma | null>(null);
   const emphasizedRef = useRef(emphasized);
   emphasizedRef.current = emphasized;
+  const onSelectNodeRef = useRef(onSelectNode);
+  onSelectNodeRef.current = onSelectNode;
   const emphasizedNodes = useMemo(() => nodesInSignatures(emphasized), [emphasized]);
   const emphasizedNodesRef = useRef(emphasizedNodes);
   emphasizedNodesRef.current = emphasizedNodes;
@@ -79,9 +88,14 @@ export function GraphExplorer({ report, highlighted, emphasized, onSelectEdge }:
       });
     });
 
+    // Level of detail: a large graph gets fewer layout iterations and shows
+    // labels only when zoomed in, so rendering stays smooth at scale.
+    const n = report.graph.nodes.length;
+    const iterations = n > 2000 ? 80 : n > 500 ? 180 : 320;
+    const labelThreshold = n > 1500 ? 16 : n > 500 ? 10 : n > 150 ? 7 : 5;
     forceAtlas2.assign(graph, {
-      iterations: 320,
-      settings: { gravity: 2.2, scalingRatio: 22, adjustSizes: true },
+      iterations,
+      settings: { gravity: 2.2, scalingRatio: 22, adjustSizes: n <= 500 },
     });
 
     const renderer = new Sigma(graph, containerRef.current, {
@@ -91,7 +105,9 @@ export function GraphExplorer({ report, highlighted, emphasized, onSelectEdge }:
       labelColor: { color: "#cbd5e1" },
       labelFont: "JetBrains Mono, monospace",
       labelSize: 11,
-      labelRenderedSizeThreshold: 5,
+      labelRenderedSizeThreshold: labelThreshold,
+      hideEdgesOnMove: n > 1500,
+      hideLabelsOnMove: n > 800,
     });
     sigmaRef.current = renderer;
 
@@ -125,6 +141,10 @@ export function GraphExplorer({ report, highlighted, emphasized, onSelectEdge }:
       if (original) onSelectEdge(original);
     });
 
+    renderer.on("clickNode", ({ node }) => {
+      onSelectNodeRef.current?.(node);
+    });
+
     return () => {
       renderer.kill();
       sigmaRef.current = null;
@@ -154,13 +174,13 @@ export function GraphExplorer({ report, highlighted, emphasized, onSelectEdge }:
           <span className="sev-dot" /> attack chains: on
         </span>
         <div style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
-          <button className="iconbtn" title="Zoom in" onClick={() => zoom("in")}>
+          <button className="iconbtn" aria-label="Zoom in" title="Zoom in" onClick={() => zoom("in")}>
             <Icon name="zoomIn" />
           </button>
-          <button className="iconbtn" title="Zoom out" onClick={() => zoom("out")}>
+          <button className="iconbtn" aria-label="Zoom out" title="Zoom out" onClick={() => zoom("out")}>
             <Icon name="zoomOut" />
           </button>
-          <button className="iconbtn" title="Fit" onClick={() => zoom("reset")}>
+          <button className="iconbtn" aria-label="Fit graph to view" title="Fit" onClick={() => zoom("reset")}>
             <Icon name="fit" />
           </button>
         </div>

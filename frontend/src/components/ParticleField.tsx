@@ -39,7 +39,7 @@ export function ParticleField() {
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const count = Math.min(90, Math.round((w * h) / 16000));
+      const count = Math.min(130, Math.round((w * h) / 12000));
       particles = Array.from({ length: count }, () => ({
         x: Math.random() * w,
         y: Math.random() * h,
@@ -107,11 +107,27 @@ export function ParticleField() {
       pointer.x = -9999;
       pointer.y = -9999;
     };
-    const onVisibility = () => {
-      running = !document.hidden;
-      if (running) raf = requestAnimationFrame(step);
-      else cancelAnimationFrame(raf);
+    let onScreen = true;
+    const sync = () => {
+      const shouldRun = onScreen && !document.hidden;
+      if (shouldRun && !running) {
+        running = true;
+        raf = requestAnimationFrame(step);
+      } else if (!shouldRun && running) {
+        running = false;
+        cancelAnimationFrame(raf);
+      }
     };
+    const onVisibility = () => sync();
+    // Pause the loop when the hero scrolls out of view, not just when the tab
+    // is hidden, so the canvas costs nothing while the user reads the rest.
+    const io = new IntersectionObserver(
+      (entries) => {
+        onScreen = entries[0]?.isIntersecting ?? true;
+        sync();
+      },
+      { threshold: 0 },
+    );
 
     seed();
     if (!reduce) {
@@ -119,6 +135,7 @@ export function ParticleField() {
       window.addEventListener("mouseout", onLeave);
       document.addEventListener("visibilitychange", onVisibility);
       window.addEventListener("resize", seed);
+      io.observe(canvas);
       raf = requestAnimationFrame(step);
     } else {
       step(); // draw one static frame
@@ -126,10 +143,12 @@ export function ParticleField() {
 
     return () => {
       cancelAnimationFrame(raf);
+      running = false;
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseout", onLeave);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("resize", seed);
+      io.disconnect();
     };
   }, []);
 

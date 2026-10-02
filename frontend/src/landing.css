@@ -21,55 +21,58 @@
   z-index: 0;
 }
 
-/* parallax color blobs */
+/* fixed background layer: drifts slowly while content scrolls over it. Oversized
+   vertically so the parallax drift never reveals a hard edge. */
+.lp-bg {
+  position: fixed;
+  inset: -35vh 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  will-change: transform;
+}
+.lp-blob {
+  will-change: transform;
+}
+.lp-bg .particle-canvas {
+  opacity: 0.5;
+  mask-image: linear-gradient(180deg, transparent 0%, #000 22%, #000 72%, transparent 100%);
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 22%, #000 72%, transparent 100%);
+}
+
+/* glow blobs, positioned relative to the fixed layer (so they stay in view) */
 .lp-blob {
   position: absolute;
   border-radius: 50%;
   filter: blur(140px);
-  pointer-events: none;
-  z-index: 0;
-  will-change: transform;
 }
 .lp-blob.a {
-  top: -160px;
-  left: 8%;
+  top: -200px;
+  left: 2%;
   width: 460px;
   height: 460px;
   background: rgba(56, 189, 248, 0.16);
 }
 .lp-blob.b {
-  top: 420px;
-  right: 2%;
+  top: 12%;
+  right: -80px;
   width: 540px;
   height: 540px;
-  background: rgba(129, 140, 248, 0.14);
+  background: rgba(129, 140, 248, 0.13);
 }
 .lp-blob.c {
-  top: 1600px;
-  left: 0;
+  bottom: -220px;
+  left: -80px;
   width: 620px;
   height: 620px;
   background: rgba(168, 85, 247, 0.1);
 }
 .lp-blob.d {
-  top: 2600px;
-  right: 12%;
-  width: 500px;
-  height: 500px;
-  background: rgba(52, 211, 153, 0.08);
-}
-
-.lp-particles {
-  position: absolute;
-  inset: 0;
-  top: 0;
-  height: 940px;
-  width: 100%;
-  z-index: 0;
-  pointer-events: none;
-  opacity: 0.55;
-  mask-image: linear-gradient(180deg, #000 60%, transparent 100%);
-  -webkit-mask-image: linear-gradient(180deg, #000 60%, transparent 100%);
+  top: 52%;
+  right: 16%;
+  width: 460px;
+  height: 460px;
+  background: rgba(52, 211, 153, 0.07);
 }
 
 .particle-canvas {
@@ -431,9 +434,22 @@
 .feature:hover .card-art {
   opacity: 0.5;
 }
+/* equal-height feature cards regardless of body length */
+.feature-grid > .reveal {
+  height: 100%;
+}
+.feature {
+  height: 100%;
+}
 .fbody {
   position: relative;
   z-index: 1;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.fbody p {
+  flex: 1;
 }
 .feature h3 {
   color: var(--text);
@@ -759,6 +775,59 @@
   font-size: 11px;
   flex-wrap: wrap;
   gap: 10px;
+}
+
+/* interactive hover on decorative landing elements */
+.scenario-card,
+.terminal,
+.install-box,
+.hero-graph {
+  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.24s ease,
+    box-shadow 0.24s ease;
+}
+.scenario-card:hover,
+.terminal:hover {
+  transform: translateY(-4px);
+  border-color: var(--line-3);
+  box-shadow: var(--shadow-pop);
+}
+.hero-graph:hover,
+.install-box:hover {
+  border-color: var(--line-3);
+}
+.chain .hop {
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.chain .hop:hover {
+  transform: translateY(-4px);
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary), var(--shadow-pop);
+}
+.chain .hop.crit:hover {
+  border-color: var(--rose);
+  box-shadow: inset 0 0 0 1px var(--rose), var(--shadow-pop);
+}
+.chain .hop .hi {
+  transition: transform 0.2s ease;
+}
+.chain .hop:hover .hi {
+  transform: scale(1.12) translateY(-2px);
+}
+.cert {
+  transition: transform 0.2s ease, border-color 0.2s ease, color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.cert:hover {
+  transform: translateY(-3px);
+  border-color: var(--primary);
+  color: var(--text);
+  box-shadow: var(--glow-primary);
+}
+.guarantee {
+  transition: transform 0.2s ease;
+}
+.guarantee:hover {
+  transform: translateX(3px);
 }
 
 /* reveal on scroll */
