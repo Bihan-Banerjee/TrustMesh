@@ -7,27 +7,31 @@ import { ParticleField } from "../components/ParticleField";
 import { MouseTrail } from "../components/MouseTrail";
 import { CardArt, EngineCore } from "../components/CardArt";
 import type { ArtVariant } from "../components/CardArt";
-import { useInView, useScrolled, useScrollY } from "../lib/hooks";
+import { useInView, useScrolled } from "../lib/hooks";
 import { useToast } from "../components/Toast";
 import { ThemeToggle } from "../components/ThemeToggle";
 import "../landing.css";
 
 export function Landing() {
   const scrolled = useScrolled(20);
-  const y = useScrollY();
 
   return (
     <div className="landing">
       <MouseTrail />
-      <div className="lp-blob a" style={{ transform: `translateY(${y * 0.12}px)` }} />
-      <div className="lp-blob b" style={{ transform: `translateY(${y * -0.08}px)` }} />
-      <div className="lp-blob c" style={{ transform: `translateY(${(y - 1600) * 0.06}px)` }} />
-      <div className="lp-blob d" style={{ transform: `translateY(${(y - 2600) * -0.05}px)` }} />
+      {/* Fixed background layer: particles and glow blobs stay put while the
+          foreground content scrolls over them (a parallax feel). */}
+      <div className="lp-bg" aria-hidden="true">
+        <ParticleField />
+        <div className="lp-blob a" />
+        <div className="lp-blob b" />
+        <div className="lp-blob c" />
+        <div className="lp-blob d" />
+      </div>
 
       <Nav scrolled={scrolled} />
 
       <div className="lp-wrap" id="main" tabIndex={-1}>
-        <Hero parallax={y} />
+        <Hero />
         <Stats />
         <Features />
         <Scenarios />
@@ -96,7 +100,7 @@ function Nav({ scrolled }: { scrolled: boolean }) {
   );
 }
 
-function Hero({ parallax }: { parallax: number }) {
+function Hero() {
   const toast = useToast();
   const [copied, setCopied] = useState(false);
   const cmd = "pip install trustmesh && trustmesh analyze --offline";
@@ -118,10 +122,6 @@ function Hero({ parallax }: { parallax: number }) {
 
   return (
     <header className="lp-hero">
-      <div className="lp-particles">
-        <ParticleField />
-      </div>
-
       <Reveal>
         <span className="lp-eyebrow">
           <span className="pip" /> v2.4 engine release &middot; deterministic iam graphology
@@ -157,13 +157,13 @@ function Hero({ parallax }: { parallax: number }) {
       </Reveal>
 
       <Reveal delay={300}>
-        <HeroGraph parallax={parallax} />
+        <HeroGraph />
       </Reveal>
     </header>
   );
 }
 
-function HeroGraph({ parallax }: { parallax: number }) {
+function HeroGraph() {
   // Node coordinates within the 960x302 card body.
   const nodes = [
     { x: 90, y: 150, icon: "bolt" as IconName, cap: "api-public-ingress", crit: false },
@@ -180,7 +180,7 @@ function HeroGraph({ parallax }: { parallax: number }) {
     [3, 4],
   ];
   return (
-    <div className="hero-graph" style={{ transform: `translateY(${parallax * -0.04}px)` }}>
+    <div className="hero-graph">
       <div className="winbar">
         <span className="dots">
           <i style={{ background: "#f43f5e" }} />

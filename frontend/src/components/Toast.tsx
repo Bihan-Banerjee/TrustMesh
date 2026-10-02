@@ -38,11 +38,13 @@ const ICONS: Record<ToastKind, IconName> = {
   error: "warn",
 };
 
+// Everything auto-dismisses; errors just linger a little longer. A caller can
+// still pass duration: 0 for a toast that must stay until dismissed.
 const DEFAULT_DURATION: Record<ToastKind, number> = {
-  info: 4000,
-  success: 3500,
-  warning: 6000,
-  error: 0,
+  info: 3500,
+  success: 3000,
+  warning: 5000,
+  error: 7000,
 };
 
 export function ToastProvider({ children }: { children: ReactNode }) {
