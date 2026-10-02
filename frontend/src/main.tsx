@@ -5,6 +5,7 @@ import { Landing } from "./pages/Landing";
 import { Console } from "./pages/Console";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { ToastProvider } from "./components/Toast";
+import { CustomCursor } from "./components/CustomCursor";
 import { applyTheme, getInitialTheme } from "./lib/theme";
 import "./styles.css";
 
@@ -14,6 +15,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <ErrorBoundary>
       <ToastProvider>
+        <CustomCursor />
         <a href="#main" className="skip-link">
           Skip to main content
         </a>

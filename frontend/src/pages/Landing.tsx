@@ -7,25 +7,33 @@ import { ParticleField } from "../components/ParticleField";
 import { MouseTrail } from "../components/MouseTrail";
 import { CardArt, EngineCore } from "../components/CardArt";
 import type { ArtVariant } from "../components/CardArt";
-import { useInView, useScrolled } from "../lib/hooks";
+import { useInView, useScrolled, useScrollY } from "../lib/hooks";
 import { useToast } from "../components/Toast";
 import { ThemeToggle } from "../components/ThemeToggle";
 import "../landing.css";
 
 export function Landing() {
   const scrolled = useScrolled(20);
+  const y = useScrollY();
+  // The background drifts slowly (and the blobs in varied directions) while the
+  // foreground scrolls normally, for a layered parallax feel. The layer is
+  // oversized vertically so the drift never reveals an edge.
+  const vh = typeof window !== "undefined" ? window.innerHeight : 800;
+  const bgDrift = Math.min(y * 0.08, vh * 0.3);
 
   return (
     <div className="landing">
       <MouseTrail />
-      {/* Fixed background layer: particles and glow blobs stay put while the
-          foreground content scrolls over them (a parallax feel). */}
-      <div className="lp-bg" aria-hidden="true">
+      <div
+        className="lp-bg"
+        aria-hidden="true"
+        style={{ transform: `translateY(${bgDrift}px)` }}
+      >
         <ParticleField />
-        <div className="lp-blob a" />
-        <div className="lp-blob b" />
-        <div className="lp-blob c" />
-        <div className="lp-blob d" />
+        <div className="lp-blob a" style={{ transform: `translateY(${y * -0.06}px)` }} />
+        <div className="lp-blob b" style={{ transform: `translateY(${y * 0.1}px)` }} />
+        <div className="lp-blob c" style={{ transform: `translateY(${y * -0.04}px)` }} />
+        <div className="lp-blob d" style={{ transform: `translateY(${y * 0.07}px)` }} />
       </div>
 
       <Nav scrolled={scrolled} />
