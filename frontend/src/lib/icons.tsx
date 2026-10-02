@@ -33,7 +33,12 @@ export type IconName =
   | "shieldCheck"
   | "route"
   | "warn"
-  | "info";
+  | "info"
+  | "sun"
+  | "moon"
+  | "share"
+  | "star"
+  | "starFilled";
 
 const PATHS: Record<IconName, JSX.Element> = {
   nodes: (
@@ -176,6 +181,23 @@ const PATHS: Record<IconName, JSX.Element> = {
       <path d="M12 11v5M12 8v.1" />
     </>
   ),
+  sun: (
+    <>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+    </>
+  ),
+  moon: <path d="M20 14.5A8 8 0 0 1 9.5 4 7 7 0 1 0 20 14.5Z" />,
+  share: (
+    <>
+      <circle cx="6" cy="12" r="2.5" />
+      <circle cx="18" cy="6" r="2.5" />
+      <circle cx="18" cy="18" r="2.5" />
+      <path d="M8.1 11 15.9 7.1M8.1 13l7.8 3.9" />
+    </>
+  ),
+  star: <path d="M12 3.5 14.6 9l6 .6-4.5 4 1.3 5.9L12 16.8 6.6 19.5l1.3-5.9-4.5-4 6-.6L12 3.5Z" />,
+  starFilled: <path d="M12 3.5 14.6 9l6 .6-4.5 4 1.3 5.9L12 16.8 6.6 19.5l1.3-5.9-4.5-4 6-.6L12 3.5Z" />,
 };
 
 interface Props {
@@ -186,7 +208,8 @@ interface Props {
 }
 
 export function Icon({ name, className, filled, style }: Props) {
-  const solid = filled || name === "bolt" || name === "play" || name === "github";
+  const solid =
+    filled || name === "bolt" || name === "play" || name === "github" || name === "starFilled";
   return (
     <span className={`icon${className ? ` ${className}` : ""}`} style={style} aria-hidden="true">
       <svg

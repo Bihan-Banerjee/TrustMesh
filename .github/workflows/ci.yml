@@ -34,7 +34,8 @@ jobs:
       - name: Build native core
         run: |
           cd packages/core
-          maturin develop --release
+          maturin build --release --out dist
+          python -m pip install --force-reinstall --no-index --find-links dist trustmesh-core
 
       - name: Ruff format check
         run: ruff format --check .

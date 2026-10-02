@@ -5,7 +5,10 @@ import { Landing } from "./pages/Landing";
 import { Console } from "./pages/Console";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { ToastProvider } from "./components/Toast";
+import { applyTheme, getInitialTheme } from "./lib/theme";
 import "./styles.css";
+
+applyTheme(getInitialTheme());
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

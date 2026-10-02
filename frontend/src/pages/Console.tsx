@@ -7,7 +7,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { currentEnv, isApiMode, loadReport } from "../api";
 import type { Finding, GraphEdge, Report } from "../types";
 import { edgeSignature, shortName } from "../types";
@@ -20,6 +20,9 @@ import { TimelineView } from "../components/TimelineView";
 import { PolicyInspector } from "../components/PolicyInspector";
 import { EmptyState } from "../components/EmptyState";
 import { useToast } from "../components/Toast";
+import { ThemeToggle } from "../components/ThemeToggle";
+import { SavedViews } from "../components/SavedViews";
+import { exportFindingsCsv, exportFindingsJson, exportFindingsSarif } from "../lib/export";
 
 // The 3D views pull in three.js / r3f; load them only when opened so they stay
 // out of the initial bundle.
@@ -48,15 +51,42 @@ function matches(query: string, ...fields: string[]): boolean {
   return fields.some((f) => f.toLowerCase().includes(q));
 }
 
+const VIEW_IDS: ViewId[] = NAV.map((n) => n.id);
+
 export function Console() {
   const toast = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [report, setReport] = useState<Report | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<ViewId>("explorer");
+  const [view, setView] = useState<ViewId>(() => {
+    const v = searchParams.get("view");
+    return v && VIEW_IDS.includes(v as ViewId) ? (v as ViewId) : "explorer";
+  });
   const [selectedEdge, setSelectedEdge] = useState<GraphEdge | null>(null);
+  const [selectedNode, setSelectedNode] = useState<string | null>(null);
   const [activeFinding, setActiveFinding] = useState(0);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(() => searchParams.get("q") ?? "");
   const deferredQuery = useDeferredValue(query);
+
+  // Keep the URL in sync with the current view and search so a link reproduces
+  // exactly what is on screen (shareable deep links). `api`/`env` live in the
+  // real query string (read by api.ts); view/q live in the hash route's query.
+  const syncUrl = useCallback(
+    (nextView: ViewId, nextQuery: string) => {
+      const p = new URLSearchParams(searchParams);
+      if (nextView === "explorer") p.delete("view");
+      else p.set("view", nextView);
+      if (nextQuery) p.set("q", nextQuery);
+      else p.delete("q");
+      setSearchParams(p, { replace: true });
+    },
+    [searchParams, setSearchParams],
+  );
+
+  const changeQuery = (value: string) => {
+    setQuery(value);
+    syncUrl(view, value);
+  };
 
   const load = useCallback(() => {
     setError(null);
@@ -113,6 +143,34 @@ export function Console() {
   const selectView = (id: ViewId) => {
     setView(id);
     setSelectedEdge(null);
+    setSelectedNode(null);
+    syncUrl(id, query);
+  };
+
+  const applySavedView = (v: string, q: string) => {
+    const vid = VIEW_IDS.includes(v as ViewId) ? (v as ViewId) : "explorer";
+    setView(vid);
+    setQuery(q);
+    setSelectedEdge(null);
+    setSelectedNode(null);
+    syncUrl(vid, q);
+  };
+
+  const share = () => {
+    if (!navigator.clipboard) {
+      toast.notify({ kind: "warning", title: "Clipboard unavailable" });
+      return;
+    }
+    navigator.clipboard.writeText(window.location.href).then(
+      () =>
+        toast.notify({
+          kind: "success",
+          title: "Link copied",
+          message: "Shareable deep link copied to clipboard.",
+          duration: 2500,
+        }),
+      () => toast.notify({ kind: "warning", title: "Could not copy link" }),
+    );
   };
 
   return (
@@ -135,7 +193,7 @@ export function Console() {
           <input
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => changeQuery(e.target.value)}
             aria-label="Search principals, roles, ARNs, and findings"
             placeholder="Search principals, roles, ARN, or findings..."
           />
@@ -144,7 +202,7 @@ export function Console() {
               type="button"
               className="search-clear"
               aria-label="Clear search"
-              onClick={() => setQuery("")}
+              onClick={() => changeQuery("")}
             >
               &times;
             </button>
@@ -158,6 +216,14 @@ export function Console() {
           <span className="chip" title="Graph nodes">
             <Icon name="nodes" /> {report ? report.graph.nodes.length : 0} Nodes
           </span>
+          <SavedViews
+            current={{ view, q: query, label: query ? `${view} · "${query}"` : view }}
+            onApply={applySavedView}
+          />
+          <button className="iconbtn" aria-label="Copy shareable link" title="Copy link" onClick={share}>
+            <Icon name="share" />
+          </button>
+          <ThemeToggle />
           <button
             className="iconbtn"
             aria-label="Show finding summary"
@@ -242,6 +308,8 @@ export function Console() {
                   emphasized={activeSignature}
                   selectedEdge={selectedEdge}
                   onSelectEdge={setSelectedEdge}
+                  selectedNode={selectedNode}
+                  onSelectNode={setSelectedNode}
                   activeFinding={activeFinding}
                   onSelectFinding={setActiveFinding}
                 />
@@ -279,6 +347,8 @@ function ExplorerView({
   emphasized,
   selectedEdge,
   onSelectEdge,
+  selectedNode,
+  onSelectNode,
   activeFinding,
   onSelectFinding,
 }: {
@@ -288,10 +358,20 @@ function ExplorerView({
   emphasized: Set<string>;
   selectedEdge: GraphEdge | null;
   onSelectEdge: (e: GraphEdge | null) => void;
+  selectedNode: string | null;
+  onSelectNode: (id: string | null) => void;
   activeFinding: number;
   onSelectFinding: (i: number) => void;
 }) {
   const [mode, setMode] = useState<"2d" | "3d">("2d");
+  const pickEdge = (e: GraphEdge | null) => {
+    onSelectEdge(e);
+    if (e) onSelectNode(null);
+  };
+  const pickNode = (id: string | null) => {
+    onSelectNode(id);
+    if (id) onSelectEdge(null);
+  };
   const sc = report.severity_counts;
   const traverse = report.graph.edges.filter((e) => e.attributes.verb === "can-assume").length;
   const sensitive = report.sensitive_access
@@ -356,11 +436,17 @@ function ExplorerView({
                 report={report}
                 highlighted={highlighted}
                 emphasized={emphasized}
-                onSelectEdge={onSelectEdge}
+                onSelectEdge={pickEdge}
+                onSelectNode={pickNode}
               />
             ) : (
               <Suspense fallback={<div className="center" role="status">Loading 3D engine...</div>}>
-                <Topology3D report={report} highlighted={highlighted} emphasized={emphasized} />
+                <Topology3D
+                  report={report}
+                  highlighted={highlighted}
+                  emphasized={emphasized}
+                  onSelectNode={pickNode}
+                />
               </Suspense>
             )}
           </div>
@@ -374,6 +460,16 @@ function ExplorerView({
                 onClose={() => onSelectEdge(null)}
               />
             </div>
+          ) : selectedNode ? (
+            <NodeInspector
+              report={report}
+              nodeId={selectedNode}
+              onClose={() => onSelectNode(null)}
+              onSelectFinding={(i) => {
+                onSelectFinding(i);
+                onSelectNode(null);
+              }}
+            />
           ) : (
             <FindingDetail report={report} active={activeFinding} onSelect={onSelectFinding} />
           )}
@@ -577,7 +673,104 @@ function FindingDetail({
   );
 }
 
+function NodeInspector({
+  report,
+  nodeId,
+  onClose,
+  onSelectFinding,
+}: {
+  report: Report;
+  nodeId: string;
+  onClose: () => void;
+  onSelectFinding: (i: number) => void;
+}) {
+  const node = report.graph.nodes.find((n) => n.key === nodeId);
+  const related = report.findings
+    .map((f, i) => ({ f, i }))
+    .filter(({ f }) => f.source_id === nodeId || f.target_id === nodeId);
+
+  if (!node) {
+    return (
+      <div className="card">
+        <p className="muted">Node not found.</p>
+      </div>
+    );
+  }
+  const a = node.attributes;
+  const isResource = a.kind === "resource";
+
+  return (
+    <div className="card">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <h3 style={{ margin: 0 }}>Node inspector</h3>
+        <button className="link" onClick={onClose}>
+          <Icon name="arrowRight" /> back to finding
+        </button>
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "10px 0" }}>
+        <span className="badge" style={{ color: isResource ? "var(--emerald)" : "var(--primary)", borderColor: "currentColor" }}>
+          {isResource ? a.service ?? "resource" : a.type ?? "identity"}
+        </span>
+        <b>{a.label}</b>
+      </div>
+      <div className="arn">
+        <span>{nodeId}</span>
+      </div>
+      <table style={{ marginTop: 12 }}>
+        <tbody>
+          <tr>
+            <th scope="row">kind</th>
+            <td className="mono">{a.kind}</td>
+          </tr>
+          {a.account && (
+            <tr>
+              <th scope="row">account</th>
+              <td className="mono">{a.account}</td>
+            </tr>
+          )}
+          {isResource && a.sensitivity && (
+            <tr>
+              <th scope="row">sensitivity</th>
+              <td className="mono" style={{ color: a.sensitivity !== "none" ? "var(--rose-text)" : undefined }}>
+                {a.sensitivity}
+              </td>
+            </tr>
+          )}
+          {!isResource && a.externally_assumable && (
+            <tr>
+              <th scope="row">externally assumable</th>
+              <td className="mono">{a.externally_assumable}</td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+
+      <h3 style={{ marginTop: 16 }}>Related findings ({related.length})</h3>
+      {related.length === 0 ? (
+        <p className="muted">This node is not part of any escalation finding.</p>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          {related.map(({ f, i }) => (
+            <button
+              key={f.signature.join(">")}
+              className="related-finding"
+              onClick={() => onSelectFinding(i)}
+            >
+              <span className={`sev ${f.severity}`}>{f.severity}</span>
+              <span className="mono" style={{ fontSize: 12 }}>
+                {shortName(f.source_id)} &rarr; {shortName(f.target_id)}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* ------------------------------ Findings ------------------------------ */
+
+const PAGE_SIZE = 100;
 
 function FindingsView({
   report,
@@ -590,7 +783,9 @@ function FindingsView({
   active: number;
   onSelect: (i: number) => void;
 }) {
+  const toast = useToast();
   const sc = report.severity_counts;
+  const [page, setPage] = useState(0);
   const rows = report.findings
     .map((f, i) => ({ f, i }))
     .filter(({ f }) =>
@@ -604,13 +799,39 @@ function FindingsView({
       ),
     );
 
+  useEffect(() => {
+    setPage(0);
+  }, [query]);
+
+  const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount - 1);
+  const pageRows = rows.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+
+  const doExport = (fn: (r: Report) => void, label: string) => {
+    fn(report);
+    toast.notify({ kind: "success", title: `Exported ${label}`, duration: 2500 });
+  };
+
   return (
     <>
-      <div className="view-head">
+      <div className="view-head" style={{ flexWrap: "wrap" }}>
         <h2>Findings &amp; Policy Rule Violations</h2>
         <span className="badge" style={{ color: "var(--rose-text)", borderColor: "rgba(244,63,94,.3)" }}>
           {sc.critical ?? 0} unmitigated criticals
         </span>
+        {report.findings.length > 0 && (
+          <div style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
+            <button className="btn btn-ghost sm" onClick={() => doExport(exportFindingsCsv, "CSV")}>
+              <Icon name="download" /> CSV
+            </button>
+            <button className="btn btn-ghost sm" onClick={() => doExport(exportFindingsJson, "JSON")}>
+              <Icon name="download" /> JSON
+            </button>
+            <button className="btn btn-ghost sm" onClick={() => doExport(exportFindingsSarif, "SARIF")}>
+              <Icon name="download" /> SARIF
+            </button>
+          </div>
+        )}
       </div>
       <p className="view-sub">
         Deterministic policy-evaluation pipeline. Every finding is traced to the exact
@@ -640,9 +861,14 @@ function FindingsView({
         <EmptyState icon="search" title="No matching findings" message={`Nothing matches "${query}".`} />
       ) : (
         <div className="card">
-          {query && (
+          {(query || rows.length > PAGE_SIZE) && (
             <p className="muted mono" style={{ margin: "0 0 10px", fontSize: 12 }}>
-              {rows.length} of {report.findings.length} findings
+              {query ? `${rows.length} of ${report.findings.length} findings` : `${rows.length} findings`}
+              {rows.length > PAGE_SIZE &&
+                ` · showing ${safePage * PAGE_SIZE + 1} to ${Math.min(
+                  (safePage + 1) * PAGE_SIZE,
+                  rows.length,
+                )}`}
             </p>
           )}
           <table>
@@ -657,7 +883,7 @@ function FindingsView({
               </tr>
             </thead>
             <tbody>
-              {rows.map(({ f, i }) => (
+              {pageRows.map(({ f, i }) => (
                 <tr
                   key={f.signature.join(">")}
                   className={`selectable ${i === active ? "active" : ""}`}
@@ -687,6 +913,27 @@ function FindingsView({
               ))}
             </tbody>
           </table>
+          {pageCount > 1 && (
+            <div className="pager">
+              <button
+                className="btn btn-ghost sm"
+                disabled={safePage === 0}
+                onClick={() => setPage(safePage - 1)}
+              >
+                Prev
+              </button>
+              <span className="mono faint" style={{ fontSize: 12 }}>
+                page {safePage + 1} of {pageCount}
+              </span>
+              <button
+                className="btn btn-ghost sm"
+                disabled={safePage >= pageCount - 1}
+                onClick={() => setPage(safePage + 1)}
+              >
+                Next
+              </button>
+            </div>
+          )}
         </div>
       )}
 

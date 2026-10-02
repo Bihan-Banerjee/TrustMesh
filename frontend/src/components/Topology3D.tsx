@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Html, OrbitControls, Stars, Line } from "@react-three/drei";
+import { Bloom, EffectComposer } from "@react-three/postprocessing";
 import * as THREE from "three";
 import type { Report } from "../types";
 import { edgeSignature, shortName } from "../types";
@@ -9,6 +10,7 @@ interface Props {
   report: Report;
   highlighted: Set<string>;
   emphasized: Set<string>;
+  onSelectNode?: (nodeId: string) => void;
 }
 
 type Vec = [number, number, number];
@@ -135,8 +137,9 @@ function Packet({ from, to }: { from: Vec; to: Vec }) {
   );
 }
 
-function Graph({ report, highlighted, emphasized }: Props) {
+function Graph({ report, highlighted, emphasized, onSelectNode }: Props) {
   const [hover, setHover] = useState<string | null>(null);
+  const big = report.graph.nodes.length > 400;
 
   const { positions, nodes, mutedGeom, hotEdges, emphEdges } = useMemo(() => {
     const nodes = report.graph.nodes;
@@ -174,6 +177,7 @@ function Graph({ report, highlighted, emphasized }: Props) {
 
   return (
     <>
+      <color attach="background" args={["#070b12"]} />
       <ambientLight intensity={0.65} />
       <pointLight position={[12, 12, 12]} intensity={1.2} color="#7dd3fc" />
       <pointLight position={[-12, -8, -10]} intensity={0.7} color="#818cf8" />
@@ -209,6 +213,9 @@ function Graph({ report, highlighted, emphasized }: Props) {
         const isResource = nd.attributes.kind === "resource";
         const r = isResource ? 0.55 : 0.42;
         const showLabel = hover === nd.key;
+        // Level of detail: drop the glow halo and lower the sphere tessellation
+        // for large graphs so the scene stays smooth.
+        const seg = big ? 12 : 24;
         return (
           <group key={nd.key} position={positions[i]}>
             <mesh
@@ -221,8 +228,12 @@ function Graph({ report, highlighted, emphasized }: Props) {
                 setHover(null);
                 document.body.style.cursor = "auto";
               }}
+              onClick={(ev) => {
+                ev.stopPropagation();
+                onSelectNode?.(nd.key);
+              }}
             >
-              <sphereGeometry args={[r, 24, 24]} />
+              <sphereGeometry args={[r, seg, seg]} />
               <meshStandardMaterial
                 color={color}
                 emissive={color}
@@ -231,16 +242,18 @@ function Graph({ report, highlighted, emphasized }: Props) {
                 metalness={0.4}
               />
             </mesh>
-            <mesh>
-              <sphereGeometry args={[r * 2, 16, 16]} />
-              <meshBasicMaterial
-                color={color}
-                transparent
-                opacity={0.1}
-                blending={THREE.AdditiveBlending}
-                depthWrite={false}
-              />
-            </mesh>
+            {!big && (
+              <mesh>
+                <sphereGeometry args={[r * 2, 16, 16]} />
+                <meshBasicMaterial
+                  color={color}
+                  transparent
+                  opacity={0.1}
+                  blending={THREE.AdditiveBlending}
+                  depthWrite={false}
+                />
+              </mesh>
+            )}
             {showLabel && (
               <Html center distanceFactor={14} position={[0, r + 0.5, 0]}>
                 <div className="node3d-label">{shortName(nd.key)}</div>
@@ -253,14 +266,19 @@ function Graph({ report, highlighted, emphasized }: Props) {
   );
 }
 
-export function Topology3D({ report, highlighted, emphasized }: Props) {
+export function Topology3D({ report, highlighted, emphasized, onSelectNode }: Props) {
   return (
     <Canvas
       camera={{ position: [0, 2, 16], fov: 50 }}
       gl={{ antialias: true, alpha: true }}
       dpr={[1, 2]}
     >
-      <Graph report={report} highlighted={highlighted} emphasized={emphasized} />
+      <Graph
+        report={report}
+        highlighted={highlighted}
+        emphasized={emphasized}
+        onSelectNode={onSelectNode}
+      />
       <OrbitControls
         makeDefault
         enableDamping
@@ -270,6 +288,15 @@ export function Topology3D({ report, highlighted, emphasized }: Props) {
         minDistance={6}
         maxDistance={48}
       />
+      <EffectComposer>
+        <Bloom
+          intensity={1.0}
+          luminanceThreshold={0.25}
+          luminanceSmoothing={0.35}
+          mipmapBlur
+          radius={0.7}
+        />
+      </EffectComposer>
     </Canvas>
   );
 }

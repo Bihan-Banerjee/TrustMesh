@@ -4,10 +4,12 @@ import { Logo } from "../components/Logo";
 import { Icon } from "../lib/icons";
 import type { IconName } from "../lib/icons";
 import { ParticleField } from "../components/ParticleField";
+import { MouseTrail } from "../components/MouseTrail";
 import { CardArt, EngineCore } from "../components/CardArt";
 import type { ArtVariant } from "../components/CardArt";
 import { useInView, useScrolled, useScrollY } from "../lib/hooks";
 import { useToast } from "../components/Toast";
+import { ThemeToggle } from "../components/ThemeToggle";
 import "../landing.css";
 
 export function Landing() {
@@ -16,6 +18,7 @@ export function Landing() {
 
   return (
     <div className="landing">
+      <MouseTrail />
       <div className="lp-blob a" style={{ transform: `translateY(${y * 0.12}px)` }} />
       <div className="lp-blob b" style={{ transform: `translateY(${y * -0.08}px)` }} />
       <div className="lp-blob c" style={{ transform: `translateY(${(y - 1600) * 0.06}px)` }} />
@@ -76,6 +79,7 @@ function Nav({ scrolled }: { scrolled: boolean }) {
       </div>
       <div className="spacer" />
       <div className="nav-cta">
+        <ThemeToggle className="btn btn-ghost sm" />
         <a
           className="btn btn-ghost sm"
           href="https://github.com/Bihan-Banerjee/TrustMesh"
