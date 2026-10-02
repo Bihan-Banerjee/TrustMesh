@@ -2,6 +2,6 @@
 
 from __future__ import annotations
 
-from trustmesh.worker.runner import InProcessJobRunner, run_analysis
+from trustmesh.worker.runner import InProcessJobRunner, run_analysis, run_job
 
-__all__ = ["InProcessJobRunner", "run_analysis"]
+__all__ = ["InProcessJobRunner", "run_analysis", "run_job"]

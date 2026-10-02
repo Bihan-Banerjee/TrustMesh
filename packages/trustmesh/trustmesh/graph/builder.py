@@ -107,6 +107,12 @@ COMPUTE_CREATE_ACTIONS: tuple[str, ...] = (
     "cloudformation:CreateStack",
     "datapipeline:CreatePipeline",
     "ssm:SendCommand",
+    "ecs:RunTask",
+    "codebuild:StartBuild",
+    "sagemaker:CreateTrainingJob",
+    "sagemaker:CreateProcessingJob",
+    "sagemaker:CreateNotebookInstance",
+    "eks:CreateNodegroup",
 )
 
 

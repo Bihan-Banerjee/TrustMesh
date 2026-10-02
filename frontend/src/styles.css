@@ -16,9 +16,11 @@
   /* Text */
   --text: #f1f5f9;
   --text-dim: #e2e8f0;
-  --muted: #94a3b8;
-  --muted-2: #64748b;
-  --faint: #475569;
+  --muted: #a0adc0;
+  /* muted-2 and faint are lightened to meet WCAG AA contrast (4.5:1) on the dark
+     surfaces where the small mono labels sit. */
+  --muted-2: #8591a6;
+  --faint: #8591a6;
 
   /* Lines */
   --line: #1e293b;

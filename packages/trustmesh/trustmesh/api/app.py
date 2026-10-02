@@ -18,12 +18,13 @@ so tests can inject a synchronous runner and an isolated database.
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+from trustmesh.api.security import _env_int, install_security
 from trustmesh.ir.models import Environment
 from trustmesh.obs.logging import configure_logging
 from trustmesh.obs.metrics import render_metrics
@@ -45,6 +46,16 @@ class AnalyzeResponse(BaseModel):
     status: str
 
 
+class JobRequest(BaseModel):
+    kind: Literal["analyze", "graph", "report"] = "analyze"
+
+
+class JobResponse(BaseModel):
+    run_id: str
+    status: str
+    kind: str
+
+
 class EnvironmentSummary(BaseModel):
     environment_id: str
     name: str
@@ -58,11 +69,14 @@ def create_app(db: Database | None = None, synchronous: bool = False) -> FastAPI
     runner = InProcessJobRunner(database, synchronous=synchronous)
 
     app = FastAPI(title="TrustMesh", version="0.0.0")
+    # Security middlewares are attached first (innermost); CORS is added last so
+    # it is the outermost layer and can answer preflight before anything else.
+    install_security(app)
     app.add_middleware(
         CORSMiddleware,
         allow_origin_regex=r"http://(localhost|127\.0\.0\.1):\d+",
         allow_methods=["*"],
-        allow_headers=["*"],
+        allow_headers=["X-API-Key", "Authorization", "Content-Type"],
     )
     app.state.db = database
     app.state.runner = runner
@@ -77,6 +91,12 @@ def create_app(db: Database | None = None, synchronous: bool = False) -> FastAPI
 
     @app.post("/environments", response_model=EnvironmentSummary)
     def post_environment(env: Environment) -> EnvironmentSummary:
+        max_entities = _env_int("TRUSTMESH_MAX_ENTITIES", 500_000)
+        if len(env.identities) + len(env.resources) > max_entities:
+            raise HTTPException(
+                status_code=413,
+                detail=f"environment exceeds the {max_entities} identity+resource limit",
+            )
         save_environment(database, env)
         return EnvironmentSummary(
             environment_id=env.environment_id,
@@ -109,6 +129,26 @@ def create_app(db: Database | None = None, synchronous: bool = False) -> FastAPI
         create_run(database, run_id, environment_id)
         runner.submit_analysis(run_id, environment_id)
         return AnalyzeResponse(run_id=run_id, status="queued")
+
+    @app.post(
+        "/environments/{environment_id}/jobs",
+        response_model=JobResponse,
+        status_code=status.HTTP_202_ACCEPTED,
+    )
+    def submit_job(environment_id: str, req: JobRequest) -> JobResponse:
+        """Queue an analyze, graph, or report build off the request path.
+
+        For very large environments, use this instead of the synchronous
+        ``/graph`` and ``/report`` endpoints: it returns a run id to poll via
+        ``GET /runs/{id}``, whose ``findings`` field holds the finished result.
+        """
+
+        if load_environment(database, environment_id) is None:
+            raise HTTPException(status_code=404, detail="environment not found")
+        run_id = uuid.uuid4().hex
+        create_run(database, run_id, environment_id)
+        runner.submit_job(run_id, environment_id, req.kind)
+        return JobResponse(run_id=run_id, status="queued", kind=req.kind)
 
     @app.get("/environments/{environment_id}/graph")
     def environment_graph(environment_id: str) -> dict[str, Any]:

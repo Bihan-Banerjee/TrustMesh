@@ -5,43 +5,72 @@
       "AttachUserPolicy",
       "AttachRolePolicy",
       "AttachGroupPolicy",
+      "DetachUserPolicy",
+      "DetachRolePolicy",
+      "DetachGroupPolicy",
       "PutUserPolicy",
       "PutRolePolicy",
       "PutGroupPolicy",
+      "DeleteUserPolicy",
+      "DeleteRolePolicy",
+      "DeleteGroupPolicy",
       "CreatePolicy",
       "CreatePolicyVersion",
       "SetDefaultPolicyVersion",
+      "DeletePolicyVersion",
       "CreateAccessKey",
+      "UpdateAccessKey",
       "CreateLoginProfile",
       "UpdateLoginProfile",
+      "DeleteLoginProfile",
       "CreateUser",
       "CreateRole",
+      "UpdateRole",
       "PassRole",
       "UpdateAssumeRolePolicy",
+      "PutRolePermissionsBoundary",
+      "DeleteRolePermissionsBoundary",
+      "PutUserPermissionsBoundary",
+      "DeleteUserPermissionsBoundary",
       "AddUserToGroup",
+      "RemoveUserFromGroup",
       "CreateServiceLinkedRole",
-      "DeleteUserPolicy",
-      "DetachUserPolicy",
+      "CreateInstanceProfile",
+      "AddRoleToInstanceProfile",
+      "RemoveRoleFromInstanceProfile",
+      "TagRole",
+      "TagUser",
       "ListPolicies",
       "ListAttachedUserPolicies",
+      "ListAttachedRolePolicies",
+      "ListRoles",
+      "ListUsers",
       "GetUser",
       "GetRole",
-      "TagRole"
+      "GetPolicy",
+      "GetPolicyVersion"
     ],
     "sts": [
       "AssumeRole",
       "AssumeRoleWithSAML",
       "AssumeRoleWithWebIdentity",
+      "GetFederationToken",
+      "GetSessionToken",
+      "TagSession",
       "GetCallerIdentity"
     ],
     "s3": [
       "GetObject",
+      "GetObjectVersion",
       "PutObject",
       "DeleteObject",
       "ListBucket",
       "GetBucketPolicy",
       "PutBucketPolicy",
-      "GetObjectVersion"
+      "GetBucketAcl",
+      "PutBucketAcl",
+      "GetObjectAcl",
+      "PutObjectAcl"
     ],
     "lambda": [
       "CreateFunction",
@@ -49,47 +78,131 @@
       "UpdateFunctionConfiguration",
       "InvokeFunction",
       "AddPermission",
+      "RemovePermission",
+      "CreateFunctionUrlConfig",
+      "AddLayerVersionPermission",
+      "PublishLayerVersion",
       "GetFunction"
     ],
     "ec2": [
       "RunInstances",
       "CreateKeyPair",
+      "CreateLaunchTemplate",
+      "CreateLaunchTemplateVersion",
+      "ModifyInstanceAttribute",
+      "CreateImage",
+      "CreateSnapshot",
       "DescribeInstances",
       "TerminateInstances"
+    ],
+    "ecs": [
+      "RegisterTaskDefinition",
+      "RunTask",
+      "StartTask",
+      "CreateService",
+      "UpdateService"
+    ],
+    "eks": [
+      "CreateCluster",
+      "CreateNodegroup",
+      "UpdateClusterConfig"
+    ],
+    "codebuild": [
+      "CreateProject",
+      "UpdateProject",
+      "StartBuild",
+      "StartBuildBatch"
+    ],
+    "sagemaker": [
+      "CreateNotebookInstance",
+      "CreatePresignedNotebookInstanceUrl",
+      "CreateTrainingJob",
+      "CreateProcessingJob",
+      "CreateHyperParameterTuningJob"
     ],
     "kms": [
       "Decrypt",
       "Encrypt",
       "GenerateDataKey",
       "CreateGrant",
+      "RetireGrant",
       "PutKeyPolicy",
+      "ScheduleKeyDeletion",
       "DescribeKey"
     ],
     "secretsmanager": [
       "GetSecretValue",
       "PutSecretValue",
+      "UpdateSecret",
+      "DeleteSecret",
       "DescribeSecret"
     ],
     "ssm": [
       "SendCommand",
       "StartSession",
+      "ResumeSession",
       "GetParameter",
-      "GetParameters"
+      "GetParameters",
+      "PutParameter"
     ],
     "cloudformation": [
       "CreateStack",
       "UpdateStack",
+      "CreateChangeSet",
+      "ExecuteChangeSet",
       "SetStackPolicy"
     ],
     "glue": [
       "CreateDevEndpoint",
       "UpdateDevEndpoint",
-      "CreateJob"
+      "CreateJob",
+      "UpdateJob"
     ],
     "datapipeline": [
       "CreatePipeline",
       "PutPipelineDefinition",
       "ActivatePipeline"
+    ],
+    "dynamodb": [
+      "GetItem",
+      "BatchGetItem",
+      "PutItem",
+      "UpdateItem",
+      "DeleteItem",
+      "BatchWriteItem",
+      "Query",
+      "Scan"
+    ],
+    "sns": [
+      "Publish",
+      "Subscribe",
+      "CreateTopic"
+    ],
+    "sqs": [
+      "SendMessage",
+      "ReceiveMessage",
+      "CreateQueue"
+    ],
+    "organizations": [
+      "CreateAccount",
+      "InviteAccountToOrganization",
+      "LeaveOrganization",
+      "AttachPolicy",
+      "DetachPolicy",
+      "CreatePolicy",
+      "UpdatePolicy"
+    ],
+    "sso": [
+      "PutInlinePolicyToPermissionSet",
+      "AttachManagedPolicyToPermissionSet",
+      "ProvisionPermissionSet",
+      "CreateAccountAssignment"
+    ],
+    "cognito-idp": [
+      "AdminCreateUser",
+      "AdminSetUserPassword",
+      "AdminAddUserToGroup",
+      "CreateUserPoolClient"
     ]
   }
 }

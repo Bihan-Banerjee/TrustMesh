@@ -10,6 +10,8 @@ administrator. For every path it produces a risk score, a plain-language
 explanation traced to the exact policy statements, and a remediation whose effect
 it measures by re-running the analysis.
 
+![TrustMesh landing](docs/screenshots/landing.png)
+
 ![Architecture](docs/architecture.svg)
 
 ## Highlights
@@ -55,11 +57,15 @@ it measures by re-running the analysis.
 Generate the screenshots below with `node scripts/capture_screenshots.mjs`
 (see [docs/screenshots/](docs/screenshots/)).
 
-| Graph explorer | 3D attack path |
+| 2D topology explorer | 3D topology (WebGL + bloom) |
 | --- | --- |
-| ![explorer](docs/screenshots/graph-explorer.png) | ![3d](docs/screenshots/attack-path-3d.png) |
+| ![explorer](docs/screenshots/graph-explorer.png) | ![3d topology](docs/screenshots/topology-3d.png) |
 
-| Dashboard | Timeline |
+| 3D attack path | Findings |
+| --- | --- |
+| ![3d path](docs/screenshots/attack-path-3d.png) | ![findings](docs/screenshots/findings.png) |
+
+| Remediation dashboard | Timeline |
 | --- | --- |
 | ![dashboard](docs/screenshots/dashboard.png) | ![timeline](docs/screenshots/timeline.png) |
 
