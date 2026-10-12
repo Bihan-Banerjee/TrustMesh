@@ -837,6 +837,29 @@ function FindingDetail({
             ))}
           </div>
         )}
+        {finding.preconditions && finding.preconditions.length > 0 && (
+          <div className="preconds">
+            <div className="eyebrow" style={{ marginBottom: 6 }}>
+              exploit preconditions
+            </div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {finding.preconditions.map((pc) => (
+                <span
+                  key={`${pc.operator}-${pc.key}`}
+                  className={`precond ${pc.attacker_controllable ? "weak" : "barrier"}`}
+                  title={
+                    pc.attacker_controllable
+                      ? "Attacker can likely satisfy this from their own position"
+                      : "A real barrier the attacker must overcome"
+                  }
+                >
+                  <span className="mono">{pc.key}</span>
+                  <span className="precond-cat">{pc.category}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {[...stmtRefs.entries()].slice(0, 4).map(([key, ref]) => {

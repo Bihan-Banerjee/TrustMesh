@@ -1879,3 +1879,29 @@ tr.selectable td {
   font-size: 11px;
   letter-spacing: 0.04em;
 }
+.preconds {
+  margin-top: 12px;
+}
+.precond {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  font-size: 11px;
+}
+.precond .precond-cat {
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 9px;
+  opacity: 0.8;
+}
+.precond.weak {
+  color: var(--amber);
+  border-color: rgba(251, 191, 36, 0.35);
+}
+.precond.barrier {
+  color: var(--emerald);
+  border-color: rgba(52, 211, 153, 0.35);
+}

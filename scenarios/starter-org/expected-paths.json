@@ -60,6 +60,11 @@
               "policy_id": "arn:aws:iam::111122223333:policy/ci-deployer-permissions",
               "sid": "CreateLambda",
               "kind": "managed"
+            },
+            {
+              "policy_id": "arn:aws:iam::111122223333:role/admin::trust",
+              "sid": "AllowLambdaService",
+              "kind": "trust"
             }
           ],
           "gating_conditions": []
@@ -188,6 +193,41 @@
               "policy_id": "arn:aws:iam::111122223333:policy/ci-deployer-permissions",
               "sid": "CreateLambda",
               "kind": "managed"
+            },
+            {
+              "policy_id": "arn:aws:iam::111122223333:role/admin::trust",
+              "sid": "AllowLambdaService",
+              "kind": "trust"
+            }
+          ],
+          "gating_conditions": []
+        }
+      ]
+    },
+    {
+      "source_id": "arn:aws:iam::999988887777:root",
+      "target_id": "arn:aws:iam::111122223333:role/partner-access",
+      "kind": "reach-admin",
+      "length": 1,
+      "conditional": false,
+      "technique_ids": [
+        "sts-assume-role"
+      ],
+      "signature": [
+        "arn:aws:iam::999988887777:root|can-assume|arn:aws:iam::111122223333:role/partner-access|sts:AssumeRole"
+      ],
+      "edges": [
+        {
+          "src": "arn:aws:iam::999988887777:root",
+          "dst": "arn:aws:iam::111122223333:role/partner-access",
+          "verb": "can-assume",
+          "action": "sts:AssumeRole",
+          "confidence": "proven",
+          "granted_by": [
+            {
+              "policy_id": "arn:aws:iam::111122223333:role/partner-access::trust",
+              "sid": "AllowCrossAccount",
+              "kind": "trust"
             }
           ],
           "gating_conditions": []
@@ -218,6 +258,11 @@
               "policy_id": "arn:aws:iam::111122223333:policy/ci-deployer-permissions",
               "sid": "CreateLambda",
               "kind": "managed"
+            },
+            {
+              "policy_id": "arn:aws:iam::111122223333:role/admin::trust",
+              "sid": "AllowLambdaService",
+              "kind": "trust"
             }
           ],
           "gating_conditions": []
@@ -292,6 +337,11 @@
               "policy_id": "arn:aws:iam::111122223333:policy/ci-deployer-permissions",
               "sid": "CreateLambda",
               "kind": "managed"
+            },
+            {
+              "policy_id": "arn:aws:iam::111122223333:role/admin::trust",
+              "sid": "AllowLambdaService",
+              "kind": "trust"
             }
           ],
           "gating_conditions": []
@@ -326,6 +376,70 @@
             "kind": "resource"
           }
         ],
+        "gating_conditions": []
+      }
+    },
+    {
+      "source_id": "arn:aws:iam::999988887777:root",
+      "resource_arn": "arn:aws:kms:us-east-1:111122223333:key/2f9d",
+      "sensitivity": "secrets",
+      "conditional": false,
+      "via": [
+        {
+          "src": "arn:aws:iam::999988887777:root",
+          "dst": "arn:aws:iam::111122223333:role/partner-access",
+          "verb": "can-assume",
+          "action": "sts:AssumeRole",
+          "confidence": "proven",
+          "granted_by": [
+            {
+              "policy_id": "arn:aws:iam::111122223333:role/partner-access::trust",
+              "sid": "AllowCrossAccount",
+              "kind": "trust"
+            }
+          ],
+          "gating_conditions": []
+        }
+      ],
+      "access_edge": {
+        "src": "arn:aws:iam::111122223333:role/partner-access",
+        "dst": "arn:aws:kms:us-east-1:111122223333:key/2f9d",
+        "verb": "can-access",
+        "action": "*",
+        "confidence": "proven",
+        "granted_by": [],
+        "gating_conditions": []
+      }
+    },
+    {
+      "source_id": "arn:aws:iam::999988887777:root",
+      "resource_arn": "arn:aws:s3:::acme-data-lake",
+      "sensitivity": "pii",
+      "conditional": false,
+      "via": [
+        {
+          "src": "arn:aws:iam::999988887777:root",
+          "dst": "arn:aws:iam::111122223333:role/partner-access",
+          "verb": "can-assume",
+          "action": "sts:AssumeRole",
+          "confidence": "proven",
+          "granted_by": [
+            {
+              "policy_id": "arn:aws:iam::111122223333:role/partner-access::trust",
+              "sid": "AllowCrossAccount",
+              "kind": "trust"
+            }
+          ],
+          "gating_conditions": []
+        }
+      ],
+      "access_edge": {
+        "src": "arn:aws:iam::111122223333:role/partner-access",
+        "dst": "arn:aws:s3:::acme-data-lake",
+        "verb": "can-access",
+        "action": "*",
+        "confidence": "proven",
+        "granted_by": [],
         "gating_conditions": []
       }
     }

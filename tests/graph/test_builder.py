@@ -40,9 +40,59 @@ def test_alice_can_assume_ci_deployer(graph: IdentityGraph) -> None:
 
 
 def test_ci_can_pass_and_run_as_admin(graph: IdentityGraph) -> None:
-    # ci-deployer has iam:PassRole on admin plus lambda:CreateFunction.
+    # ci-deployer has iam:PassRole on admin plus lambda:CreateFunction, and the
+    # admin role trusts lambda.amazonaws.com, so the run-as holds.
     assert _has_edge(graph, CI, ADMIN, EdgeVerb.CAN_PASS_ROLE)
     assert _has_edge(graph, CI, ADMIN, EdgeVerb.CAN_RUN_AS)
+
+
+def test_run_as_edge_cites_the_service_trust(graph: IdentityGraph) -> None:
+    runas = [
+        e for e in graph.out_edges(CI) if e.dst == ADMIN and e.verb is EdgeVerb.CAN_RUN_AS
+    ]
+    assert runas
+    sids = {ref.sid for ref in runas[0].granted_by}
+    # Provenance spans the PassRole grant, the compute grant, and the trust that
+    # lets the Lambda service assume the role.
+    assert {"PassAdminRole", "CreateLambda", "AllowLambdaService"} <= sids
+
+
+def test_run_as_requires_service_trust() -> None:
+    # A role that is passable and whose principal can create compute, but which
+    # does NOT trust the compute service, must not get a run-as edge (the earlier
+    # builder produced this false positive).
+    from trustmesh.ingest.aws import parse_trust_statements
+    from trustmesh.ingest.scenarios import ACCOUNT, _iam_arn, build_starter_org
+    from trustmesh.ir.models import Statement
+
+    env = build_starter_org()
+    admin = env.identity_by_id(_iam_arn(ACCOUNT, "role/admin"))
+    assert admin is not None
+    # Replace the admin trust so it only trusts ci-deployer (no Lambda service).
+    ci_only = parse_trust_statements(
+        {
+            "Statement": [
+                {
+                    "Sid": "AllowCiAssume",
+                    "Effect": "Allow",
+                    "Principal": {"AWS": _iam_arn(ACCOUNT, "role/ci-deployer")},
+                    "Action": "sts:AssumeRole",
+                }
+            ]
+        },
+        role_id=admin.identity_id,
+    )
+    stripped: list[Statement] = ci_only
+    admin_no_service = admin.model_copy(update={"trust_policy": stripped})
+    env.identities = [
+        admin_no_service if i.identity_id == admin.identity_id else i
+        for i in env.identities
+    ]
+
+    graph = build_graph(env)
+    ci = _iam_arn(ACCOUNT, "role/ci-deployer")
+    assert _has_edge(graph, ci, admin.identity_id, EdgeVerb.CAN_PASS_ROLE)
+    assert not _has_edge(graph, ci, admin.identity_id, EdgeVerb.CAN_RUN_AS)
 
 
 def test_ci_can_assume_admin(graph: IdentityGraph) -> None:

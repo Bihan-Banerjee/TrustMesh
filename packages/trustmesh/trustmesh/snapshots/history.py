@@ -18,6 +18,7 @@ _ALICE_INLINE = f"arn:aws:iam::{ACCOUNT}:user/alice::self-service-iam"
 _CI_POLICY = f"arn:aws:iam::{ACCOUNT}:policy/ci-deployer-permissions"
 _ADMIN_TRUST = f"arn:aws:iam::{ACCOUNT}:role/admin::trust"
 _CI_TRUST = f"arn:aws:iam::{ACCOUNT}:role/ci-deployer::trust"
+_PARTNER_TRUST = f"arn:aws:iam::{ACCOUNT}:role/partner-access::trust"
 
 
 def build_starter_history() -> list[Snapshot]:
@@ -34,10 +35,13 @@ def build_starter_history() -> list[Snapshot]:
         EditKind.REMOVE_STATEMENT, _ADMIN_TRUST, "AllowCiAssume"
     )
     remove_ci_trust = PolicyEdit(EditKind.REMOVE_STATEMENT, _CI_TRUST, "AllowAliceAssume")
+    remove_partner_trust = PolicyEdit(
+        EditKind.REMOVE_STATEMENT, _PARTNER_TRUST, "AllowCrossAccount"
+    )
 
     t2 = apply_edits(full, [remove_self_attach])
     t1 = apply_edits(t2, [remove_passrole])
-    t0 = apply_edits(t1, [remove_admin_trust, remove_ci_trust])
+    t0 = apply_edits(t1, [remove_admin_trust, remove_ci_trust, remove_partner_trust])
 
     stamps = [
         "2026-06-01T00:00:00Z",

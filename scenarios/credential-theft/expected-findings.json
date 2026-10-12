@@ -24,6 +24,7 @@
         "reachable_resource_count": 0,
         "max_sensitivity": "none"
       },
+      "preconditions": [],
       "narrative": "helpdesk (user) can escalate to administrative access in 1 step. Step 1: mint new credentials for breakglass via iam:CreateAccessKey, allowed by statement Sid MintKeys. Result: full administrative access via breakglass over account 111122223333."
     }
   ]

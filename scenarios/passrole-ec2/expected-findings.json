@@ -24,7 +24,8 @@
         "reachable_resource_count": 0,
         "max_sensitivity": "none"
       },
-      "narrative": "operator (user) can escalate to administrative access in 1 step. Step 1: run code as role ec2-admin by passing it to a new compute resource (statement Sid PassEc2Admin; statement Sid LaunchInstances). Result: full administrative access via ec2-admin over account 111122223333."
+      "preconditions": [],
+      "narrative": "operator (user) can escalate to administrative access in 1 step. Step 1: run code as role ec2-admin by passing it to a new compute resource (statement Sid PassEc2Admin; statement Sid LaunchInstances; statement Sid Ec2Service). Result: full administrative access via ec2-admin over account 111122223333."
     }
   ]
 }

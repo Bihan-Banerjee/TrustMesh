@@ -187,6 +187,10 @@ class Account(StrictModel):
 
     account_id: str
     name: str = ""
+    org_id: str | None = Field(
+        default=None,
+        description="AWS Organizations id (o-xxxx) this account belongs to, if known",
+    )
     scp_ids: list[str] = Field(default_factory=list)
 
 
@@ -221,6 +225,18 @@ class Environment(StrictModel):
             if resource.arn == arn:
                 return resource
         return None
+
+    def account_by_id(self, account_id: str) -> Account | None:
+        for account in self.accounts:
+            if account.account_id == account_id:
+                return account
+        return None
+
+    def org_of(self, account_id: str) -> str | None:
+        """The org id of an account, if the environment records one."""
+
+        account = self.account_by_id(account_id)
+        return account.org_id if account is not None else None
 
 
 def _as_str_list(value: Any) -> list[str]:

@@ -31,12 +31,11 @@ from trustmesh.ir.edges import (
     PermissionEdge,
     StatementRef,
 )
-from trustmesh.ir.models import Effect, Environment, Identity, IdentityType
+from trustmesh.ir.models import Effect, Environment, Identity, IdentityType, Statement
 from trustmesh.policy.conditions import evaluate_conditions
 from trustmesh.policy.context import RequestContext
 from trustmesh.policy.evaluator import (
     Decision,
-    DecisionEffect,
     evaluate,
     identity_allow_resources,
 )
@@ -115,6 +114,36 @@ COMPUTE_CREATE_ACTIONS: tuple[str, ...] = (
     "eks:CreateNodegroup",
 )
 
+# The service principal each compute-creation action hands the passed role to.
+# A PassRole-plus-compute escalation is only real when the target role's trust
+# policy actually trusts that service principal (otherwise the service cannot
+# assume the role and the "run as" never happens). Modeling this removes the
+# false positives the earlier version produced for any passable role.
+COMPUTE_SERVICE_PRINCIPALS: dict[str, str] = {
+    "lambda:CreateFunction": "lambda.amazonaws.com",
+    "ec2:RunInstances": "ec2.amazonaws.com",
+    "glue:CreateDevEndpoint": "glue.amazonaws.com",
+    "cloudformation:CreateStack": "cloudformation.amazonaws.com",
+    "datapipeline:CreatePipeline": "datapipeline.amazonaws.com",
+    "ecs:RunTask": "ecs-tasks.amazonaws.com",
+    "codebuild:StartBuild": "codebuild.amazonaws.com",
+    "sagemaker:CreateTrainingJob": "sagemaker.amazonaws.com",
+    "sagemaker:CreateProcessingJob": "sagemaker.amazonaws.com",
+    "sagemaker:CreateNotebookInstance": "sagemaker.amazonaws.com",
+    "eks:CreateNodegroup": "ec2.amazonaws.com",
+}
+
+_SERVICE_PREFIX = "Service:"
+
+
+@dataclass(frozen=True)
+class _ServiceTrust:
+    """Provenance that a role's trust policy trusts a given service principal."""
+
+    ref: StatementRef
+    conditional: bool
+    unproven: tuple[str, ...]
+
 
 @dataclass
 class _Index:
@@ -140,6 +169,32 @@ class _Index:
         )
 
 
+def principal_context(env: Environment, principal: Identity) -> RequestContext:
+    """The condition-key values that are fixed facts about this principal.
+
+    These let the evaluator resolve principal-keyed conditions (for example
+    ``aws:PrincipalOrgID`` or ``aws:PrincipalArn``) instead of leaving them
+    unproven, so a same-org cross-account trust evaluates to a proven edge and an
+    out-of-org principal is correctly blocked.
+    """
+
+    values: dict[str, tuple[str, ...]] = {
+        "aws:PrincipalAccount": (principal.account,),
+        "aws:PrincipalArn": (principal.identity_id,),
+        "aws:PrincipalIsAWSService": ("false",),
+    }
+    org = env.org_of(principal.account)
+    if org:
+        values["aws:PrincipalOrgID"] = (org,)
+    return RequestContext(values)
+
+
+def _ctx_for(
+    env: Environment, principal: Identity, base: RequestContext
+) -> RequestContext:
+    return base.merged(principal_context(env, principal).values)
+
+
 def build_graph(env: Environment, context: RequestContext | None = None) -> IdentityGraph:
     """Construct the identity-resource graph for ``env``."""
 
@@ -157,17 +212,21 @@ def build_graph(env: Environment, context: RequestContext | None = None) -> Iden
     # would otherwise cause, keeping construction near-linear. Their access to
     # sensitive resources is handled directly in the reachability analysis.
     admin = {
-        p.identity_id for p in principals if evaluate(env, p, "*", "*", context).allowed
+        p.identity_id
+        for p in principals
+        if evaluate(env, p, "*", "*", _ctx_for(env, p, context)).allowed
     }
     for principal in principals:
         if principal.identity_id in admin:
             continue
+        pctx = _ctx_for(env, principal, context)
         _build_membership_edges(principal, graph)
-        _build_identity_target_edges(env, principal, graph, index, context)
-        _build_resource_edges(env, principal, graph, context)
-        _build_passrole_and_runas_edges(env, principal, graph, index, context)
+        _build_identity_target_edges(env, principal, graph, index, pctx)
+        _build_resource_edges(env, principal, graph, pctx)
+        _build_passrole_and_runas_edges(env, principal, graph, index, pctx)
 
     _build_assume_edges(env, graph, index, context)
+    _build_resource_policy_edges(env, graph, index, context)
     return graph
 
 
@@ -302,8 +361,6 @@ def _build_passrole_and_runas_edges(
     index: _Index,
     context: RequestContext,
 ) -> None:
-    can_create_compute = _first_allowed_compute_action(env, principal, context)
-
     for target in _candidate_targets(env, principal, "iam:PassRole", index):
         if target.type is not IdentityType.ROLE:
             continue
@@ -321,40 +378,95 @@ def _build_passrole_and_runas_edges(
                 gating_conditions=list(decision.unproven_conditions),
             )
         )
-        if can_create_compute is not None:
-            compute_action, compute_decision = can_create_compute
-            refs = list(decision.allow_refs) + list(compute_decision.allow_refs)
-            conditional = decision.conditional or compute_decision.conditional
-            graph.add_edge(
-                PermissionEdge(
-                    src=principal.identity_id,
-                    dst=target.identity_id,
-                    verb=EdgeVerb.CAN_RUN_AS,
-                    action=f"iam:PassRole+{compute_action}",
-                    confidence=EdgeConfidence.CONDITIONAL
-                    if conditional
-                    else EdgeConfidence.PROVEN,
-                    granted_by=refs,
-                    gating_conditions=list(decision.unproven_conditions)
-                    + list(compute_decision.unproven_conditions),
-                )
+        # A run-as edge only holds when the passed role trusts the compute
+        # service the principal can launch, so the service can actually assume it.
+        runas = _runas_via_service(env, principal, target, context)
+        if runas is None:
+            continue
+        compute_action, compute_decision, trust = runas
+        refs = list(decision.allow_refs) + list(compute_decision.allow_refs) + [trust.ref]
+        conditional = (
+            decision.conditional or compute_decision.conditional or trust.conditional
+        )
+        graph.add_edge(
+            PermissionEdge(
+                src=principal.identity_id,
+                dst=target.identity_id,
+                verb=EdgeVerb.CAN_RUN_AS,
+                action=f"iam:PassRole+{compute_action}",
+                confidence=EdgeConfidence.CONDITIONAL
+                if conditional
+                else EdgeConfidence.PROVEN,
+                granted_by=refs,
+                gating_conditions=list(decision.unproven_conditions)
+                + list(compute_decision.unproven_conditions)
+                + list(trust.unproven),
             )
+        )
 
 
-def _first_allowed_compute_action(
-    env: Environment, principal: Identity, context: RequestContext
-) -> tuple[str, Decision] | None:
+def _role_trusted_services(
+    role: Identity, context: RequestContext
+) -> dict[str, _ServiceTrust]:
+    """Map each service principal a role's trust policy trusts to its provenance."""
+
+    trusted: dict[str, _ServiceTrust] = {}
+    for stmt in role.trust_policy:
+        if stmt.effect is not Effect.ALLOW:
+            continue
+        if not any(action_match(p, "sts:AssumeRole") for p in stmt.actions):
+            continue
+        services = [
+            p[len(_SERVICE_PREFIX) :]
+            for p in stmt.principals
+            if p.startswith(_SERVICE_PREFIX)
+        ]
+        if not services:
+            continue
+        result = evaluate_conditions(stmt.conditions, context)
+        if result.blocked:
+            continue
+        ref = StatementRef(
+            policy_id=f"{role.identity_id}::trust", sid=stmt.sid, kind="trust"
+        )
+        trust = _ServiceTrust(
+            ref=ref, conditional=result.conditional, unproven=result.unproven
+        )
+        for service in services:
+            trusted.setdefault(service, trust)
+    return trusted
+
+
+def _runas_via_service(
+    env: Environment,
+    principal: Identity,
+    target: Identity,
+    context: RequestContext,
+) -> tuple[str, Decision, _ServiceTrust] | None:
+    """Find a compute action the principal can run whose service the role trusts."""
+
+    trusted = _role_trusted_services(target, context)
+    if not trusted:
+        return None
     for action in COMPUTE_CREATE_ACTIONS:
+        service = COMPUTE_SERVICE_PRINCIPALS.get(action)
+        if service is None or service not in trusted:
+            continue
         decision = evaluate(env, principal, action, "*", context)
         if decision.allowed:
-            return action, decision
+            return action, decision, trusted[service]
     return None
 
 
 def _build_assume_edges(
     env: Environment, graph: IdentityGraph, index: _Index, context: RequestContext
 ) -> None:
-    """Generate assume edges by walking each role's trust policy."""
+    """Generate assume edges by walking each role's trust policy.
+
+    Trust conditions are evaluated against each candidate assumer's own context,
+    so a condition such as ``aws:PrincipalOrgID`` correctly proves the edge for an
+    in-org principal and blocks it for an out-of-org one.
+    """
 
     for role in index.roles:
         if not role.trust_policy:
@@ -365,25 +477,18 @@ def _build_assume_edges(
                 continue
             if not any(action_match(p, "sts:AssumeRole") for p in stmt.actions):
                 continue
-            result = evaluate_conditions(stmt.conditions, context)
-            if result.blocked:
-                continue
-            decision = Decision(
-                effect=DecisionEffect.ALLOWED,
-                allow_refs=(
-                    StatementRef(
-                        policy_id=f"{role.identity_id}::trust",
-                        sid=stmt.sid,
-                        kind="trust",
-                    ),
-                ),
-                conditional=result.conditional,
-                unproven_conditions=result.unproven,
+            ref = StatementRef(
+                policy_id=f"{role.identity_id}::trust", sid=stmt.sid, kind="trust"
             )
             for assumer in _resolve_trust_principals(stmt.principals, index):
                 if assumer.identity_id == role.identity_id:
                     continue
                 if assumer.identity_id in seen:
+                    continue
+                result = evaluate_conditions(
+                    stmt.conditions, _ctx_for(env, assumer, context)
+                )
+                if result.blocked:
                     continue
                 seen.add(assumer.identity_id)
                 graph.add_edge(
@@ -392,9 +497,41 @@ def _build_assume_edges(
                         dst=role.identity_id,
                         verb=EdgeVerb.CAN_ASSUME,
                         action="sts:AssumeRole",
-                        confidence=_confidence(decision),
-                        granted_by=list(decision.allow_refs),
-                        gating_conditions=list(decision.unproven_conditions),
+                        confidence=EdgeConfidence.CONDITIONAL
+                        if result.conditional
+                        else EdgeConfidence.PROVEN,
+                        granted_by=[ref],
+                        gating_conditions=list(result.unproven),
+                    )
+                )
+            # External principals (another account's root, or the public) can also
+            # be trusted. They become external source nodes so the cross-account
+            # assume surface shows up as a real inbound edge.
+            for entry in stmt.principals:
+                external = _external_principal(entry, index)
+                if external is None:
+                    continue
+                node_id, account, label = external
+                if node_id in seen:
+                    continue
+                result = evaluate_conditions(
+                    stmt.conditions, _external_context(env, account, context)
+                )
+                if result.blocked:
+                    continue
+                seen.add(node_id)
+                _ensure_external_node(graph, node_id, account, label)
+                graph.add_edge(
+                    PermissionEdge(
+                        src=node_id,
+                        dst=role.identity_id,
+                        verb=EdgeVerb.CAN_ASSUME,
+                        action="sts:AssumeRole",
+                        confidence=EdgeConfidence.CONDITIONAL
+                        if result.conditional
+                        else EdgeConfidence.PROVEN,
+                        granted_by=[ref],
+                        gating_conditions=list(result.unproven),
                     )
                 )
 
@@ -411,6 +548,145 @@ def _resolve_trust_principals(principals: list[str], index: _Index) -> list[Iden
         elif entry in index.by_arn:
             resolved.append(index.by_arn[entry])
     return resolved
+
+
+_PUBLIC_NODE = "external:public"
+
+
+def _arn_account(arn: str) -> str:
+    parts = arn.split(":")
+    return parts[4] if len(parts) >= 5 else ""
+
+
+def _external_principal(entry: str, index: _Index) -> tuple[str, str, str] | None:
+    """Classify a policy principal entry as an external node (id, account, label).
+
+    Returns ``None`` for internal principals (already modeled) and for service or
+    federated principals (not graph identities). ``*`` becomes the public node;
+    an account root with no modeled identities becomes that external account.
+    """
+
+    if entry.startswith(_SERVICE_PREFIX) or entry.startswith("Federated:"):
+        return None
+    if entry == "*":
+        return _PUBLIC_NODE, "", "public (any principal)"
+    if entry.endswith(":root"):
+        account = _arn_account(entry)
+        if index.by_account.get(account):
+            return None  # modeled internally; handled by regular resolution
+        return entry, account, f"external account {account}"
+    if entry in index.by_arn:
+        return None
+    return None
+
+
+def _ensure_external_node(
+    graph: IdentityGraph, node_id: str, account: str, label: str
+) -> None:
+    if node_id in graph.nodes:
+        return
+    graph.add_node(
+        GraphNode(
+            node_id=node_id,
+            kind=NodeKind.IDENTITY,
+            label=label,
+            attrs={
+                "type": "external",
+                "account": account,
+                "externally_assumable": "true",
+                "external": "true",
+            },
+        )
+    )
+
+
+def _external_context(
+    env: Environment, account: str, base: RequestContext
+) -> RequestContext:
+    values: dict[str, tuple[str, ...]] = {}
+    if account:
+        values["aws:PrincipalAccount"] = (account,)
+        org = env.org_of(account)
+        if org:
+            values["aws:PrincipalOrgID"] = (org,)
+    return base.merged(values)
+
+
+def _build_resource_policy_edges(
+    env: Environment,
+    graph: IdentityGraph,
+    index: _Index,
+    context: RequestContext,
+) -> None:
+    """Emit cross-account / public access edges granted by resource policies.
+
+    This is the resource-side of access: a bucket, key, or queue whose own policy
+    names an external account or the public exposes itself even when no modeled
+    identity has a matching identity-based allow. Internal, same-visibility
+    principals are already covered by the identity-driven probes.
+    """
+
+    for resource in env.resources:
+        if resource.resource_policy_id is None:
+            continue
+        policy = env.policies.get(resource.resource_policy_id)
+        if policy is None:
+            continue
+        probe_actions = tuple(
+            p.action for p in RESOURCE_PROBES if resource.service in p.services
+        )
+        for stmt in policy.statements:
+            if stmt.effect is not Effect.ALLOW:
+                continue
+            action = _resource_stmt_action(stmt, resource.service, probe_actions)
+            if action is None:
+                continue
+            ref = StatementRef(
+                policy_id=policy.policy_id, sid=stmt.sid, kind=policy.kind.value
+            )
+            for entry in stmt.principals:
+                external = _external_principal(entry, index)
+                if external is None:
+                    continue
+                node_id, account, label = external
+                _ensure_external_node(graph, node_id, account, label)
+                result = evaluate_conditions(
+                    stmt.conditions, _external_context(env, account, context)
+                )
+                if result.blocked:
+                    continue
+                graph.add_edge(
+                    PermissionEdge(
+                        src=node_id,
+                        dst=resource.arn,
+                        verb=EdgeVerb.CAN_ACCESS,
+                        action=action,
+                        confidence=EdgeConfidence.CONDITIONAL
+                        if result.conditional
+                        else EdgeConfidence.PROVEN,
+                        granted_by=[ref],
+                        gating_conditions=list(result.unproven),
+                    )
+                )
+
+
+def _resource_stmt_action(
+    stmt: Statement, service: str, probe_actions: tuple[str, ...]
+) -> str | None:
+    """Return a representative access action a resource statement grants, if any."""
+
+    for action in probe_actions:
+        if stmt.actions and any(action_match(p, action) for p in stmt.actions):
+            return action
+        if stmt.not_actions and not any(
+            action_match(p, action) for p in stmt.not_actions
+        ):
+            return action
+    # Unknown service or a wildcard grant: fall back to the first literal action.
+    for raw in stmt.actions:
+        if raw == "*" or raw.startswith(f"{service}:"):
+            return raw
+    return None
 
 
 def _confidence(decision: Decision) -> EdgeConfidence:

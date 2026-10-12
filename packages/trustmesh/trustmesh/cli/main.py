@@ -219,6 +219,53 @@ def explain(
 
 
 @app.command()
+def why(
+    environment: Path = typer.Argument(
+        ..., help="path to an IR-shaped environment JSON file"
+    ),
+    principal: str = typer.Argument(..., help="principal id (ARN) or name"),
+    action: str = typer.Argument(..., help="action to test, e.g. s3:GetObject"),
+    resource: str = typer.Argument("*", help="target resource ARN (default: *)"),
+) -> None:
+    """Explain whether a principal may perform an action, and which rule decides."""
+
+    from trustmesh.graph.builder import principal_context
+    from trustmesh.narrative.explain import narrate_decision
+    from trustmesh.policy.evaluator import DecisionEffect, evaluate
+
+    env = load_environment(environment)
+    identity = env.identity_by_id(principal)
+    if identity is None:
+        matches = [i for i in env.identities if i.name == principal]
+        if len(matches) == 1:
+            identity = matches[0]
+        elif len(matches) > 1:
+            ids = ", ".join(i.identity_id for i in matches)
+            raise typer.BadParameter(f"'{principal}' is ambiguous; matches: {ids}")
+        else:
+            raise typer.BadParameter(f"no principal with id or name '{principal}'")
+
+    decision = evaluate(env, identity, action, resource, principal_context(env, identity))
+    color = {
+        DecisionEffect.ALLOWED: "green",
+        DecisionEffect.EXPLICIT_DENY: "red",
+        DecisionEffect.IMPLICIT_DENY: "yellow",
+    }[decision.effect]
+    console.print(f"[{color}]{decision.effect.value.upper()}[/{color}]")
+    console.print(narrate_decision(env, identity, action, resource, decision))
+
+    refs = decision.allow_refs or decision.deny_refs
+    if refs:
+        table = Table(title="Governing statements")
+        table.add_column("policy", style="cyan")
+        table.add_column("sid")
+        table.add_column("kind", style="dim")
+        for ref in refs:
+            table.add_row(ref.policy_id, ref.sid, ref.kind)
+        console.print(table)
+
+
+@app.command()
 def report(
     environment: Path = typer.Argument(
         ..., help="path to an IR-shaped environment JSON file"

@@ -18,6 +18,7 @@ interface Props {
 const IDENTITY = "#38bdf8";
 const ROLE = "#818cf8";
 const SERVICE = "#a855f7";
+const EXTERNAL = "#f59e0b";
 const RESOURCE = "#34d399";
 const RESOURCE_SENSITIVE = "#f43f5e";
 const MUTED_EDGE = "rgba(71, 85, 105, 0.55)";
@@ -28,6 +29,7 @@ function nodeColor(kind: string, type?: string, sensitivity?: string): string {
   if (kind === "resource") {
     return sensitivity && sensitivity !== "none" ? RESOURCE_SENSITIVE : RESOURCE;
   }
+  if (type === "external") return EXTERNAL;
   if (type === "role") return ROLE;
   if (type === "service" || type === "federated") return SERVICE;
   return IDENTITY;
@@ -192,6 +194,9 @@ export function GraphExplorer({
         </div>
         <div className="row">
           <span className="swatch" style={{ background: ROLE }} /> IAM role
+        </div>
+        <div className="row">
+          <span className="swatch" style={{ background: EXTERNAL }} /> external principal
         </div>
         <div className="row">
           <span className="swatch" style={{ background: RESOURCE_SENSITIVE }} /> sensitive resource

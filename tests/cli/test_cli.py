@@ -65,3 +65,30 @@ def test_explain_accepts_a_prefix() -> None:
 def test_explain_rejects_unknown_id() -> None:
     result = runner.invoke(app, ["explain", str(ENV), "tm-zzzzzzzzzz"])
     assert result.exit_code != 0
+
+
+ALICE = "arn:aws:iam::111122223333:user/alice"
+
+
+def test_why_allows_and_names_the_statement() -> None:
+    result = runner.invoke(app, ["why", str(ENV), ALICE, "iam:AttachUserPolicy", ALICE])
+    assert result.exit_code == 0
+    assert "ALLOWED" in result.stdout
+    assert "SelfAttach" in result.stdout
+
+
+def test_why_resolves_a_principal_by_name() -> None:
+    result = runner.invoke(app, ["why", str(ENV), "alice", "iam:AttachUserPolicy", ALICE])
+    assert result.exit_code == 0
+    assert "ALLOWED" in result.stdout
+
+
+def test_why_reports_a_denied_action() -> None:
+    result = runner.invoke(app, ["why", str(ENV), ALICE, "dynamodb:DeleteTable", "*"])
+    assert result.exit_code == 0
+    assert "DENIED" in result.stdout
+
+
+def test_why_rejects_unknown_principal() -> None:
+    result = runner.invoke(app, ["why", str(ENV), "ghost", "s3:GetObject", "*"])
+    assert result.exit_code != 0

@@ -10,6 +10,7 @@ asserting them.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 
@@ -43,6 +44,13 @@ class RequestContext:
             if existing_key.lower() == lowered:
                 return existing_values
         return ()
+
+    def merged(self, extra: Mapping[str, tuple[str, ...]]) -> RequestContext:
+        """Return a new context with ``extra`` layered on top of these values."""
+
+        combined = dict(self.values)
+        combined.update(extra)
+        return RequestContext(combined)
 
     @staticmethod
     def empty() -> RequestContext:

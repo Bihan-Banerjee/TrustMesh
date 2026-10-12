@@ -50,7 +50,7 @@ def test_remediate_endpoint(client: TestClient) -> None:
     env = build_starter_org().model_dump(mode="json", exclude_none=True)
     client.post("/environments", json=env)
     plan = client.post("/environments/starter-org/remediate").json()
-    assert plan["initial_paths"] == 5
+    assert plan["initial_paths"] == 6
     assert plan["final_paths"] == 0
     assert plan["reduction_pct"] == 100.0
     assert plan["edits"]

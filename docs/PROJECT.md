@@ -198,6 +198,20 @@ include `can-assume`, `can-attach-policy-to`, `can-create-credential`,
 `can-modify-policy-of`, `can-pass-role`, `can-run-as`, and `can-access`. Every edge
 records the statement references that permitted it and any gating conditions.
 
+The builder models cross-account and external exposure directly. Trust and
+resource policies that name another account's root or the public (`*`) create
+external principal nodes with the corresponding `can-assume` / `can-access` edge,
+so an outside account that can assume an in-account admin role, or a bucket whose
+policy exposes it publicly, appears as a real inbound path rather than being
+invisible. A `can-run-as` edge is only drawn when the passed role's trust policy
+actually trusts the compute service the principal can launch (for example the
+admin role must trust `lambda.amazonaws.com` for a PassRole-plus-CreateFunction
+chain to hold), which removes a class of false positives. Each principal is
+evaluated with its own request context (`aws:PrincipalAccount`, `aws:PrincipalArn`,
+and `aws:PrincipalOrgID` when the account's org is known), so a trust gated on
+`aws:PrincipalOrgID` resolves to a proven edge for an in-org principal and is
+blocked for an out-of-org one instead of being left unproven.
+
 ### 4. Reachability and techniques
 
 `reach/reachability.py` models an attacker's growing control. From each non-admin
@@ -215,8 +229,16 @@ is extensible.
 `risk/scoring.py` combines blast radius (count and sensitivity of newly reachable
 resources), target sensitivity, ease (path length), and external exposure into a
 composite score, with a separate confidence score (`risk/confidence.py`) that
-reflects how many gating conditions were proven versus assumed. `narrative/
-explain.py` turns the provenance chain into a deterministic, human-readable story.
+weighs each unproven gating condition by how exploitable it is: a condition an
+attacker can satisfy from their own position (a spoofable client attribute, a
+request tag, plain HTTPS) barely dents confidence, while a real barrier (MFA, a
+shared `sts:ExternalId`, a source-IP allow list, an unresolved org boundary) cuts
+it hard. `risk/preconditions.py` classifies those conditions and surfaces them per
+finding, so a path's exploit preconditions are explicit. `narrative/explain.py`
+turns the provenance chain into a deterministic, human-readable story, and its
+`narrate_decision` powers `trustmesh why <env> <principal> <action> <resource>`,
+which explains in one line whether a request is allowed or denied and names the
+exact statement, boundary, or SCP responsible.
 `narrative/llm.py` optionally rephrases that story for non-technical readers using
 Claude, strictly grounded on the computed facts, with a deterministic template
 fallback so it always works offline.
