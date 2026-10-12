@@ -38,6 +38,7 @@ export interface Graphology {
 }
 
 export interface Finding {
+  id: string;
   risk_score: number;
   severity: "critical" | "high" | "medium" | "low";
   confidence: number;

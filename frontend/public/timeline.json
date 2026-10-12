@@ -163,6 +163,7 @@
       },
       "findings": [
         {
+          "id": "tm-3cbebcdd71",
           "risk_score": 90.0,
           "severity": "critical",
           "confidence": 1.0,
@@ -187,6 +188,7 @@
           "narrative": "ci-deployer (role) can escalate to administrative access in 1 step. Step 1: assume role admin, allowed by statement Sid AllowCiAssume. Result: full administrative access via admin over account 111122223333."
         },
         {
+          "id": "tm-7844f5907a",
           "risk_score": 83.3,
           "severity": "critical",
           "confidence": 1.0,
@@ -400,6 +402,7 @@
       },
       "findings": [
         {
+          "id": "tm-3cbebcdd71",
           "risk_score": 90.0,
           "severity": "critical",
           "confidence": 1.0,
@@ -424,6 +427,7 @@
           "narrative": "ci-deployer (role) can escalate to administrative access in 1 step. Step 1: assume role admin, allowed by statement Sid AllowCiAssume. Result: full administrative access via admin over account 111122223333."
         },
         {
+          "id": "tm-685be0fa09",
           "risk_score": 90.0,
           "severity": "critical",
           "confidence": 1.0,
@@ -448,6 +452,7 @@
           "narrative": "ci-deployer (role) can escalate to administrative access in 1 step. Step 1: run code as role admin by passing it to a new compute resource (statement Sid PassAdminRole; statement Sid CreateLambda). Result: full administrative access via admin over account 111122223333."
         },
         {
+          "id": "tm-7844f5907a",
           "risk_score": 83.3,
           "severity": "critical",
           "confidence": 1.0,
@@ -473,6 +478,7 @@
           "narrative": "alice (user) can escalate to administrative access in 2 steps. Step 1: assume role ci-deployer, allowed by statement Sid AllowAliceAssume. Step 2: assume role admin, allowed by statement Sid AllowCiAssume. Result: full administrative access via admin over account 111122223333."
         },
         {
+          "id": "tm-b92088b617",
           "risk_score": 83.3,
           "severity": "critical",
           "confidence": 1.0,
@@ -728,6 +734,7 @@
       },
       "findings": [
         {
+          "id": "tm-3cbebcdd71",
           "risk_score": 90.0,
           "severity": "critical",
           "confidence": 1.0,
@@ -752,6 +759,7 @@
           "narrative": "ci-deployer (role) can escalate to administrative access in 1 step. Step 1: assume role admin, allowed by statement Sid AllowCiAssume. Result: full administrative access via admin over account 111122223333."
         },
         {
+          "id": "tm-685be0fa09",
           "risk_score": 90.0,
           "severity": "critical",
           "confidence": 1.0,
@@ -776,6 +784,7 @@
           "narrative": "ci-deployer (role) can escalate to administrative access in 1 step. Step 1: run code as role admin by passing it to a new compute resource (statement Sid PassAdminRole; statement Sid CreateLambda). Result: full administrative access via admin over account 111122223333."
         },
         {
+          "id": "tm-00a431fc14",
           "risk_score": 90.0,
           "severity": "critical",
           "confidence": 1.0,
@@ -800,6 +809,7 @@
           "narrative": "alice (user) can escalate to administrative access directly. Step 1: attach an administrator policy to alice via iam:AttachUserPolicy, allowed by statement Sid SelfAttach. Result: alice gains administrative access."
         },
         {
+          "id": "tm-7844f5907a",
           "risk_score": 83.3,
           "severity": "critical",
           "confidence": 1.0,
@@ -825,6 +835,7 @@
           "narrative": "alice (user) can escalate to administrative access in 2 steps. Step 1: assume role ci-deployer, allowed by statement Sid AllowAliceAssume. Step 2: assume role admin, allowed by statement Sid AllowCiAssume. Result: full administrative access via admin over account 111122223333."
         },
         {
+          "id": "tm-b92088b617",
           "risk_score": 83.3,
           "severity": "critical",
           "confidence": 1.0,

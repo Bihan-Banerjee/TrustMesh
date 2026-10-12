@@ -22,6 +22,9 @@ import { EmptyState } from "../components/EmptyState";
 import { useToast } from "../components/Toast";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { SavedViews } from "../components/SavedViews";
+import { CommandPalette } from "../components/CommandPalette";
+import type { PaletteAction } from "../components/CommandPalette";
+import { currentTheme, setTheme } from "../lib/theme";
 import { exportFindingsCsv, exportFindingsJson, exportFindingsSarif } from "../lib/export";
 
 // The 3D views pull in three.js / r3f; load them only when opened so they stay
@@ -53,6 +56,105 @@ function matches(query: string, ...fields: string[]): boolean {
 
 const VIEW_IDS: ViewId[] = NAV.map((n) => n.id);
 
+type GroupBy = "none" | "source" | "technique";
+
+const SEVERITY_RANK: Record<string, number> = {
+  critical: 4,
+  high: 3,
+  medium: 2,
+  low: 1,
+};
+
+interface FindingRow {
+  f: Finding;
+  i: number;
+}
+
+/** Cluster findings so a large environment reads as a handful of groups. */
+function groupFindings(rows: FindingRow[], by: GroupBy): { key: string; rows: FindingRow[] }[] {
+  const groups = new Map<string, FindingRow[]>();
+  for (const row of rows) {
+    const key =
+      by === "source"
+        ? shortName(row.f.source_id)
+        : row.f.technique_ids[0] ?? "no-technique";
+    const bucket = groups.get(key);
+    if (bucket) bucket.push(row);
+    else groups.set(key, [row]);
+  }
+  const worst = (rs: FindingRow[]) => Math.max(...rs.map((r) => r.f.risk_score));
+  return [...groups.entries()]
+    .map(([key, grs]) => ({ key, rows: grs }))
+    .sort((a, b) => worst(b.rows) - worst(a.rows));
+}
+
+function worstSeverity(rows: FindingRow[]): string {
+  return rows.reduce(
+    (acc, r) => ((SEVERITY_RANK[r.f.severity] ?? 0) > (SEVERITY_RANK[acc] ?? 0) ? r.f.severity : acc),
+    "low",
+  );
+}
+
+function findingRowKey(f: Finding): string {
+  return f.id ?? f.signature.join(">");
+}
+
+/** The findings table, shared by the flat and grouped layouts. */
+function FindingsTable({
+  rows,
+  active,
+  onSelect,
+}: {
+  rows: FindingRow[];
+  active: number;
+  onSelect: (i: number) => void;
+}) {
+  return (
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">severity</th>
+          <th scope="col">risk</th>
+          <th scope="col">source principal</th>
+          <th scope="col">target resource</th>
+          <th scope="col">techniques</th>
+          <th scope="col">conf</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(({ f, i }) => (
+          <tr
+            key={findingRowKey(f)}
+            className={`selectable ${i === active ? "active" : ""}`}
+            tabIndex={0}
+            role="button"
+            aria-pressed={i === active}
+            aria-label={`${f.severity} finding, ${shortName(f.source_id)} to ${shortName(f.target_id)}`}
+            onClick={() => onSelect(i)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onSelect(i);
+              }
+            }}
+          >
+            <td>
+              <span className={`sev ${f.severity}`}>{f.severity}</span>
+            </td>
+            <td className="mono">{f.risk_score.toFixed(0)}</td>
+            <td className="mono">{shortName(f.source_id)}</td>
+            <td className="mono" style={{ color: "var(--rose-text)" }}>
+              {shortName(f.target_id)}
+            </td>
+            <td className="mono faint">{f.technique_ids.join(", ") || "-"}</td>
+            <td className="mono">{f.confidence.toFixed(2)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 export function Console() {
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -67,6 +169,7 @@ export function Console() {
   const [activeFinding, setActiveFinding] = useState(0);
   const [query, setQuery] = useState(() => searchParams.get("q") ?? "");
   const deferredQuery = useDeferredValue(query);
+  const [paletteOpen, setPaletteOpen] = useState(false);
 
   // Keep the URL in sync with the current view and search so a link reproduces
   // exactly what is on screen (shareable deep links). `api`/`env` live in the
@@ -173,6 +276,109 @@ export function Console() {
     );
   };
 
+  const jumpToFinding = (index: number) => {
+    setActiveFinding(index);
+    selectView("findings");
+  };
+
+  const runExport = (fn: (r: Report) => void, label: string) => {
+    if (!report) return;
+    fn(report);
+    toast.notify({ kind: "success", title: `Exported ${label}`, duration: 2500 });
+  };
+
+  // Global command palette hotkey (Cmd/Ctrl+K).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((o) => !o);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const paletteActions = useMemo<PaletteAction[]>(() => {
+    const acts: PaletteAction[] = [];
+    for (const n of NAV) {
+      acts.push({
+        id: `view-${n.id}`,
+        label: `Go to ${n.label}`,
+        group: "Navigate",
+        icon: n.icon,
+        keywords: n.id,
+        run: () => selectView(n.id),
+      });
+    }
+    acts.push({
+      id: "theme",
+      label: "Toggle light / dark theme",
+      group: "Appearance",
+      icon: currentTheme() === "dark" ? "sun" : "moon",
+      keywords: "dark light mode appearance",
+      run: () => setTheme(currentTheme() === "dark" ? "light" : "dark"),
+    });
+    acts.push({
+      id: "share",
+      label: "Copy shareable link",
+      group: "Share",
+      icon: "share",
+      keywords: "url deep link copy",
+      run: share,
+    });
+    acts.push({
+      id: "reload",
+      label: "Reload analysis",
+      group: "Data",
+      icon: "activity",
+      keywords: "refresh fetch",
+      run: load,
+    });
+    if (report) {
+      acts.push({
+        id: "export-csv",
+        label: "Export findings as CSV",
+        group: "Export",
+        icon: "download",
+        keywords: "download spreadsheet",
+        run: () => runExport(exportFindingsCsv, "CSV"),
+      });
+      acts.push({
+        id: "export-json",
+        label: "Export findings as JSON",
+        group: "Export",
+        icon: "download",
+        keywords: "download",
+        run: () => runExport(exportFindingsJson, "JSON"),
+      });
+      acts.push({
+        id: "export-sarif",
+        label: "Export findings as SARIF",
+        group: "Export",
+        icon: "download",
+        keywords: "download github security",
+        run: () => runExport(exportFindingsSarif, "SARIF"),
+      });
+      report.findings.forEach((f, i) => {
+        acts.push({
+          id: `finding-${f.id ?? i}`,
+          label: `${f.severity.toUpperCase()} ${f.risk_score.toFixed(0)} : ${shortName(
+            f.source_id,
+          )} to ${shortName(f.target_id)}`,
+          group: "Finding",
+          icon: "target",
+          keywords: `${f.technique_ids.join(" ")} ${f.id ?? ""} ${f.severity}`,
+          run: () => jumpToFinding(i),
+        });
+      });
+    }
+    return acts;
+    // selectView/share/load/jumpToFinding/runExport close over the current
+    // render; recompute when the data or current view/query change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [report, view, query]);
+
   return (
     <div className="console">
       <header className="topbar">
@@ -220,6 +426,16 @@ export function Console() {
             current={{ view, q: query, label: query ? `${view} · "${query}"` : view }}
             onApply={applySavedView}
           />
+          <button
+            className="cmdk-trigger"
+            aria-label="Open command palette"
+            title="Command palette (Ctrl+K)"
+            onClick={() => setPaletteOpen(true)}
+          >
+            <Icon name="search" />
+            <span className="cmdk-trigger-label">Commands</span>
+            <kbd>Ctrl K</kbd>
+          </button>
           <button className="iconbtn" aria-label="Copy shareable link" title="Copy link" onClick={share}>
             <Icon name="share" />
           </button>
@@ -334,6 +550,12 @@ export function Console() {
           )}
         </main>
       </div>
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        actions={paletteActions}
+      />
     </div>
   );
 }
@@ -574,6 +796,11 @@ function FindingDetail({
         <div className="arn" style={{ marginTop: 10 }}>
           <span>{finding.target_id}</span>
         </div>
+        {finding.id && (
+          <div className="finding-id mono faint" title="Pass this id to 'trustmesh explain'">
+            {finding.id}
+          </div>
+        )}
 
         <div style={{ display: "flex", gap: 16, marginTop: 12 }}>
           <Mini k="confidence" v={finding.confidence.toFixed(2)} />
@@ -786,6 +1013,7 @@ function FindingsView({
   const toast = useToast();
   const sc = report.severity_counts;
   const [page, setPage] = useState(0);
+  const [groupBy, setGroupBy] = useState<GroupBy>("none");
   const rows = report.findings
     .map((f, i) => ({ f, i }))
     .filter(({ f }) =>
@@ -861,77 +1089,78 @@ function FindingsView({
         <EmptyState icon="search" title="No matching findings" message={`Nothing matches "${query}".`} />
       ) : (
         <div className="card">
-          {(query || rows.length > PAGE_SIZE) && (
-            <p className="muted mono" style={{ margin: "0 0 10px", fontSize: 12 }}>
+          <div className="list-toolbar">
+            <span className="muted mono" style={{ fontSize: 12 }}>
               {query ? `${rows.length} of ${report.findings.length} findings` : `${rows.length} findings`}
-              {rows.length > PAGE_SIZE &&
+              {groupBy === "none" &&
+                rows.length > PAGE_SIZE &&
                 ` · showing ${safePage * PAGE_SIZE + 1} to ${Math.min(
                   (safePage + 1) * PAGE_SIZE,
                   rows.length,
                 )}`}
-            </p>
-          )}
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">severity</th>
-                <th scope="col">risk</th>
-                <th scope="col">source principal</th>
-                <th scope="col">target resource</th>
-                <th scope="col">techniques</th>
-                <th scope="col">conf</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pageRows.map(({ f, i }) => (
-                <tr
-                  key={f.signature.join(">")}
-                  className={`selectable ${i === active ? "active" : ""}`}
-                  tabIndex={0}
-                  role="button"
-                  aria-pressed={i === active}
-                  aria-label={`${f.severity} finding, ${shortName(f.source_id)} to ${shortName(f.target_id)}`}
-                  onClick={() => onSelect(i)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      onSelect(i);
-                    }
-                  }}
-                >
-                  <td>
-                    <span className={`sev ${f.severity}`}>{f.severity}</span>
-                  </td>
-                  <td className="mono">{f.risk_score.toFixed(0)}</td>
-                  <td className="mono">{shortName(f.source_id)}</td>
-                  <td className="mono" style={{ color: "var(--rose-text)" }}>
-                    {shortName(f.target_id)}
-                  </td>
-                  <td className="mono faint">{f.technique_ids.join(", ") || "-"}</td>
-                  <td className="mono">{f.confidence.toFixed(2)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {pageCount > 1 && (
-            <div className="pager">
-              <button
-                className="btn btn-ghost sm"
-                disabled={safePage === 0}
-                onClick={() => setPage(safePage - 1)}
-              >
-                Prev
-              </button>
-              <span className="mono faint" style={{ fontSize: 12 }}>
-                page {safePage + 1} of {pageCount}
+            </span>
+            <div className="segmented" role="group" aria-label="Group findings by">
+              <span className="faint" style={{ fontSize: 11, marginRight: 2 }}>
+                group by
               </span>
-              <button
-                className="btn btn-ghost sm"
-                disabled={safePage >= pageCount - 1}
-                onClick={() => setPage(safePage + 1)}
-              >
-                Next
-              </button>
+              {(["none", "source", "technique"] as GroupBy[]).map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  className={`seg${groupBy === g ? " active" : ""}`}
+                  aria-pressed={groupBy === g}
+                  onClick={() => setGroupBy(g)}
+                >
+                  {g}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {groupBy === "none" ? (
+            <>
+              <FindingsTable rows={pageRows} active={active} onSelect={onSelect} />
+              {pageCount > 1 && (
+                <div className="pager">
+                  <button
+                    className="btn btn-ghost sm"
+                    disabled={safePage === 0}
+                    onClick={() => setPage(safePage - 1)}
+                  >
+                    Prev
+                  </button>
+                  <span className="mono faint" style={{ fontSize: 12 }}>
+                    page {safePage + 1} of {pageCount}
+                  </span>
+                  <button
+                    className="btn btn-ghost sm"
+                    disabled={safePage >= pageCount - 1}
+                    onClick={() => setPage(safePage + 1)}
+                  >
+                    Next
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="group-list">
+              {groupFindings(rows, groupBy).map((group, gi) => {
+                const sev = worstSeverity(group.rows);
+                const maxRisk = Math.max(...group.rows.map((r) => r.f.risk_score));
+                return (
+                  <details key={group.key} open={gi === 0} className="group">
+                    <summary>
+                      <span className={`sev ${sev}`}>{sev}</span>
+                      <span className="group-key mono">{group.key}</span>
+                      <span className="group-count mono faint">
+                        {group.rows.length} {group.rows.length === 1 ? "finding" : "findings"}
+                      </span>
+                      <span className="group-risk mono">max {maxRisk.toFixed(0)}</span>
+                    </summary>
+                    <FindingsTable rows={group.rows} active={active} onSelect={onSelect} />
+                  </details>
+                );
+              })}
             </div>
           )}
         </div>

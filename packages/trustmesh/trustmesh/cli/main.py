@@ -83,6 +83,7 @@ def analyze(
     result, scored = score_environment(env)
 
     table = Table(title=f"Escalation findings in {env.environment_id}")
+    table.add_column("id", style="dim")
     table.add_column("risk", justify="right", style="bold")
     table.add_column("severity")
     table.add_column("conf", justify="right")
@@ -91,6 +92,7 @@ def analyze(
     table.add_column("techniques", style="yellow")
     for item in scored:
         table.add_row(
+            item.path.finding_id(),
             f"{item.risk_score:.1f}",
             item.severity.value,
             f"{item.confidence:.2f}",
@@ -111,14 +113,109 @@ def analyze(
         for item in scored:
             console.print()
             console.print(
-                f"[bold]{item.severity.value.upper()} ({item.risk_score:.1f})[/bold]"
+                f"[bold]{item.severity.value.upper()} ({item.risk_score:.1f})[/bold] "
+                f"[dim]{item.path.finding_id()}[/dim]"
             )
             console.print(item.narrative)
+    else:
+        console.print(
+            "[dim]Run 'trustmesh explain <env> <id>' for the full "
+            "step-by-step provenance of a finding.[/dim]"
+        )
 
     if out is not None:
         payload = scored_findings_to_dict(env.environment_id, scored)
         out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         console.print(f"wrote {out}")
+
+
+@app.command()
+def explain(
+    environment: Path = typer.Argument(
+        ..., help="path to an IR-shaped environment JSON file"
+    ),
+    finding_id: str = typer.Argument(
+        None,
+        help="finding id from 'trustmesh analyze' (a prefix is enough); "
+        "omit to list every finding id",
+    ),
+) -> None:
+    """Print the deterministic step-by-step narrative for one finding."""
+
+    from trustmesh.risk import score_environment
+
+    env = load_environment(environment)
+    _, scored = score_environment(env)
+
+    if not scored:
+        console.print("[yellow]No escalation findings in this environment.[/yellow]")
+        return
+
+    if finding_id is None:
+        table = Table(title=f"Findings in {env.environment_id}")
+        table.add_column("id", style="cyan")
+        table.add_column("risk", justify="right", style="bold")
+        table.add_column("severity")
+        table.add_column("source")
+        table.add_column("target")
+        for item in scored:
+            table.add_row(
+                item.path.finding_id(),
+                f"{item.risk_score:.1f}",
+                item.severity.value,
+                item.path.source_id.split("/")[-1],
+                item.path.target_id.split("/")[-1],
+            )
+        console.print(table)
+        console.print(
+            "[dim]Pass one of these ids (or a unique prefix) to see its "
+            "full provenance.[/dim]"
+        )
+        return
+
+    needle = finding_id.lower()
+    hits = [s for s in scored if s.path.finding_id().lower().startswith(needle)]
+    if not hits:
+        raise typer.BadParameter(
+            f"no finding matches id '{finding_id}'. "
+            f"Run 'trustmesh explain {environment}' to list all ids."
+        )
+    if len(hits) > 1:
+        ids = ", ".join(sorted(s.path.finding_id() for s in hits))
+        raise typer.BadParameter(f"id '{finding_id}' is ambiguous; it matches: {ids}")
+
+    item = hits[0]
+    fid = item.path.finding_id()
+    console.print(
+        f"[bold]{item.severity.value.upper()}[/bold] "
+        f"risk {item.risk_score:.1f}, confidence {item.confidence:.2f} "
+        f"[dim]({fid})[/dim]"
+    )
+    console.print()
+    console.print(item.narrative)
+    console.print()
+
+    steps = Table(title="Provenance chain")
+    steps.add_column("#", justify="right", style="dim")
+    steps.add_column("verb", style="cyan")
+    steps.add_column("from")
+    steps.add_column("to", style="magenta")
+    steps.add_column("action", style="yellow")
+    steps.add_column("granted by", style="dim")
+    for index, edge in enumerate(item.path.edges, start=1):
+        grants = (
+            "; ".join(f"{ref.policy_id}#{ref.sid}" for ref in edge.granted_by)
+            or "(derived)"
+        )
+        steps.add_row(
+            str(index),
+            edge.verb.value,
+            edge.src.split("/")[-1],
+            edge.dst.split("/")[-1],
+            edge.action,
+            grants,
+        )
+    console.print(steps)
 
 
 @app.command()

@@ -2,6 +2,7 @@
   "environment_id": "trust-abuse",
   "findings": [
     {
+      "id": "tm-3c5cc9de38",
       "risk_score": 90.0,
       "severity": "critical",
       "confidence": 1.0,

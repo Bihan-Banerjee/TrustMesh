@@ -2,6 +2,7 @@
   "environment_id": "passrole-ec2",
   "findings": [
     {
+      "id": "tm-c768f5723f",
       "risk_score": 90.0,
       "severity": "critical",
       "confidence": 1.0,
