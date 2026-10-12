@@ -85,6 +85,14 @@ What TrustMesh covers today:
   catalogue).
 - Risk scoring, remediation simulation, temporal drift ("time travel"), a CTF-style
   scenario library, and an optional LLM-written stakeholder summary.
+- Azure RBAC with real evaluation semantics (`trustmesh.azure`): NotActions
+  subtraction, scope inheritance, and the two primary Azure escalation vectors
+  (role-assignment write to self-grant Owner, and managed-identity run-as). An
+  Azure export is analyzed, scored, and narrated through the same engine as AWS
+  (`trustmesh azure <export.json>`).
+- Cross-validation against AWS's own signals (`trustmesh.validate`): reconcile
+  external-exposure findings against IAM Access Analyzer, and flag granted-but-unused
+  service permissions from access-advisor data (`trustmesh validate`).
 
 What is intentionally out of scope (today):
 
@@ -93,12 +101,11 @@ What is intentionally out of scope (today):
 - It models a documented subset of AWS, not every service and condition key. Any
   operator it does not understand is surfaced as "unproven", never silently
   ignored.
-- Azure and GCP have experimental, structural ingestors
-  (``ingest/azure.py``, ``ingest/gcp.py``) that map their native exports into the
-  shared IR so a subscription or project can be loaded and visualized. They map
-  structure, not each cloud's evaluation semantics, so the AWS-specific escalation
-  technique matchers do not yet interpret Azure or GCP action verbs. This is the
-  first step toward true multi-cloud, not full parity.
+- GCP has an experimental, structural ingestor (``ingest/gcp.py``) that maps its
+  native export into the shared IR for visualization, not full GCP evaluation
+  semantics. Azure now has real evaluation (above); GCP parity is future work.
+- Azure data-plane actions and deny assignments are not yet modeled; Azure coverage
+  focuses on control-plane RBAC and the primary escalation vectors.
 - It does not change your cloud. Remediations are produced as diffs and patches for
   a human to apply.
 

@@ -92,3 +92,64 @@ def test_why_reports_a_denied_action() -> None:
 def test_why_rejects_unknown_principal() -> None:
     result = runner.invoke(app, ["why", str(ENV), "ghost", "s3:GetObject", "*"])
     assert result.exit_code != 0
+
+
+def test_azure_command_finds_escalations(tmp_path: Path) -> None:
+    import json
+
+    export = {
+        "subscription_id": "sub-1",
+        "role_definitions": [
+            {"id": "owner", "name": "Owner", "actions": ["*"], "not_actions": []},
+            {
+                "id": "uaa",
+                "name": "User Access Administrator",
+                "actions": ["Microsoft.Authorization/*"],
+                "not_actions": [],
+            },
+        ],
+        "principals": [
+            {"id": "u1", "name": "owner-user", "type": "User"},
+            {"id": "u2", "name": "uaa-user", "type": "User"},
+        ],
+        "role_assignments": [
+            {
+                "principal_id": "u1",
+                "role_definition_id": "owner",
+                "scope": "/subscriptions/sub-1",
+            },
+            {
+                "principal_id": "u2",
+                "role_definition_id": "uaa",
+                "scope": "/subscriptions/sub-1",
+            },
+        ],
+    }
+    path = tmp_path / "azure.json"
+    path.write_text(json.dumps(export), encoding="utf-8")
+    result = runner.invoke(app, ["azure", str(path)])
+    assert result.exit_code == 0
+    assert "uaa-user" in result.stdout
+
+
+def test_validate_command_reports_unused(tmp_path: Path) -> None:
+    import json
+
+    export = {
+        "principals": [
+            {
+                "id": "arn:aws:iam::111122223333:role/ci-deployer",
+                "services": [{"service": "iam", "last_authenticated": None}],
+            }
+        ]
+    }
+    path = tmp_path / "advisor.json"
+    path.write_text(json.dumps(export), encoding="utf-8")
+    result = runner.invoke(app, ["validate", str(ENV), "--last-accessed", str(path)])
+    assert result.exit_code == 0
+    assert "Unused service permissions" in result.stdout
+
+
+def test_validate_requires_a_source() -> None:
+    result = runner.invoke(app, ["validate", str(ENV)])
+    assert result.exit_code != 0

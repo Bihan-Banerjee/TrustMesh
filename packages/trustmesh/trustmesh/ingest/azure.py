@@ -7,11 +7,11 @@ inline policies (the role's actions scoped to the assignment scope), and distinc
 scopes become resources. The whole environment then flows through the same graph
 builder, reachability, and visualization as AWS.
 
-Scope and honesty: this maps *structure*, not Azure's evaluation semantics. The
-AWS-specific escalation technique matchers (which key off IAM action verbs such as
-``iam:PassRole``) do not yet interpret Azure action strings like
-``Microsoft.Authorization/roleAssignments/write``, so Azure environments render
-and show direct access edges but not Azure-specific escalation chains yet. The
+Scope: this maps Azure RBAC into the shared IR for visualization and the
+structural graph. For correct Azure *evaluation* (NotActions subtraction, scope
+inheritance) and Azure-specific escalation detection (role-assignment write and
+managed-identity run-as), use :mod:`trustmesh.azure`, which analyzes the same
+export with Azure-native semantics and the shared reachability and scoring. The
 input is a plain dict (typically parsed from ``az role assignment list`` plus
 ``az role definition list``) so no Azure SDK is required.
 
@@ -106,7 +106,9 @@ def ingest_azure_rbac(export: dict[str, Any]) -> Environment:
                 effect=Effect.ALLOW,
                 actions=[str(a) for a in rd.get("actions", [])],
                 not_actions=[str(a) for a in rd.get("not_actions", [])],
-                resources=[scope],
+                # Azure scope inheritance: an assignment at a scope applies to it
+                # and everything beneath it, so match the scope and its descendants.
+                resources=[scope, f"{scope.rstrip('/')}/*"],
             )
         )
 

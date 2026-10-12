@@ -265,6 +265,139 @@ def why(
         console.print(table)
 
 
+def _load_json(path: Path) -> dict[str, object]:
+    import json
+
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError as exc:
+        raise typer.BadParameter(f"file not found: {path}") from exc
+    except (OSError, json.JSONDecodeError) as exc:
+        raise typer.BadParameter(f"could not read {path}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise typer.BadParameter(f"{path} must contain a JSON object")
+    return data
+
+
+@app.command()
+def validate(
+    environment: Path = typer.Argument(
+        ..., help="path to an IR-shaped environment JSON file"
+    ),
+    access_analyzer: Path = typer.Option(
+        None, "--access-analyzer", help="IAM Access Analyzer list-findings export JSON"
+    ),
+    last_accessed: Path = typer.Option(
+        None, "--last-accessed", help="IAM service-last-accessed export JSON"
+    ),
+    window_days: int = typer.Option(
+        90, "--window-days", help="a service unused within this window is flagged"
+    ),
+) -> None:
+    """Cross-validate findings against Access Analyzer and last-accessed data."""
+
+    from trustmesh.validate import reconcile_external_access, unused_permissions
+
+    if access_analyzer is None and last_accessed is None:
+        raise typer.BadParameter(
+            "provide --access-analyzer and/or --last-accessed to validate against"
+        )
+
+    env = load_environment(environment)
+
+    if access_analyzer is not None:
+        rec = reconcile_external_access(env, _load_json(access_analyzer))
+        table = Table(title="External-access reconciliation vs Access Analyzer")
+        table.add_column("agreement", justify="right", style="bold")
+        table.add_column("both flag", justify="right", style="green")
+        table.add_column("analyzer only", justify="right", style="yellow")
+        table.add_column("trustmesh only", justify="right", style="cyan")
+        table.add_row(
+            f"{rec.agreement_rate * 100:.0f}%",
+            str(len(rec.agreed)),
+            str(len(rec.analyzer_only)),
+            str(len(rec.trustmesh_only)),
+        )
+        console.print(table)
+        for arn in rec.analyzer_only:
+            console.print(
+                f"[yellow]analyzer only (possible coverage gap): {arn}[/yellow]"
+            )
+        for arn in rec.trustmesh_only:
+            console.print(f"[cyan]trustmesh only (verify intent): {arn}[/cyan]")
+
+    if last_accessed is not None:
+        rows = unused_permissions(
+            _load_json(last_accessed), env=env, window_days=window_days
+        )
+        table = Table(title=f"Unused service permissions (>{window_days} days)")
+        table.add_column("principal", style="cyan")
+        table.add_column("granted", justify="right")
+        table.add_column("used", justify="right", style="green")
+        table.add_column("unused", justify="right", style="yellow")
+        for row in rows:
+            table.add_row(
+                row.principal_id.split("/")[-1],
+                str(len(row.granted)),
+                str(len(row.used)),
+                ", ".join(row.unused) or "-",
+            )
+        console.print(table)
+
+
+@app.command()
+def azure(
+    export: Path = typer.Argument(
+        ..., help="path to an Azure RBAC export JSON (principals, roles, assignments)"
+    ),
+    out: Path = typer.Option(
+        None, "--out", "-o", help="write the scored findings JSON to this path"
+    ),
+    explain: bool = typer.Option(
+        False, "--explain", help="print the narrative for each finding"
+    ),
+) -> None:
+    """Analyze an Azure RBAC export for privilege-escalation paths."""
+
+    import json
+
+    from trustmesh.azure import parse_azure_export, score_azure
+    from trustmesh.reach.report import scored_findings_to_dict
+
+    data = _load_json(export)
+
+    model = parse_azure_export(data)
+    names = {pid: p.name for pid, p in model.principals.items()}
+    result, scored = score_azure(data)
+
+    table = Table(title=f"Azure escalation findings ({result.environment_id})")
+    table.add_column("id", style="dim")
+    table.add_column("risk", justify="right", style="bold")
+    table.add_column("severity")
+    table.add_column("source", style="cyan")
+    table.add_column("target", style="magenta")
+    for item in scored:
+        table.add_row(
+            item.path.finding_id(),
+            f"{item.risk_score:.1f}",
+            item.severity.value,
+            names.get(item.path.source_id, item.path.source_id),
+            names.get(item.path.target_id, item.path.target_id),
+        )
+    console.print(table)
+    console.print(f"{len(scored)} Azure escalation findings.")
+
+    if explain:
+        for item in scored:
+            console.print()
+            console.print(item.narrative)
+
+    if out is not None:
+        payload = scored_findings_to_dict(result.environment_id, scored)
+        out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        console.print(f"wrote {out}")
+
+
 @app.command()
 def report(
     environment: Path = typer.Argument(
