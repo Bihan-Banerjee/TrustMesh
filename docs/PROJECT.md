@@ -93,6 +93,17 @@ What TrustMesh covers today:
 - Cross-validation against AWS's own signals (`trustmesh.validate`): reconcile
   external-exposure findings against IAM Access Analyzer, and flag granted-but-unused
   service permissions from access-advisor data (`trustmesh validate`).
+- A CI policy gate (`trustmesh check`) that fails a build on new or high-severity
+  escalation paths and emits SARIF 2.1.0 (`trustmesh.formats`) for GitHub code
+  scanning.
+- Continuous monitoring (`trustmesh monitor`, `trustmesh.monitor`): detect
+  attack-surface drift versus a previous capture and push alerts (console or
+  webhook) when new paths appear.
+- Multi-tenant API hardening: API keys map to tenants (`TRUSTMESH_API_KEYS`) and
+  every environment and run is scoped so one tenant can never see another's.
+- Pull-request-ready remediation (`trustmesh remediate --pr`): a PR description,
+  a machine-applicable JSON patch, and a human-readable policy diff, never applied
+  automatically.
 
 What is intentionally out of scope (today):
 
@@ -349,8 +360,9 @@ consumes exactly the `/report` and `/timelines` payloads documented in
   depth-first search is bounded by a maximum depth and a per-source cap, which on a
   pathologically dense graph can truncate before every path is enumerated. Real,
   sparse environments are unaffected, and the compiled core is the scale path.
-- The web API has no authentication. It is designed to run locally or behind your
-  own gateway; do not expose it directly to the internet without adding auth.
+- The web API has optional API-key authentication with per-tenant scoping, but it
+  is still designed to run locally or behind your own gateway; terminate TLS (and
+  ideally mutual TLS) at a reverse proxy before exposing it to the internet.
 - The LLM summary, when enabled, depends on an external service and is explicitly
   labelled; the deterministic template is the default.
 

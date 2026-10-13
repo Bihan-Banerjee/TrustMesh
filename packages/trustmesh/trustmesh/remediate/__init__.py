@@ -12,6 +12,7 @@ from trustmesh.remediate.model import (
     RemediationStep,
     SimulationResult,
 )
+from trustmesh.remediate.pull_request import build_pr_artifacts, build_pr_body
 from trustmesh.remediate.recommend import build_plan, recommend
 from trustmesh.remediate.simulator import simulate
 
@@ -24,6 +25,8 @@ __all__ = [
     "SimulationResult",
     "apply_edits",
     "build_plan",
+    "build_pr_artifacts",
+    "build_pr_body",
     "get_statement",
     "recommend",
     "resolve_statements",

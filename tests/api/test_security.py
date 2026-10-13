@@ -92,3 +92,38 @@ def test_unknown_job_kind_is_422(tmp_path: Path) -> None:
     client.post("/environments", json=env)
     bad = client.post("/environments/starter-org/jobs", json={"kind": "wat"})
     assert bad.status_code == 422
+
+
+def test_tenants_are_isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TRUSTMESH_API_KEYS", "keyA:tenant-a,keyB:tenant-b")
+    client = _client(tmp_path, "tenants")
+    env = build_starter_org().model_dump(mode="json", exclude_none=True)
+
+    a = {"X-API-Key": "keyA"}
+    b = {"X-API-Key": "keyB"}
+
+    # Tenant A creates an environment.
+    assert client.post("/environments", json=env, headers=a).status_code == 200
+    # Tenant A sees it; tenant B does not.
+    assert client.get("/environments/starter-org", headers=a).status_code == 200
+    assert client.get("/environments/starter-org", headers=b).status_code == 404
+    # Listing is scoped per tenant.
+    assert len(client.get("/environments", headers=a).json()["environments"]) == 1
+    assert client.get("/environments", headers=b).json()["environments"] == []
+    # Tenant B cannot overwrite A's environment id.
+    assert client.post("/environments", json=env, headers=b).status_code == 409
+
+
+def test_run_visibility_is_scoped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TRUSTMESH_API_KEYS", "keyA:tenant-a,keyB:tenant-b")
+    client = _client(tmp_path, "tenant-runs")
+    env = build_starter_org().model_dump(mode="json", exclude_none=True)
+    a = {"X-API-Key": "keyA"}
+    b = {"X-API-Key": "keyB"}
+
+    client.post("/environments", json=env, headers=a)
+    run_id = client.post("/environments/starter-org/analyze", headers=a).json()["run_id"]
+    assert client.get(f"/runs/{run_id}", headers=a).status_code == 200
+    assert client.get(f"/runs/{run_id}", headers=b).status_code == 404

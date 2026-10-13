@@ -21,19 +21,28 @@ from trustmesh.store.db import (
 )
 
 
-def save_environment(db: Database, env: Environment) -> str:
+class TenantConflict(Exception):
+    """Raised when a write would cross a tenant boundary."""
+
+
+def save_environment(db: Database, env: Environment, tenant: str = "default") -> str:
     with db.session() as session:
         row = session.get(EnvironmentRow, env.environment_id)
         document = env.model_dump_json(exclude_none=True)
         if row is None:
             row = EnvironmentRow(
                 id=env.environment_id,
+                tenant=tenant,
                 name=env.name,
                 captured_at=env.captured_at,
                 document=document,
             )
             session.add(row)
         else:
+            if row.tenant != tenant:
+                raise TenantConflict(
+                    f"environment {env.environment_id} belongs to another tenant"
+                )
             row.name = env.name
             row.captured_at = env.captured_at
             row.document = document
@@ -41,17 +50,49 @@ def save_environment(db: Database, env: Environment) -> str:
         return env.environment_id
 
 
-def load_environment(db: Database, environment_id: str) -> Environment | None:
+def load_environment(
+    db: Database, environment_id: str, tenant: str | None = None
+) -> Environment | None:
     with db.session() as session:
         row = session.get(EnvironmentRow, environment_id)
         if row is None:
             return None
+        if tenant is not None and row.tenant != tenant:
+            return None
         return Environment.model_validate_json(row.document)
 
 
-def create_run(db: Database, run_id: str, environment_id: str) -> None:
+def list_environments(db: Database, tenant: str | None = None) -> list[dict[str, Any]]:
+    """Return environment summaries, scoped to a tenant when given."""
+
     with db.session() as session:
-        session.add(RunRow(id=run_id, environment_id=environment_id, status="queued"))
+        query = session.query(EnvironmentRow)
+        if tenant is not None:
+            query = query.filter(EnvironmentRow.tenant == tenant)
+        rows = query.order_by(EnvironmentRow.created_at).all()
+        return [
+            {
+                "id": row.id,
+                "name": row.name,
+                "captured_at": row.captured_at,
+                "created_at": row.created_at.isoformat() if row.created_at else None,
+            }
+            for row in rows
+        ]
+
+
+def create_run(
+    db: Database, run_id: str, environment_id: str, tenant: str = "default"
+) -> None:
+    with db.session() as session:
+        session.add(
+            RunRow(
+                id=run_id,
+                environment_id=environment_id,
+                tenant=tenant,
+                status="queued",
+            )
+        )
         session.commit()
 
 
@@ -77,10 +118,14 @@ def set_run_status(
         session.commit()
 
 
-def get_run(db: Database, run_id: str) -> dict[str, Any] | None:
+def get_run(
+    db: Database, run_id: str, tenant: str | None = None
+) -> dict[str, Any] | None:
     with db.session() as session:
         row = session.get(RunRow, run_id)
         if row is None:
+            return None
+        if tenant is not None and row.tenant != tenant:
             return None
         return {
             "id": row.id,

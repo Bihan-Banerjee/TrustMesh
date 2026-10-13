@@ -218,6 +218,85 @@ def explain(
     console.print(steps)
 
 
+_SEVERITY_RANK = {"low": 1, "medium": 2, "high": 3, "critical": 4}
+
+
+@app.command()
+def check(
+    environment: Path = typer.Argument(
+        ..., help="path to an IR-shaped environment JSON file"
+    ),
+    baseline: Path = typer.Option(
+        None,
+        "--baseline",
+        help="a prior environment JSON; the gate then fails only on NEW paths",
+    ),
+    fail_on: str = typer.Option(
+        "critical",
+        "--fail-on",
+        help="fail if any finding is at or above this severity "
+        "(critical|high|medium|low|none)",
+    ),
+    sarif: Path = typer.Option(
+        None, "--sarif", help="write a SARIF 2.1.0 report to this path"
+    ),
+) -> None:
+    """CI gate: fail the build on new or high-severity escalation paths."""
+
+    import json
+
+    from trustmesh.formats import findings_to_sarif
+    from trustmesh.risk import score_environment
+
+    fail_on = fail_on.lower()
+    if fail_on not in {*_SEVERITY_RANK, "none"}:
+        raise typer.BadParameter("--fail-on must be critical|high|medium|low|none")
+
+    env = load_environment(environment)
+    _, scored = score_environment(env)
+
+    new_findings = []
+    if baseline is not None:
+        base_env = load_environment(baseline)
+        _, base_scored = score_environment(base_env)
+        base_sigs = {s.path.signature() for s in base_scored}
+        new_findings = [s for s in scored if s.path.signature() not in base_sigs]
+
+    threshold = _SEVERITY_RANK.get(fail_on, 99) if fail_on != "none" else 99
+    over_threshold = [s for s in scored if _SEVERITY_RANK[s.severity.value] >= threshold]
+
+    if sarif is not None:
+        sarif.write_text(
+            json.dumps(findings_to_sarif(env.environment_id, scored), indent=2),
+            encoding="utf-8",
+        )
+        console.print(f"wrote {sarif}")
+
+    console.print(
+        f"{len(scored)} escalation findings in {env.environment_id} "
+        f"({len(over_threshold)} at or above {fail_on})."
+    )
+    if baseline is not None:
+        console.print(f"{len(new_findings)} new since baseline {baseline.name}.")
+        for item in new_findings:
+            console.print(
+                f"  [red]NEW[/red] {item.severity.value} "
+                f"{item.path.source_id.split('/')[-1]} -> "
+                f"{item.path.target_id.split('/')[-1]} [dim]{item.path.finding_id()}[/dim]"
+            )
+
+    gate_failed = bool(new_findings) or (fail_on != "none" and bool(over_threshold))
+    if gate_failed:
+        reason = (
+            "new escalation paths introduced"
+            if new_findings
+            else f"findings at or above {fail_on}"
+        )
+        console.print(f"[bold red]POLICY GATE FAILED: {reason}.[/bold red]")
+        raise typer.Exit(code=1)
+    console.print("[bold green]POLICY GATE PASSED.[/bold green]")
+
+
 @app.command()
 def why(
     environment: Path = typer.Argument(
@@ -399,6 +478,53 @@ def azure(
 
 
 @app.command()
+def monitor(
+    environment: Path = typer.Argument(..., help="the current environment JSON file"),
+    against: Path = typer.Option(
+        ..., "--against", help="the previous environment JSON to compare against"
+    ),
+    webhook: str = typer.Option(
+        None, "--webhook", help="POST drift alerts as JSON to this URL (opt-in)"
+    ),
+    fail_on_new: bool = typer.Option(
+        False, "--fail-on-new", help="exit non-zero if any new escalation path appeared"
+    ),
+) -> None:
+    """Detect attack-surface drift versus a previous capture and alert on new paths."""
+
+    from trustmesh.monitor import (
+        ConsoleNotifier,
+        WebhookNotifier,
+        monitor_environment,
+    )
+
+    baseline = load_environment(against)
+    current = load_environment(environment)
+
+    console_notifier = ConsoleNotifier()
+    notifiers: list[object] = [console_notifier]
+    if webhook:
+        notifiers.append(WebhookNotifier(webhook))
+
+    alert = monitor_environment(baseline, current, notifiers)
+
+    console.print(
+        f"{alert.total_paths} escalation paths in {current.environment_id}; "
+        f"{len(alert.new_paths)} new, {len(alert.resolved_path_ids)} resolved."
+    )
+    if alert.has_new:
+        for line in console_notifier.messages:
+            console.print(line)
+    else:
+        console.print(
+            "[green]No new escalation paths; surface is stable or reduced.[/green]"
+        )
+
+    if fail_on_new and alert.has_new:
+        raise typer.Exit(code=1)
+
+
+@app.command()
 def report(
     environment: Path = typer.Argument(
         ..., help="path to an IR-shaped environment JSON file"
@@ -487,12 +613,22 @@ def remediate(
     show_diff: bool = typer.Option(
         False, "--diff", help="print a unified diff for each recommended edit"
     ),
+    pr: Path = typer.Option(
+        None,
+        "--pr",
+        help="write pull-request-ready artifacts (PR body, diff, patch) to this dir",
+    ),
 ) -> None:
     """Build a least-privilege remediation plan and measure its effect."""
 
     import json
 
-    from trustmesh.remediate import build_plan, to_json_patch, to_unified_diff
+    from trustmesh.remediate import (
+        build_plan,
+        build_pr_artifacts,
+        to_json_patch,
+        to_unified_diff,
+    )
 
     env = load_environment(environment)
     plan = build_plan(env)
@@ -522,6 +658,12 @@ def remediate(
         patch = to_json_patch([step.edit for step in plan.steps])
         out.write_text(json.dumps(patch, indent=2), encoding="utf-8")
         console.print(f"wrote {out}")
+
+    if pr is not None:
+        pr.mkdir(parents=True, exist_ok=True)
+        for filename, content in build_pr_artifacts(env, plan).items():
+            (pr / filename).write_text(content, encoding="utf-8")
+            console.print(f"wrote {pr / filename}")
 
 
 @graph_app.command("build")

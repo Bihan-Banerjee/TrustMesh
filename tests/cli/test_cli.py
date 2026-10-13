@@ -153,3 +153,48 @@ def test_validate_command_reports_unused(tmp_path: Path) -> None:
 def test_validate_requires_a_source() -> None:
     result = runner.invoke(app, ["validate", str(ENV)])
     assert result.exit_code != 0
+
+
+TRUST_ABUSE = (
+    Path(__file__).resolve().parents[2] / "scenarios" / "trust-abuse" / "environment.json"
+)
+
+
+def test_check_fails_on_criticals() -> None:
+    result = runner.invoke(app, ["check", str(ENV)])
+    assert result.exit_code == 1
+    assert "POLICY GATE FAILED" in result.stdout
+
+
+def test_check_passes_with_no_baseline_and_none_threshold() -> None:
+    result = runner.invoke(app, ["check", str(ENV), "--fail-on", "none"])
+    assert result.exit_code == 0
+    assert "POLICY GATE PASSED" in result.stdout
+
+
+def test_check_fails_on_new_paths_vs_baseline() -> None:
+    # trust-abuse's paths are absent from starter-org, so all are "new".
+    result = runner.invoke(
+        app,
+        ["check", str(TRUST_ABUSE), "--baseline", str(ENV), "--fail-on", "none"],
+    )
+    assert result.exit_code == 1
+    assert "NEW" in result.stdout
+
+
+def test_check_passes_when_baseline_matches() -> None:
+    result = runner.invoke(
+        app, ["check", str(ENV), "--baseline", str(ENV), "--fail-on", "none"]
+    )
+    assert result.exit_code == 0
+    assert "POLICY GATE PASSED" in result.stdout
+
+
+def test_check_writes_sarif(tmp_path: Path) -> None:
+    import json
+
+    out = tmp_path / "findings.sarif"
+    runner.invoke(app, ["check", str(ENV), "--fail-on", "none", "--sarif", str(out)])
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert data["version"] == "2.1.0"
+    assert data["runs"][0]["results"]

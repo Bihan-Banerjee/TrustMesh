@@ -38,6 +38,7 @@ class EnvironmentRow(Base):
     __tablename__ = "environments"
 
     id: Mapped[str] = mapped_column(String(256), primary_key=True)
+    tenant: Mapped[str] = mapped_column(String(128), default="default", index=True)
     name: Mapped[str] = mapped_column(String(512), default="")
     captured_at: Mapped[str | None] = mapped_column(String(64), nullable=True)
     document: Mapped[str] = mapped_column(Text)
@@ -51,6 +52,7 @@ class RunRow(Base):
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     environment_id: Mapped[str] = mapped_column(ForeignKey("environments.id"))
+    tenant: Mapped[str] = mapped_column(String(128), default="default", index=True)
     status: Mapped[str] = mapped_column(String(32), default="queued")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     finished_at: Mapped[datetime | None] = mapped_column(

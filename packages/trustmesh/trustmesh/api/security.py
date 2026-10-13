@@ -11,9 +11,15 @@ Environment variables:
 - ``TRUSTMESH_API_KEY``        if set, every request (except ``/healthz`` and
                               ``/metrics``) must present it as ``X-API-Key`` or
                               ``Authorization: Bearer <key>``. Unset means open.
+- ``TRUSTMESH_API_KEYS``       multi-tenant form: ``key1:tenantA,key2:tenantB``. Each
+                              key authenticates and selects its tenant, so one
+                              tenant can never see another's environments or runs.
 - ``TRUSTMESH_MAX_BODY_BYTES`` reject requests whose body exceeds this (default 5 MB).
 - ``TRUSTMESH_RATE_LIMIT``     max requests per window per client IP (default 240).
 - ``TRUSTMESH_RATE_WINDOW``    the window in seconds (default 60).
+
+When no keys are configured the service is open and every request is attributed to
+the ``default`` tenant, which keeps local use and the test suite unchanged.
 """
 
 from __future__ import annotations
@@ -27,6 +33,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
 EXEMPT_PATHS = frozenset({"/healthz", "/metrics"})
+DEFAULT_TENANT = "default"
 
 
 def _env_int(name: str, default: int) -> int:
@@ -34,6 +41,30 @@ def _env_int(name: str, default: int) -> int:
         return int(os.environ[name])
     except (KeyError, ValueError):
         return default
+
+
+def _parse_api_keys() -> dict[str, str]:
+    """Build a ``key -> tenant`` map from the environment.
+
+    ``TRUSTMESH_API_KEYS`` is ``key1:tenantA,key2:tenantB``; the single-key
+    ``TRUSTMESH_API_KEY`` maps to the default tenant. An empty map means the
+    service is open.
+    """
+
+    keys: dict[str, str] = {}
+    multi = os.environ.get("TRUSTMESH_API_KEYS", "")
+    for pair in multi.split(","):
+        pair = pair.strip()
+        if not pair:
+            continue
+        key, _, tenant = pair.partition(":")
+        key = key.strip()
+        if key:
+            keys[key] = tenant.strip() or DEFAULT_TENANT
+    single = os.environ.get("TRUSTMESH_API_KEY")
+    if single:
+        keys.setdefault(single, DEFAULT_TENANT)
+    return keys
 
 
 class BodySizeLimitMiddleware(BaseHTTPMiddleware):
@@ -58,25 +89,35 @@ class BodySizeLimitMiddleware(BaseHTTPMiddleware):
         return await call_next(request)
 
 
-class ApiKeyMiddleware(BaseHTTPMiddleware):
-    """Require a shared API key on every non-exempt request (401 if missing)."""
+class TenantAuthMiddleware(BaseHTTPMiddleware):
+    """Authenticate by API key and attach the caller's tenant to the request.
 
-    def __init__(self, app: object, api_key: str) -> None:
+    With a non-empty key map, a valid key is required on every non-exempt request
+    (401 otherwise) and ``request.state.tenant`` is set to that key's tenant. With
+    an empty map the service is open and every request is the default tenant.
+    """
+
+    def __init__(self, app: object, keys: dict[str, str]) -> None:
         super().__init__(app)  # type: ignore[arg-type]
-        self.api_key = api_key
+        self.keys = keys
 
     async def dispatch(
         self, request: Request, call_next: RequestResponseEndpoint
     ) -> Response:
+        request.state.tenant = DEFAULT_TENANT
         if request.method == "OPTIONS" or request.url.path in EXEMPT_PATHS:
+            return await call_next(request)
+        if not self.keys:
             return await call_next(request)
         provided = request.headers.get("x-api-key")
         if provided is None:
             auth = request.headers.get("authorization", "")
             if auth.lower().startswith("bearer "):
                 provided = auth[7:]
-        if provided != self.api_key:
+        tenant = self.keys.get(provided or "")
+        if tenant is None:
             return JSONResponse({"detail": "invalid or missing API key"}, status_code=401)
+        request.state.tenant = tenant
         return await call_next(request)
 
 
@@ -121,9 +162,9 @@ def install_security(app: object) -> None:
 
     assert isinstance(app, FastAPI)
 
-    api_key = os.environ.get("TRUSTMESH_API_KEY")
-    if api_key:
-        app.add_middleware(ApiKeyMiddleware, api_key=api_key)
+    # Always install the tenant middleware so request.state.tenant is set; it only
+    # enforces authentication when keys are configured.
+    app.add_middleware(TenantAuthMiddleware, keys=_parse_api_keys())
     app.add_middleware(
         BodySizeLimitMiddleware,
         max_bytes=_env_int("TRUSTMESH_MAX_BODY_BYTES", 5_000_000),
