@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from trustmesh.store.db import Database
 from trustmesh.store.repo import (
+    TenantConflict,
     create_run,
     get_run,
+    list_environments,
     list_snapshots,
     load_environment,
     save_environment,
@@ -16,8 +18,10 @@ from trustmesh.store.repo import (
 
 __all__ = [
     "Database",
+    "TenantConflict",
     "create_run",
     "get_run",
+    "list_environments",
     "list_snapshots",
     "load_environment",
     "save_environment",

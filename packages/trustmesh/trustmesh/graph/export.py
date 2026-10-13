@@ -33,6 +33,7 @@ def to_graphology(graph: IdentityGraph) -> dict[str, Any]:
                 "verb": edge.verb.value,
                 "action": edge.action,
                 "confidence": edge.confidence.value,
+                "cross_account": _is_cross_account(edge.src, edge.dst),
                 "granted_by": [
                     {"policy_id": ref.policy_id, "sid": ref.sid, "kind": ref.kind}
                     for ref in edge.granted_by
@@ -43,6 +44,19 @@ def to_graphology(graph: IdentityGraph) -> dict[str, Any]:
         for index, edge in enumerate(graph.edges)
     ]
     return {"nodes": nodes, "edges": edges}
+
+
+def _account_of(arn: str) -> str:
+    parts = arn.split(":")
+    return parts[4] if len(parts) >= 5 else ""
+
+
+def _is_cross_account(src: str, dst: str) -> bool:
+    """True when both endpoints carry an account id and the ids differ."""
+
+    src_account = _account_of(src)
+    dst_account = _account_of(dst)
+    return bool(src_account) and bool(dst_account) and src_account != dst_account
 
 
 def to_networkx(graph: IdentityGraph) -> Any:

@@ -85,6 +85,25 @@ What TrustMesh covers today:
   catalogue).
 - Risk scoring, remediation simulation, temporal drift ("time travel"), a CTF-style
   scenario library, and an optional LLM-written stakeholder summary.
+- Azure RBAC with real evaluation semantics (`trustmesh.azure`): NotActions
+  subtraction, scope inheritance, and the two primary Azure escalation vectors
+  (role-assignment write to self-grant Owner, and managed-identity run-as). An
+  Azure export is analyzed, scored, and narrated through the same engine as AWS
+  (`trustmesh azure <export.json>`).
+- Cross-validation against AWS's own signals (`trustmesh.validate`): reconcile
+  external-exposure findings against IAM Access Analyzer, and flag granted-but-unused
+  service permissions from access-advisor data (`trustmesh validate`).
+- A CI policy gate (`trustmesh check`) that fails a build on new or high-severity
+  escalation paths and emits SARIF 2.1.0 (`trustmesh.formats`) for GitHub code
+  scanning.
+- Continuous monitoring (`trustmesh monitor`, `trustmesh.monitor`): detect
+  attack-surface drift versus a previous capture and push alerts (console or
+  webhook) when new paths appear.
+- Multi-tenant API hardening: API keys map to tenants (`TRUSTMESH_API_KEYS`) and
+  every environment and run is scoped so one tenant can never see another's.
+- Pull-request-ready remediation (`trustmesh remediate --pr`): a PR description,
+  a machine-applicable JSON patch, and a human-readable policy diff, never applied
+  automatically.
 
 What is intentionally out of scope (today):
 
@@ -93,12 +112,11 @@ What is intentionally out of scope (today):
 - It models a documented subset of AWS, not every service and condition key. Any
   operator it does not understand is surfaced as "unproven", never silently
   ignored.
-- Azure and GCP have experimental, structural ingestors
-  (``ingest/azure.py``, ``ingest/gcp.py``) that map their native exports into the
-  shared IR so a subscription or project can be loaded and visualized. They map
-  structure, not each cloud's evaluation semantics, so the AWS-specific escalation
-  technique matchers do not yet interpret Azure or GCP action verbs. This is the
-  first step toward true multi-cloud, not full parity.
+- GCP has an experimental, structural ingestor (``ingest/gcp.py``) that maps its
+  native export into the shared IR for visualization, not full GCP evaluation
+  semantics. Azure now has real evaluation (above); GCP parity is future work.
+- Azure data-plane actions and deny assignments are not yet modeled; Azure coverage
+  focuses on control-plane RBAC and the primary escalation vectors.
 - It does not change your cloud. Remediations are produced as diffs and patches for
   a human to apply.
 
@@ -198,6 +216,20 @@ include `can-assume`, `can-attach-policy-to`, `can-create-credential`,
 `can-modify-policy-of`, `can-pass-role`, `can-run-as`, and `can-access`. Every edge
 records the statement references that permitted it and any gating conditions.
 
+The builder models cross-account and external exposure directly. Trust and
+resource policies that name another account's root or the public (`*`) create
+external principal nodes with the corresponding `can-assume` / `can-access` edge,
+so an outside account that can assume an in-account admin role, or a bucket whose
+policy exposes it publicly, appears as a real inbound path rather than being
+invisible. A `can-run-as` edge is only drawn when the passed role's trust policy
+actually trusts the compute service the principal can launch (for example the
+admin role must trust `lambda.amazonaws.com` for a PassRole-plus-CreateFunction
+chain to hold), which removes a class of false positives. Each principal is
+evaluated with its own request context (`aws:PrincipalAccount`, `aws:PrincipalArn`,
+and `aws:PrincipalOrgID` when the account's org is known), so a trust gated on
+`aws:PrincipalOrgID` resolves to a proven edge for an in-org principal and is
+blocked for an out-of-org one instead of being left unproven.
+
 ### 4. Reachability and techniques
 
 `reach/reachability.py` models an attacker's growing control. From each non-admin
@@ -215,8 +247,16 @@ is extensible.
 `risk/scoring.py` combines blast radius (count and sensitivity of newly reachable
 resources), target sensitivity, ease (path length), and external exposure into a
 composite score, with a separate confidence score (`risk/confidence.py`) that
-reflects how many gating conditions were proven versus assumed. `narrative/
-explain.py` turns the provenance chain into a deterministic, human-readable story.
+weighs each unproven gating condition by how exploitable it is: a condition an
+attacker can satisfy from their own position (a spoofable client attribute, a
+request tag, plain HTTPS) barely dents confidence, while a real barrier (MFA, a
+shared `sts:ExternalId`, a source-IP allow list, an unresolved org boundary) cuts
+it hard. `risk/preconditions.py` classifies those conditions and surfaces them per
+finding, so a path's exploit preconditions are explicit. `narrative/explain.py`
+turns the provenance chain into a deterministic, human-readable story, and its
+`narrate_decision` powers `trustmesh why <env> <principal> <action> <resource>`,
+which explains in one line whether a request is allowed or denied and names the
+exact statement, boundary, or SCP responsible.
 `narrative/llm.py` optionally rephrases that story for non-technical readers using
 Claude, strictly grounded on the computed facts, with a deterministic template
 fallback so it always works offline.
@@ -320,8 +360,9 @@ consumes exactly the `/report` and `/timelines` payloads documented in
   depth-first search is bounded by a maximum depth and a per-source cap, which on a
   pathologically dense graph can truncate before every path is enumerated. Real,
   sparse environments are unaffected, and the compiled core is the scale path.
-- The web API has no authentication. It is designed to run locally or behind your
-  own gateway; do not expose it directly to the internet without adding auth.
+- The web API has optional API-key authentication with per-tenant scoping, but it
+  is still designed to run locally or behind your own gateway; terminate TLS (and
+  ideally mutual TLS) at a reverse proxy before exposing it to the internet.
 - The LLM summary, when enabled, depends on an external service and is explicitly
   labelled; the deterministic template is the default.
 
@@ -341,11 +382,24 @@ consumes exactly the `/report` and `/timelines` payloads documented in
 
 ## Performance characteristics
 
-- The native Rust matcher is roughly four times faster than the Python reference on
-  bulk action matching.
+- The native Rust matcher is roughly five times faster than the Python reference on
+  bulk action matching, and full analysis is measurably faster with the native core
+  than the pure-Python fallback (the scale benchmark charts both).
 - Graph construction and reachability are close to linear on realistic, sparse
-  policies, so a 100,000-identity synthetic environment analyzes in about a hundred
-  seconds (see `benchmarks/`).
+  policies, so a large synthetic environment analyzes in time that grows roughly
+  with its size (see `benchmarks/`, which emits `matcher.png`, `scale.png`, and
+  `whatif.png`).
+- What-if is incremental. A remediation edit touches one policy, so the before/after
+  comparison rebuilds only the edges that edit changes and reuses the baseline graph
+  for everything else (`graph/incremental.py`), which is noticeably faster than a
+  full re-analysis per candidate and is proved equivalent to it by a conformance
+  test across every scenario and a generated environment. The remediation planner
+  builds the baseline once and threads this incremental graph through its greedy
+  search.
+- Large graphs are tiled and summarized server-side (`graph/tiling.py`,
+  `GET /environments/{id}/graph/tile`) and client-side: the escalation-relevant
+  nodes and their neighborhood are kept and everything else is collapsed into
+  grouped super-nodes, so the explorer never has to load the whole graph.
 - The frontend keeps its initial bundle small by lazy-loading the 3D engine
   (three.js) only when a 3D view is opened, caps the particle background and pauses
   it when off-screen, and renders large graphs on the GPU.

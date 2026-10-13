@@ -49,6 +49,19 @@ jobs:
       - name: Pytest
         run: pytest --cov --cov-report=term-missing
 
+      - name: Policy gate (SARIF)
+        run: |
+          trustmesh check scenarios/starter-org/environment.json \
+            --fail-on none --sarif trustmesh.sarif
+
+      - name: Upload SARIF report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trustmesh-sarif
+          path: trustmesh.sarif
+          if-no-files-found: warn
+
       - name: Benchmark smoke
         run: python benchmarks/run.py --quick
 

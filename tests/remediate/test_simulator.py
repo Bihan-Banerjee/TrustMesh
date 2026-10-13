@@ -27,7 +27,7 @@ def test_simulate_removing_self_attach_reduces_paths() -> None:
 def test_plan_eliminates_all_escalation_paths() -> None:
     env = build_starter_org()
     plan = build_plan(env)
-    assert plan.initial_paths == 5
+    assert plan.initial_paths == 6
     assert plan.final_paths == 0
     assert plan.reduction_pct == 100.0
     assert plan.steps

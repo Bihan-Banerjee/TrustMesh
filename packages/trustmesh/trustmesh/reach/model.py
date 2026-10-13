@@ -9,10 +9,24 @@ simulates removing the statements they depend on.
 
 from __future__ import annotations
 
+import hashlib
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 
 from trustmesh.ir.edges import EdgeConfidence, PermissionEdge
+
+
+def compute_finding_id(signature: Sequence[str]) -> str:
+    """Return a stable, short id for a finding derived from its edge signature.
+
+    The id is deterministic across runs and machines (it depends only on the
+    chain of edges), so it can be printed by ``trustmesh analyze``, quoted in a
+    ticket, and passed back to ``trustmesh explain`` to recover the same path.
+    """
+
+    digest = hashlib.sha1("\n".join(signature).encode("utf-8")).hexdigest()
+    return f"tm-{digest[:10]}"
 
 
 class EscalationKind(StrEnum):
@@ -41,6 +55,11 @@ class EscalationPath:
         """A stable identity for deduplication and golden comparison."""
 
         return tuple(f"{e.src}|{e.verb.value}|{e.dst}|{e.action}" for e in self.edges)
+
+    def finding_id(self) -> str:
+        """Stable short id for this path (see :func:`compute_finding_id`)."""
+
+        return compute_finding_id(self.signature())
 
 
 @dataclass(frozen=True)

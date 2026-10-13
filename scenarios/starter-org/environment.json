@@ -102,6 +102,21 @@
           ],
           "not_principals": [],
           "conditions": []
+        },
+        {
+          "sid": "AllowLambdaService",
+          "effect": "Allow",
+          "actions": [
+            "sts:AssumeRole"
+          ],
+          "not_actions": [],
+          "resources": [],
+          "not_resources": [],
+          "principals": [
+            "Service:lambda.amazonaws.com"
+          ],
+          "not_principals": [],
+          "conditions": []
         }
       ],
       "externally_assumable": false

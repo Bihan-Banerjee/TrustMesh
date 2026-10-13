@@ -16,6 +16,7 @@ export interface GraphNode {
     sensitivity?: string;
     account?: string;
     externally_assumable?: string;
+    external?: string;
   };
 }
 
@@ -27,6 +28,7 @@ export interface GraphEdge {
     verb: string;
     action: string;
     confidence: string;
+    cross_account?: boolean;
     granted_by: StatementRef[];
     gating_conditions: string[];
   };
@@ -38,6 +40,7 @@ export interface Graphology {
 }
 
 export interface Finding {
+  id: string;
   risk_score: number;
   severity: "critical" | "high" | "medium" | "low";
   confidence: number;
@@ -56,6 +59,14 @@ export interface Finding {
     reachable_resource_count: number;
     max_sensitivity: string;
   };
+  preconditions?: Precondition[];
+}
+
+export interface Precondition {
+  operator: string;
+  key: string;
+  category: string;
+  attacker_controllable: boolean;
 }
 
 export interface RemediationStep {

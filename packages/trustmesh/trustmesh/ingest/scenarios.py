@@ -160,7 +160,16 @@ def build_starter_org() -> Environment:
                 "Effect": "Allow",
                 "Principal": {"AWS": ci_role_arn},
                 "Action": "sts:AssumeRole",
-            }
+            },
+            {
+                # The admin role trusts the Lambda service, which is what makes
+                # Setup 2 (PassRole admin + lambda:CreateFunction) a real run-as
+                # escalation: a created function can assume this role.
+                "Sid": "AllowLambdaService",
+                "Effect": "Allow",
+                "Principal": {"Service": "lambda.amazonaws.com"},
+                "Action": "sts:AssumeRole",
+            },
         ],
     }
     # Setup 3: partner-access trusts an external account (externally assumable).

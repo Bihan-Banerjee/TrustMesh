@@ -83,6 +83,7 @@ def analyze(
     result, scored = score_environment(env)
 
     table = Table(title=f"Escalation findings in {env.environment_id}")
+    table.add_column("id", style="dim")
     table.add_column("risk", justify="right", style="bold")
     table.add_column("severity")
     table.add_column("conf", justify="right")
@@ -91,6 +92,7 @@ def analyze(
     table.add_column("techniques", style="yellow")
     for item in scored:
         table.add_row(
+            item.path.finding_id(),
             f"{item.risk_score:.1f}",
             item.severity.value,
             f"{item.confidence:.2f}",
@@ -111,14 +113,415 @@ def analyze(
         for item in scored:
             console.print()
             console.print(
-                f"[bold]{item.severity.value.upper()} ({item.risk_score:.1f})[/bold]"
+                f"[bold]{item.severity.value.upper()} ({item.risk_score:.1f})[/bold] "
+                f"[dim]{item.path.finding_id()}[/dim]"
             )
             console.print(item.narrative)
+    else:
+        console.print(
+            "[dim]Run 'trustmesh explain <env> <id>' for the full "
+            "step-by-step provenance of a finding.[/dim]"
+        )
 
     if out is not None:
         payload = scored_findings_to_dict(env.environment_id, scored)
         out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         console.print(f"wrote {out}")
+
+
+@app.command()
+def explain(
+    environment: Path = typer.Argument(
+        ..., help="path to an IR-shaped environment JSON file"
+    ),
+    finding_id: str = typer.Argument(
+        None,
+        help="finding id from 'trustmesh analyze' (a prefix is enough); "
+        "omit to list every finding id",
+    ),
+) -> None:
+    """Print the deterministic step-by-step narrative for one finding."""
+
+    from trustmesh.risk import score_environment
+
+    env = load_environment(environment)
+    _, scored = score_environment(env)
+
+    if not scored:
+        console.print("[yellow]No escalation findings in this environment.[/yellow]")
+        return
+
+    if finding_id is None:
+        table = Table(title=f"Findings in {env.environment_id}")
+        table.add_column("id", style="cyan")
+        table.add_column("risk", justify="right", style="bold")
+        table.add_column("severity")
+        table.add_column("source")
+        table.add_column("target")
+        for item in scored:
+            table.add_row(
+                item.path.finding_id(),
+                f"{item.risk_score:.1f}",
+                item.severity.value,
+                item.path.source_id.split("/")[-1],
+                item.path.target_id.split("/")[-1],
+            )
+        console.print(table)
+        console.print(
+            "[dim]Pass one of these ids (or a unique prefix) to see its "
+            "full provenance.[/dim]"
+        )
+        return
+
+    needle = finding_id.lower()
+    hits = [s for s in scored if s.path.finding_id().lower().startswith(needle)]
+    if not hits:
+        raise typer.BadParameter(
+            f"no finding matches id '{finding_id}'. "
+            f"Run 'trustmesh explain {environment}' to list all ids."
+        )
+    if len(hits) > 1:
+        ids = ", ".join(sorted(s.path.finding_id() for s in hits))
+        raise typer.BadParameter(f"id '{finding_id}' is ambiguous; it matches: {ids}")
+
+    item = hits[0]
+    fid = item.path.finding_id()
+    console.print(
+        f"[bold]{item.severity.value.upper()}[/bold] "
+        f"risk {item.risk_score:.1f}, confidence {item.confidence:.2f} "
+        f"[dim]({fid})[/dim]"
+    )
+    console.print()
+    console.print(item.narrative)
+    console.print()
+
+    steps = Table(title="Provenance chain")
+    steps.add_column("#", justify="right", style="dim")
+    steps.add_column("verb", style="cyan")
+    steps.add_column("from")
+    steps.add_column("to", style="magenta")
+    steps.add_column("action", style="yellow")
+    steps.add_column("granted by", style="dim")
+    for index, edge in enumerate(item.path.edges, start=1):
+        grants = (
+            "; ".join(f"{ref.policy_id}#{ref.sid}" for ref in edge.granted_by)
+            or "(derived)"
+        )
+        steps.add_row(
+            str(index),
+            edge.verb.value,
+            edge.src.split("/")[-1],
+            edge.dst.split("/")[-1],
+            edge.action,
+            grants,
+        )
+    console.print(steps)
+
+
+_SEVERITY_RANK = {"low": 1, "medium": 2, "high": 3, "critical": 4}
+
+
+@app.command()
+def check(
+    environment: Path = typer.Argument(
+        ..., help="path to an IR-shaped environment JSON file"
+    ),
+    baseline: Path = typer.Option(
+        None,
+        "--baseline",
+        help="a prior environment JSON; the gate then fails only on NEW paths",
+    ),
+    fail_on: str = typer.Option(
+        "critical",
+        "--fail-on",
+        help="fail if any finding is at or above this severity "
+        "(critical|high|medium|low|none)",
+    ),
+    sarif: Path = typer.Option(
+        None, "--sarif", help="write a SARIF 2.1.0 report to this path"
+    ),
+) -> None:
+    """CI gate: fail the build on new or high-severity escalation paths."""
+
+    import json
+
+    from trustmesh.formats import findings_to_sarif
+    from trustmesh.risk import score_environment
+
+    fail_on = fail_on.lower()
+    if fail_on not in {*_SEVERITY_RANK, "none"}:
+        raise typer.BadParameter("--fail-on must be critical|high|medium|low|none")
+
+    env = load_environment(environment)
+    _, scored = score_environment(env)
+
+    new_findings = []
+    if baseline is not None:
+        base_env = load_environment(baseline)
+        _, base_scored = score_environment(base_env)
+        base_sigs = {s.path.signature() for s in base_scored}
+        new_findings = [s for s in scored if s.path.signature() not in base_sigs]
+
+    threshold = _SEVERITY_RANK.get(fail_on, 99) if fail_on != "none" else 99
+    over_threshold = [s for s in scored if _SEVERITY_RANK[s.severity.value] >= threshold]
+
+    if sarif is not None:
+        sarif.write_text(
+            json.dumps(findings_to_sarif(env.environment_id, scored), indent=2),
+            encoding="utf-8",
+        )
+        console.print(f"wrote {sarif}")
+
+    console.print(
+        f"{len(scored)} escalation findings in {env.environment_id} "
+        f"({len(over_threshold)} at or above {fail_on})."
+    )
+    if baseline is not None:
+        console.print(f"{len(new_findings)} new since baseline {baseline.name}.")
+        for item in new_findings:
+            console.print(
+                f"  [red]NEW[/red] {item.severity.value} "
+                f"{item.path.source_id.split('/')[-1]} -> "
+                f"{item.path.target_id.split('/')[-1]} [dim]{item.path.finding_id()}[/dim]"
+            )
+
+    gate_failed = bool(new_findings) or (fail_on != "none" and bool(over_threshold))
+    if gate_failed:
+        reason = (
+            "new escalation paths introduced"
+            if new_findings
+            else f"findings at or above {fail_on}"
+        )
+        console.print(f"[bold red]POLICY GATE FAILED: {reason}.[/bold red]")
+        raise typer.Exit(code=1)
+    console.print("[bold green]POLICY GATE PASSED.[/bold green]")
+
+
+@app.command()
+def why(
+    environment: Path = typer.Argument(
+        ..., help="path to an IR-shaped environment JSON file"
+    ),
+    principal: str = typer.Argument(..., help="principal id (ARN) or name"),
+    action: str = typer.Argument(..., help="action to test, e.g. s3:GetObject"),
+    resource: str = typer.Argument("*", help="target resource ARN (default: *)"),
+) -> None:
+    """Explain whether a principal may perform an action, and which rule decides."""
+
+    from trustmesh.graph.builder import principal_context
+    from trustmesh.narrative.explain import narrate_decision
+    from trustmesh.policy.evaluator import DecisionEffect, evaluate
+
+    env = load_environment(environment)
+    identity = env.identity_by_id(principal)
+    if identity is None:
+        matches = [i for i in env.identities if i.name == principal]
+        if len(matches) == 1:
+            identity = matches[0]
+        elif len(matches) > 1:
+            ids = ", ".join(i.identity_id for i in matches)
+            raise typer.BadParameter(f"'{principal}' is ambiguous; matches: {ids}")
+        else:
+            raise typer.BadParameter(f"no principal with id or name '{principal}'")
+
+    decision = evaluate(env, identity, action, resource, principal_context(env, identity))
+    color = {
+        DecisionEffect.ALLOWED: "green",
+        DecisionEffect.EXPLICIT_DENY: "red",
+        DecisionEffect.IMPLICIT_DENY: "yellow",
+    }[decision.effect]
+    console.print(f"[{color}]{decision.effect.value.upper()}[/{color}]")
+    console.print(narrate_decision(env, identity, action, resource, decision))
+
+    refs = decision.allow_refs or decision.deny_refs
+    if refs:
+        table = Table(title="Governing statements")
+        table.add_column("policy", style="cyan")
+        table.add_column("sid")
+        table.add_column("kind", style="dim")
+        for ref in refs:
+            table.add_row(ref.policy_id, ref.sid, ref.kind)
+        console.print(table)
+
+
+def _load_json(path: Path) -> dict[str, object]:
+    import json
+
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError as exc:
+        raise typer.BadParameter(f"file not found: {path}") from exc
+    except (OSError, json.JSONDecodeError) as exc:
+        raise typer.BadParameter(f"could not read {path}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise typer.BadParameter(f"{path} must contain a JSON object")
+    return data
+
+
+@app.command()
+def validate(
+    environment: Path = typer.Argument(
+        ..., help="path to an IR-shaped environment JSON file"
+    ),
+    access_analyzer: Path = typer.Option(
+        None, "--access-analyzer", help="IAM Access Analyzer list-findings export JSON"
+    ),
+    last_accessed: Path = typer.Option(
+        None, "--last-accessed", help="IAM service-last-accessed export JSON"
+    ),
+    window_days: int = typer.Option(
+        90, "--window-days", help="a service unused within this window is flagged"
+    ),
+) -> None:
+    """Cross-validate findings against Access Analyzer and last-accessed data."""
+
+    from trustmesh.validate import reconcile_external_access, unused_permissions
+
+    if access_analyzer is None and last_accessed is None:
+        raise typer.BadParameter(
+            "provide --access-analyzer and/or --last-accessed to validate against"
+        )
+
+    env = load_environment(environment)
+
+    if access_analyzer is not None:
+        rec = reconcile_external_access(env, _load_json(access_analyzer))
+        table = Table(title="External-access reconciliation vs Access Analyzer")
+        table.add_column("agreement", justify="right", style="bold")
+        table.add_column("both flag", justify="right", style="green")
+        table.add_column("analyzer only", justify="right", style="yellow")
+        table.add_column("trustmesh only", justify="right", style="cyan")
+        table.add_row(
+            f"{rec.agreement_rate * 100:.0f}%",
+            str(len(rec.agreed)),
+            str(len(rec.analyzer_only)),
+            str(len(rec.trustmesh_only)),
+        )
+        console.print(table)
+        for arn in rec.analyzer_only:
+            console.print(
+                f"[yellow]analyzer only (possible coverage gap): {arn}[/yellow]"
+            )
+        for arn in rec.trustmesh_only:
+            console.print(f"[cyan]trustmesh only (verify intent): {arn}[/cyan]")
+
+    if last_accessed is not None:
+        rows = unused_permissions(
+            _load_json(last_accessed), env=env, window_days=window_days
+        )
+        table = Table(title=f"Unused service permissions (>{window_days} days)")
+        table.add_column("principal", style="cyan")
+        table.add_column("granted", justify="right")
+        table.add_column("used", justify="right", style="green")
+        table.add_column("unused", justify="right", style="yellow")
+        for row in rows:
+            table.add_row(
+                row.principal_id.split("/")[-1],
+                str(len(row.granted)),
+                str(len(row.used)),
+                ", ".join(row.unused) or "-",
+            )
+        console.print(table)
+
+
+@app.command()
+def azure(
+    export: Path = typer.Argument(
+        ..., help="path to an Azure RBAC export JSON (principals, roles, assignments)"
+    ),
+    out: Path = typer.Option(
+        None, "--out", "-o", help="write the scored findings JSON to this path"
+    ),
+    explain: bool = typer.Option(
+        False, "--explain", help="print the narrative for each finding"
+    ),
+) -> None:
+    """Analyze an Azure RBAC export for privilege-escalation paths."""
+
+    import json
+
+    from trustmesh.azure import parse_azure_export, score_azure
+    from trustmesh.reach.report import scored_findings_to_dict
+
+    data = _load_json(export)
+
+    model = parse_azure_export(data)
+    names = {pid: p.name for pid, p in model.principals.items()}
+    result, scored = score_azure(data)
+
+    table = Table(title=f"Azure escalation findings ({result.environment_id})")
+    table.add_column("id", style="dim")
+    table.add_column("risk", justify="right", style="bold")
+    table.add_column("severity")
+    table.add_column("source", style="cyan")
+    table.add_column("target", style="magenta")
+    for item in scored:
+        table.add_row(
+            item.path.finding_id(),
+            f"{item.risk_score:.1f}",
+            item.severity.value,
+            names.get(item.path.source_id, item.path.source_id),
+            names.get(item.path.target_id, item.path.target_id),
+        )
+    console.print(table)
+    console.print(f"{len(scored)} Azure escalation findings.")
+
+    if explain:
+        for item in scored:
+            console.print()
+            console.print(item.narrative)
+
+    if out is not None:
+        payload = scored_findings_to_dict(result.environment_id, scored)
+        out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        console.print(f"wrote {out}")
+
+
+@app.command()
+def monitor(
+    environment: Path = typer.Argument(..., help="the current environment JSON file"),
+    against: Path = typer.Option(
+        ..., "--against", help="the previous environment JSON to compare against"
+    ),
+    webhook: str = typer.Option(
+        None, "--webhook", help="POST drift alerts as JSON to this URL (opt-in)"
+    ),
+    fail_on_new: bool = typer.Option(
+        False, "--fail-on-new", help="exit non-zero if any new escalation path appeared"
+    ),
+) -> None:
+    """Detect attack-surface drift versus a previous capture and alert on new paths."""
+
+    from trustmesh.monitor import (
+        ConsoleNotifier,
+        WebhookNotifier,
+        monitor_environment,
+    )
+
+    baseline = load_environment(against)
+    current = load_environment(environment)
+
+    console_notifier = ConsoleNotifier()
+    notifiers: list[object] = [console_notifier]
+    if webhook:
+        notifiers.append(WebhookNotifier(webhook))
+
+    alert = monitor_environment(baseline, current, notifiers)
+
+    console.print(
+        f"{alert.total_paths} escalation paths in {current.environment_id}; "
+        f"{len(alert.new_paths)} new, {len(alert.resolved_path_ids)} resolved."
+    )
+    if alert.has_new:
+        for line in console_notifier.messages:
+            console.print(line)
+    else:
+        console.print(
+            "[green]No new escalation paths; surface is stable or reduced.[/green]"
+        )
+
+    if fail_on_new and alert.has_new:
+        raise typer.Exit(code=1)
 
 
 @app.command()
@@ -210,12 +613,22 @@ def remediate(
     show_diff: bool = typer.Option(
         False, "--diff", help="print a unified diff for each recommended edit"
     ),
+    pr: Path = typer.Option(
+        None,
+        "--pr",
+        help="write pull-request-ready artifacts (PR body, diff, patch) to this dir",
+    ),
 ) -> None:
     """Build a least-privilege remediation plan and measure its effect."""
 
     import json
 
-    from trustmesh.remediate import build_plan, to_json_patch, to_unified_diff
+    from trustmesh.remediate import (
+        build_plan,
+        build_pr_artifacts,
+        to_json_patch,
+        to_unified_diff,
+    )
 
     env = load_environment(environment)
     plan = build_plan(env)
@@ -245,6 +658,12 @@ def remediate(
         patch = to_json_patch([step.edit for step in plan.steps])
         out.write_text(json.dumps(patch, indent=2), encoding="utf-8")
         console.print(f"wrote {out}")
+
+    if pr is not None:
+        pr.mkdir(parents=True, exist_ok=True)
+        for filename, content in build_pr_artifacts(env, plan).items():
+            (pr / filename).write_text(content, encoding="utf-8")
+            console.print(f"wrote {pr / filename}")
 
 
 @graph_app.command("build")

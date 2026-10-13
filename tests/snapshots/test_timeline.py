@@ -18,7 +18,7 @@ def test_history_has_growing_attack_surface() -> None:
     # The surface grows monotonically as risky permissions are added over time.
     assert paths == sorted(paths)
     assert paths[0] == 0
-    assert paths[-1] == 5
+    assert paths[-1] == 6
 
 
 def test_diff_reports_added_paths() -> None:

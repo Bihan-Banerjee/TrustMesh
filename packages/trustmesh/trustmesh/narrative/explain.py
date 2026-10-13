@@ -19,8 +19,9 @@ Example output:
 
 from __future__ import annotations
 
-from trustmesh.ir.edges import EdgeVerb, PermissionEdge
-from trustmesh.ir.models import Environment
+from trustmesh.ir.edges import EdgeVerb, PermissionEdge, StatementRef
+from trustmesh.ir.models import Environment, Identity
+from trustmesh.policy.evaluator import Decision, DecisionEffect
 from trustmesh.reach.model import EscalationKind, EscalationPath
 
 
@@ -64,6 +65,53 @@ def narrate_path(env: Environment, path: EscalationPath) -> str:
         )
 
     return " ".join([intro, *steps, outcome]) + conditional_note
+
+
+def narrate_decision(
+    env: Environment,
+    principal: Identity,
+    action: str,
+    resource_arn: str,
+    decision: Decision,
+) -> str:
+    """Explain, in one or two sentences, why a request is allowed or denied.
+
+    This is the "why" counterpart to escalation narration: it names the exact
+    statement that grants access, or the reason and layer that blocks it, so a
+    reviewer can see precisely which control is responsible.
+    """
+
+    name = env.identity_by_id(principal.identity_id)
+    who = name.name if name is not None else principal.identity_id
+
+    if decision.allowed:
+        refs = _refs(decision.allow_refs)
+        sentence = (
+            f"{who} is ALLOWED to perform {action} on {resource_arn}, granted by {refs}."
+        )
+        if decision.conditional:
+            gated = ", ".join(decision.unproven_conditions) or "an unproven condition"
+            sentence += (
+                f" This allow is conditional on {gated}, so it is reported with "
+                "reduced confidence."
+            )
+        return sentence
+
+    if decision.effect is DecisionEffect.EXPLICIT_DENY:
+        refs = _refs(decision.deny_refs)
+        return (
+            f"{who} is explicitly DENIED {action} on {resource_arn} by {refs}. "
+            "An explicit deny overrides every allow."
+        )
+
+    # Implicit deny: the evaluator's reason names the responsible layer.
+    reason = decision.reason or "no matching Allow"
+    return f"{who} is DENIED {action} on {resource_arn}: {reason}."
+
+
+def _refs(refs: tuple[StatementRef, ...]) -> str:
+    parts = [f"{r.policy_id}#{r.sid}" for r in refs]
+    return "; ".join(parts) if parts else "an implicit grant"
 
 
 def _describe_edge(edge: PermissionEdge, names: dict[str, str]) -> str:

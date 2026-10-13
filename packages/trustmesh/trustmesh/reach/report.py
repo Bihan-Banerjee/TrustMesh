@@ -79,8 +79,20 @@ def _strip(entry: dict[str, Any]) -> dict[str, Any]:
 def scored_path_to_dict(scored: Any) -> dict[str, Any]:
     """Serialize a ScoredPath. Imported lazily to avoid a risk dependency here."""
 
+    from trustmesh.risk.preconditions import preconditions_for
+
     components = scored.components
+    preconditions = [
+        {
+            "operator": pc.operator,
+            "key": pc.key,
+            "category": pc.category,
+            "attacker_controllable": pc.attacker_controllable,
+        }
+        for pc in preconditions_for(scored.path)
+    ]
     return {
+        "id": scored.path.finding_id(),
         "risk_score": scored.risk_score,
         "severity": scored.severity.value,
         "confidence": scored.confidence,
@@ -98,6 +110,7 @@ def scored_path_to_dict(scored: Any) -> dict[str, Any]:
             "reachable_resource_count": components.reachable_resource_count,
             "max_sensitivity": components.max_sensitivity,
         },
+        "preconditions": preconditions,
         "narrative": scored.narrative,
     }
 

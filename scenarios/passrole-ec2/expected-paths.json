@@ -30,6 +30,11 @@
               "policy_id": "arn:aws:iam::111122223333:user/operator::compute",
               "sid": "LaunchInstances",
               "kind": "inline"
+            },
+            {
+              "policy_id": "arn:aws:iam::111122223333:role/ec2-admin::trust",
+              "sid": "Ec2Service",
+              "kind": "trust"
             }
           ],
           "gating_conditions": []

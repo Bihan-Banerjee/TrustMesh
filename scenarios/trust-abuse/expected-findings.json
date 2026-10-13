@@ -2,6 +2,7 @@
   "environment_id": "trust-abuse",
   "findings": [
     {
+      "id": "tm-3c5cc9de38",
       "risk_score": 90.0,
       "severity": "critical",
       "confidence": 1.0,
@@ -23,6 +24,7 @@
         "reachable_resource_count": 0,
         "max_sensitivity": "none"
       },
+      "preconditions": [],
       "narrative": "dev (user) can escalate to administrative access in 1 step. Step 1: rewrite the trust policy of role deploy-admin and assume it via iam:UpdateAssumeRolePolicy, allowed by statement Sid EditTrust. Result: full administrative access via deploy-admin over account 111122223333."
     }
   ]

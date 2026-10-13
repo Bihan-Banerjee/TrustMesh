@@ -1,17 +1,16 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Icon } from "../lib/icons";
-import { applyTheme } from "../lib/theme";
+import { currentTheme, setTheme, subscribeTheme } from "../lib/theme";
 import type { Theme } from "../lib/theme";
 
 export function ThemeToggle({ className }: { className?: string }) {
-  const [theme, setTheme] = useState<Theme>(
-    () => (document.documentElement.dataset.theme as Theme) || "dark",
-  );
-  const toggle = () => {
-    const next: Theme = theme === "dark" ? "light" : "dark";
-    setTheme(next);
-    applyTheme(next);
-  };
+  const [theme, setThemeState] = useState<Theme>(() => currentTheme());
+
+  // Stay in sync with every other toggle (topbar, landing nav, command palette).
+  useEffect(() => subscribeTheme(setThemeState), []);
+
+  const toggle = () => setTheme(theme === "dark" ? "light" : "dark");
+
   return (
     <button
       className={className ?? "iconbtn"}

@@ -16,19 +16,22 @@ from __future__ import annotations
 
 from collections import defaultdict
 
+from trustmesh.graph.builder import build_graph
+from trustmesh.graph.incremental import rebuild_for_edit
 from trustmesh.ir.edges import PermissionEdge
 from trustmesh.ir.models import Environment
+from trustmesh.reach.analyzer import admin_ids, analyze_graph
 from trustmesh.reach.techniques import technique_by_id
-from trustmesh.remediate.apply import get_statement
+from trustmesh.remediate.apply import apply_edits, get_statement
 from trustmesh.remediate.model import (
     EditKind,
     PolicyEdit,
     Recommendation,
     RemediationPlan,
     RemediationStep,
+    SimulationResult,
 )
-from trustmesh.remediate.simulator import simulate
-from trustmesh.risk import ScoredPath, score_environment
+from trustmesh.risk import ScoredPath, score_paths
 
 
 def recommend(env: Environment, scored: list[ScoredPath]) -> list[Recommendation]:
@@ -57,9 +60,17 @@ def recommend(env: Environment, scored: list[ScoredPath]) -> list[Recommendation
 
 
 def build_plan(env: Environment, weights=None) -> RemediationPlan:  # type: ignore[no-untyped-def]
-    """Greedily select edits that drive escalation paths to zero."""
+    """Greedily select edits that drive escalation paths to zero.
 
-    baseline, scored = score_environment(env, weights)
+    The baseline graph is built once and each candidate edit is simulated by
+    incrementally rebuilding only the edges it changes, so the plan scales to large
+    environments without re-analyzing the whole graph per candidate.
+    """
+
+    base_graph = build_graph(env)
+    baseline = analyze_graph(env, base_graph)
+    admins = admin_ids(env)
+    scored = score_paths(base_graph, env, baseline, admins.__contains__, weights)
     initial = len(baseline.escalation_paths)
     recommendations = recommend(env, scored)
 
@@ -76,15 +87,36 @@ def build_plan(env: Environment, weights=None) -> RemediationPlan:  # type: igno
         key=lambda r: (-r.coverage, r.edit.policy_id, r.edit.sid),
     )
 
+    before_sigs = {p.signature() for p in baseline.escalation_paths}
+    sources_before = len({p.source_id for p in baseline.escalation_paths})
+    sensitive_before = len(baseline.sensitive_access)
+
     steps: list[RemediationStep] = []
     applied: list[PolicyEdit] = []
+    current_env = env
+    current_graph = base_graph
     prev_paths = initial
     for rec in ordered:
-        trial = [*applied, rec.edit]
-        result = simulate(env, trial, baseline=baseline)
-        if result.paths_after < prev_paths:
-            applied = trial
-            prev_paths = result.paths_after
+        trial_env = apply_edits(current_env, [rec.edit])
+        trial_graph = rebuild_for_edit(current_graph, trial_env, rec.edit)
+        after = analyze_graph(trial_env, trial_graph)
+        after_paths = len(after.escalation_paths)
+        if after_paths < prev_paths:
+            applied = [*applied, rec.edit]
+            current_env = trial_env
+            current_graph = trial_graph
+            prev_paths = after_paths
+            after_sigs = {p.signature() for p in after.escalation_paths}
+            result = SimulationResult(
+                edits=tuple(applied),
+                paths_before=initial,
+                paths_after=after_paths,
+                eliminated_signatures=tuple(sorted(before_sigs - after_sigs)),
+                sources_before=sources_before,
+                sources_after=len({p.source_id for p in after.escalation_paths}),
+                sensitive_before=sensitive_before,
+                sensitive_after=len(after.sensitive_access),
+            )
             steps.append(
                 RemediationStep(edit=rec.edit, rationale=rec.rationale, result=result)
             )

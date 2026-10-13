@@ -24,7 +24,7 @@ def test_timeline_endpoint(client: TestClient) -> None:
     assert body["scenario"] == "starter-org"
     paths = [point["escalation_paths"] for point in body["points"]]
     assert paths == sorted(paths)
-    assert paths[-1] == 5
+    assert paths[-1] == 6
 
 
 def test_timeline_unknown_scenario_is_404(client: TestClient) -> None:
