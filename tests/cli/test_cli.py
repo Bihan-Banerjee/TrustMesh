@@ -198,3 +198,62 @@ def test_check_writes_sarif(tmp_path: Path) -> None:
     data = json.loads(out.read_text(encoding="utf-8"))
     assert data["version"] == "2.1.0"
     assert data["runs"][0]["results"]
+
+
+def test_analyze_out_and_explain(tmp_path: Path) -> None:
+    import json
+
+    out = tmp_path / "findings.json"
+    result = runner.invoke(app, ["analyze", str(ENV), "--out", str(out), "--explain"])
+    assert result.exit_code == 0
+    assert "administrative access" in result.stdout
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert data["findings"] and data["findings"][0]["id"].startswith("tm-")
+
+
+def test_report_command() -> None:
+    result = runner.invoke(app, ["report", str(ENV)])
+    assert result.exit_code == 0
+    assert "starter-org" in result.stdout
+
+
+def test_timeline_command() -> None:
+    result = runner.invoke(app, ["timeline", "starter-org"])
+    assert result.exit_code == 0
+
+
+def test_timeline_unknown_scenario_errors() -> None:
+    assert runner.invoke(app, ["timeline", "nope"]).exit_code != 0
+
+
+def test_graph_build_out(tmp_path: Path) -> None:
+    import json
+
+    out = tmp_path / "graph.json"
+    result = runner.invoke(app, ["graph", "build", str(ENV), "--out", str(out)])
+    assert result.exit_code == 0
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert data["nodes"] and data["edges"]
+
+
+def test_remediate_diff_and_out(tmp_path: Path) -> None:
+    import json
+
+    out = tmp_path / "patch.json"
+    result = runner.invoke(app, ["remediate", str(ENV), "--diff", "--out", str(out)])
+    assert result.exit_code == 0
+    assert "reduced from" in result.stdout
+    assert isinstance(json.loads(out.read_text(encoding="utf-8")), list)
+
+
+def test_bad_environment_path_is_clean_error() -> None:
+    result = runner.invoke(app, ["analyze", "does-not-exist.json"])
+    # A clean typer BadParameter (exit 2), not an uncaught exception/crash.
+    assert result.exit_code == 2
+    assert result.exception is None or isinstance(result.exception, SystemExit)
+
+
+def test_monitor_reports_no_drift_when_identical() -> None:
+    result = runner.invoke(app, ["monitor", str(ENV), "--against", str(ENV)])
+    assert result.exit_code == 0
+    assert "No new escalation paths" in result.stdout

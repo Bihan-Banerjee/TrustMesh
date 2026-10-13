@@ -57,7 +57,13 @@ class _Affected:
 def _classify(edit: PolicyEdit, env: Environment) -> _Affected:
     pid = edit.policy_id
     if pid.endswith(_TRUST_SUFFIX):
-        return _Affected(_Kind.TRUST, role_id=pid[: -len(_TRUST_SUFFIX)])
+        role_id = pid[: -len(_TRUST_SUFFIX)]
+        role = env.identity_by_id(role_id)
+        # Only treat it as a trust edit when the id really is a role; otherwise it
+        # is an inline policy that happens to be named "trust". Check the type, not
+        # the current trust statements, since an edit may have emptied them.
+        if role is not None and role.type is IdentityType.ROLE:
+            return _Affected(_Kind.TRUST, role_id=role_id)
 
     for resource in env.resources:
         if resource.resource_policy_id == pid:

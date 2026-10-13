@@ -74,6 +74,9 @@ def test_webhook_notifier_posts_json(monkeypatch) -> None:  # type: ignore[no-un
             def __exit__(self, *a):  # type: ignore[no-untyped-def]
                 return False
 
+            def read(self):  # type: ignore[no-untyped-def]
+                return b""
+
         return _Resp()
 
     monkeypatch.setattr("trustmesh.monitor.notify.request.urlopen", fake_urlopen)

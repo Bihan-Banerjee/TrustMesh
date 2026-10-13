@@ -129,10 +129,9 @@ def evaluate(
     if same_account:
         primary = identity_allow or resource_allow
     else:
-        # Cross-account: both identity and resource must allow.
-        primary = identity_allow if resource_allow else None
-        if primary is not None and resource_allow is None:
-            primary = None
+        # Cross-account: both an identity-based and a resource-based allow are
+        # required, so a missing one on either side denies.
+        primary = identity_allow if (identity_allow and resource_allow) else None
 
     if primary is None:
         return Decision(

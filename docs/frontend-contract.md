@@ -59,6 +59,7 @@ GraphNode {
     label: string
     kind: "identity" | "resource"
     type?, service?, sensitivity?, account?, externally_assumable?: string
+    external?: string               // "true" for external-account / public principal nodes
   }
 }
 
@@ -70,11 +71,18 @@ GraphEdge {
     verb: string                    // can-assume, can-attach-policy-to, can-access, ...
     action: string                  // the IAM action that granted the edge
     confidence: string
+    cross_account?: boolean         // endpoints are in different accounts
     granted_by: StatementRef[]      // { policy_id, sid, kind }
     gating_conditions: string[]     // unproven/unsupported conditions on the edge
   }
 }
 ```
+
+For very large graphs the backend also exposes a bounded, summarized view at
+`GET {api}/environments/{env}/graph/tile?focus=&radius=&limit=`: the escalation
+nodes and their neighborhood are kept, the rest collapse into `kind: "summary"`
+super-nodes, and a `meta` block reports what was shown and collapsed. The frontend
+mirrors this (`frontend/src/lib/tiling.ts`) and tiles client-side above 1,500 nodes.
 
 ### findings (`Finding[]`)
 
@@ -82,6 +90,7 @@ Each escalation path, already scored and explained by the backend:
 
 ```
 Finding {
+  id: string                        // stable "tm-xxxxxxxxxx" handle (also for `trustmesh explain`)
   risk_score: number
   severity: "critical" | "high" | "medium" | "low"
   confidence: number
@@ -95,6 +104,10 @@ Finding {
     reachable_resource_count: number
     max_sensitivity: string
   }
+  preconditions?: {                 // unproven conditions gating the path
+    operator, key, category: string
+    attacker_controllable: boolean
+  }[]
 }
 ```
 
@@ -170,6 +183,12 @@ stops being a tool and becomes a mockup.
 - Loading and error states: the app renders a plain message while the report loads and a
   readable failure message (including the failed URL) if the fetch fails.
 
+The current console also adds (a redesign may keep or drop these): a command palette
+(`Ctrl`/`Cmd`+K) to jump views, export, toggle theme, or jump to a finding; group-by
+source/technique clustering in the findings view; a step-by-step replay of the active
+path in the 3D view, showing the governing statement at each hop; a toast/notification
+system; and light/dark themes.
+
 ## 5. Helpers to carry over
 
 Two small pure functions in `types.ts` that any UI needs:
@@ -195,11 +214,15 @@ loads by default; replace them to change what the no-backend demo shows. They ho
 full Report / Timeline shape above, which is what `reporting.build_report` produces (not
 the findings-only JSON that `trustmesh analyze -o` writes).
 
-To render a fresh report bundle for any scenario without the API:
+Regenerate both offline bundles (and keep them consistent with the engine) with:
 
 ```
-.venv\Scripts\python -c "import json; from trustmesh.ingest.fixture import load_environment; from trustmesh.reporting import build_report; print(json.dumps(build_report(load_environment('scenarios/<name>/environment.json')), indent=2))" > sample.json
+.venv\Scripts\python scripts/regen_bundles.py
 ```
+
+This writes `frontend/public/sample.json` (the starter-org report) and
+`timeline.json` from the same `reporting.build_report` the API serves. The scenario
+golden files are regenerated separately with `scripts/regen_goldens.py`.
 
 Or serve it live from the API and let the UI fetch it:
 

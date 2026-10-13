@@ -41,10 +41,29 @@ and remediable privilege-escalation findings.
   resources, with each edge carrying the exact statement ids that granted it.
 - Reachability engine: multi-source traversal plus declarative technique
   matchers that recognize published escalation patterns and toxic combinations.
-- Risk and explainability: composite score plus a deterministic narrative built
-  from edge provenance.
+  The graph builder also models cross-account and public exposure (trust and
+  resource policies that name another account's root or `*` become external nodes
+  and edges), service-trust-aware PassRole-plus-compute run-as, and per-principal
+  request context so `aws:PrincipalOrgID`-style conditions resolve.
+- Risk and explainability: composite score, an exploitability-weighted confidence
+  score (`risk/preconditions.py` classifies unproven conditions), a deterministic
+  narrative built from edge provenance, and `narrate_decision` behind the `why`
+  command.
 - Remediation simulator: proposes a concrete policy change, applies it to a copy
   of the graph, re-runs reachability, and reports the measured before and after.
+  The what-if is incremental (`graph/incremental.py` rebuilds only the edges an
+  edit changes, proved equivalent to a full rebuild), and `remediate/pull_request.py`
+  packages a plan as a PR body, diff, and patch.
+- Scale: `graph/tiling.py` returns a bounded, summarized subgraph (around a focus
+  node or the escalation-relevant core) so the UI never loads the whole graph; the
+  frontend mirrors it.
+- Multi-cloud: `trustmesh.azure` evaluates Azure RBAC with its own semantics
+  (NotActions subtraction, scope inheritance) and feeds the shared reachability and
+  scoring; `ingest/gcp.py` maps GCP IAM structurally.
+- Pipeline and operations: `formats/sarif.py` emits SARIF for the `check` CI gate,
+  `monitor/` detects attack-surface drift and notifies (console or webhook),
+  `validate/` reconciles against AWS Access Analyzer and last-accessed data, and the
+  API authenticates by API key with per-tenant isolation of environments and runs.
 
 ## Why a Rust core with a Python fallback
 

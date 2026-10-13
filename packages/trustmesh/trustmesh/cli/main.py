@@ -492,29 +492,29 @@ def monitor(
 ) -> None:
     """Detect attack-surface drift versus a previous capture and alert on new paths."""
 
-    from trustmesh.monitor import (
-        ConsoleNotifier,
-        WebhookNotifier,
-        monitor_environment,
-    )
+    from trustmesh.monitor import ConsoleNotifier, WebhookNotifier, detect_drift
 
     baseline = load_environment(against)
     current = load_environment(environment)
 
-    console_notifier = ConsoleNotifier()
-    notifiers: list[object] = [console_notifier]
-    if webhook:
-        notifiers.append(WebhookNotifier(webhook))
-
-    alert = monitor_environment(baseline, current, notifiers)
+    alert = detect_drift(baseline, current)
 
     console.print(
         f"{alert.total_paths} escalation paths in {current.environment_id}; "
         f"{len(alert.new_paths)} new, {len(alert.resolved_path_ids)} resolved."
     )
     if alert.has_new:
+        console_notifier = ConsoleNotifier()
+        console_notifier.notify(alert)
         for line in console_notifier.messages:
             console.print(line)
+        # Webhook delivery is best-effort: a failure must not mask the finding.
+        if webhook:
+            try:
+                WebhookNotifier(webhook).notify(alert)
+                console.print("[dim]alert delivered to webhook[/dim]")
+            except Exception as exc:
+                console.print(f"[yellow]webhook delivery failed: {exc}[/yellow]")
     else:
         console.print(
             "[green]No new escalation paths; surface is stable or reduced.[/green]"

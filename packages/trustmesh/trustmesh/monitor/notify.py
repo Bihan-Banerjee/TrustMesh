@@ -65,4 +65,5 @@ class WebhookNotifier:
             method="POST",
         )
         # The URL is supplied by the user via the monitor command, by design.
-        request.urlopen(req, timeout=self.timeout)
+        with request.urlopen(req, timeout=self.timeout) as response:
+            response.read()

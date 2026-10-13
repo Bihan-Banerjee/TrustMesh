@@ -3,10 +3,10 @@
 [![CI](https://github.com/Bihan-Banerjee/TrustMesh/actions/workflows/ci.yml/badge.svg)](https://github.com/Bihan-Banerjee/TrustMesh/actions/workflows/ci.yml)
 
 Graph-based cloud IAM privilege-escalation analyzer. TrustMesh ingests AWS IAM
-configuration, models identities and resources as a graph, evaluates AWS policy
-semantics correctly, and finds privilege-escalation paths: chains of permissions
-that let a low-privilege identity reach a sensitive resource or escalate to
-administrator. For every path it produces a risk score, a plain-language
+configuration (and Azure RBAC), models identities and resources as a graph,
+evaluates policy semantics correctly, and finds privilege-escalation paths: chains
+of permissions that let a low-privilege identity reach a sensitive resource or
+escalate to administrator. For every path it produces a risk score, a plain-language
 explanation traced to the exact policy statements, and a remediation whose effect
 it measures by re-running the analysis.
 
@@ -21,36 +21,57 @@ it measures by re-running the analysis.
   `NotAction` expansion, and a full set of condition operators (string, ARN,
   numeric, IP/CIDR, date, `Null`, `IfExists`, and `ForAllValues`/`ForAnyValue`).
   Anything unsupported is surfaced as a conditional edge, never silently dropped.
-- **Native performance core.** The hot path (IAM action and ARN matching) is a
-  Rust extension (`trustmesh_core`, PyO3) with a pure-Python reference behind the
-  same interface. A property-based conformance test proves they never disagree,
-  so the native build is always optional.
+- **Cross-account and external exposure.** Trust and resource policies that name
+  another account's root or the public become real inbound edges and external
+  nodes, so an outside account that can assume an in-account admin role, or a
+  bucket exposed publicly, shows up as a finding. Trusts gated on
+  `aws:PrincipalOrgID` resolve against per-principal org context.
+- **Multi-cloud.** Azure RBAC is evaluated with its real semantics (NotActions
+  subtraction, scope inheritance) and its primary escalation vectors
+  (role-assignment-write to self-grant Owner, and managed-identity run-as), reusing
+  the same reachability, scoring, and narrative engine as AWS.
+- **Native performance core.** The hot path (IAM action and ARN matching) is a Rust
+  extension (`trustmesh_core`, PyO3) with a pure-Python reference behind the same
+  interface. A property-based conformance test proves they never disagree, so the
+  native build is always optional.
 - **Real attack paths.** Reachability traversal plus a library of **16 published
-  AWS escalation techniques** (the Rhino Security Labs catalog), detecting toxic
-  combinations, not just single over-permissive statements.
+  AWS escalation techniques** (the Rhino Security Labs catalog), service-trust-aware
+  PassRole-plus-compute chains, and exploit-precondition analysis that weighs each
+  path by how reachable it actually is.
 - **Explainable and actionable.** Composite risk scoring (blast radius, target
-  sensitivity, ease, external exposure) with a separate confidence score, a
-  deterministic narrative for every path, and a remediation simulator that emits
-  a JSON patch and a unified diff and proves the fix.
-- **Production-shaped.** FastAPI service with async job processing, SQLite or
-  Postgres persistence, structured logging, Prometheus metrics, Docker and a Helm
-  chart.
-- **A demo you remember.** A React + WebGL frontend: a Sigma.js graph explorer, a
-  react-three-fiber 3D attack-path view, a dashboard with a before/after
-  remediation toggle, and a time-travel timeline of the attack surface.
+  sensitivity, ease, external exposure) with an exploitability-weighted confidence
+  score, a deterministic narrative and a `why` explainer for any request, a
+  remediation simulator that proves the fix, and pull-request-ready remediation
+  artifacts.
+- **Scales.** Incremental what-if (a remediation edit rebuilds only the edges it
+  changes, proved equivalent to a full rebuild), a server-side and client-side
+  tiled/summarized graph for very large environments, and benchmarks that chart
+  native-vs-Python and full-vs-incremental.
+- **Production-shaped.** FastAPI service with API-key auth and per-tenant isolation,
+  async job processing, SQLite or Postgres persistence, structured logging,
+  Prometheus metrics, Docker and a Helm chart.
+- **Ships into your pipeline.** A `check` CI policy gate that fails a build on new
+  or high-severity paths and emits SARIF for GitHub code scanning; continuous
+  monitoring that alerts (console or webhook) when the attack surface drifts; and
+  cross-validation against AWS Access Analyzer and last-accessed data.
+- **A demo you remember.** A React + WebGL frontend: a Sigma.js graph explorer with
+  tiling, a react-three-fiber 3D attack-path view with a step-by-step replay, a
+  command palette, grouped findings, a dashboard with a before/after remediation
+  toggle, and a time-travel timeline of the attack surface.
 
 ## Measured results
 
 | Metric | Value |
 | --- | --- |
-| Native matcher throughput vs. Python reference | ~4.4x (2.0M vs. 0.47M matches/sec) |
-| Full analysis, 10,000 identities | ~3.6s |
-| Full analysis, 100,000 identities | ~100s |
-| Escalation techniques modeled | 16 |
-| Remediation on the demo org | 5 escalation paths to 0 (100%) with 3 targeted edits |
-| Tests | 127 (pytest + Hypothesis + Rust) |
+| Native matcher throughput vs. Python reference | ~4.9x |
+| What-if: incremental rebuild vs. full re-analysis | ~2x faster |
+| Full analysis scales roughly linearly in environment size | see `benchmarks/` |
+| Escalation techniques modeled | 16 AWS + Azure vectors |
+| Remediation on the demo org | 6 escalation paths to 0 (100%) with 4 targeted edits |
+| Tests | 218 (pytest + Hypothesis + Rust) |
 
-(Reproduce with `python benchmarks/run.py` and `pwsh scripts/demo.ps1`.)
+Reproduce with `python benchmarks/run.py` (writes `matcher.png`, `scale.png`,
+`whatif.png`) and `pwsh scripts/demo.ps1`.
 
 ## The UI
 
@@ -68,6 +89,10 @@ Generate the screenshots below with `node scripts/capture_screenshots.mjs`
 | Remediation dashboard | Timeline |
 | --- | --- |
 | ![dashboard](docs/screenshots/dashboard.png) | ![timeline](docs/screenshots/timeline.png) |
+
+The console also has a command palette (`Ctrl`/`Cmd`+K), group-by-source/technique
+clustering in the findings view, a step-by-step replay of any attack path in 3D,
+and light/dark themes.
 
 ## Quick start
 
@@ -103,31 +128,68 @@ with `http://localhost:5173/?api=http://localhost:8000&env=starter-org`.
 ## CLI
 
 ```
-trustmesh scenarios list | emit          # the built-in CTF scenario library
-trustmesh analyze  <env.json> --explain  # find, score, and explain escalation paths
-trustmesh remediate <env.json> --diff    # recommend fixes and measure the effect
-trustmesh timeline <scenario>            # attack-surface drift over time
-trustmesh report   <env.json> [--llm]    # plain-language stakeholder report
+trustmesh scenarios list | emit             # the built-in CTF scenario library
+trustmesh analyze  <env.json> --explain     # find, score, and explain escalation paths
+trustmesh explain  <env.json> <finding-id>  # full step-by-step provenance of one finding
+trustmesh why      <env.json> <principal> <action> [resource]
+                                            # is it allowed or denied, and which rule decides
+trustmesh remediate <env.json> --diff       # recommend fixes and measure the effect
+trustmesh remediate <env.json> --pr out/    # PR body + diff + patch, applied by nobody
+trustmesh check    <env.json> [--baseline <prev.json>] [--fail-on critical] [--sarif out.sarif]
+                                            # CI policy gate, exits non-zero on new/high findings
+trustmesh monitor  <env.json> --against <prev.json> [--webhook URL]
+                                            # alert on attack-surface drift
+trustmesh validate <env.json> --access-analyzer aa.json --last-accessed advisor.json
+                                            # cross-check vs AWS's own signals
+trustmesh azure    <export.json> --explain  # analyze an Azure RBAC export
+trustmesh timeline <scenario>               # attack-surface drift over time
+trustmesh report   <env.json> [--llm]       # plain-language stakeholder report
 trustmesh graph build <env.json> -o g.json
-trustmesh serve                          # the HTTP API
+trustmesh serve                             # the HTTP API
 ```
+
+## HTTP API
+
+```
+POST /environments                         store an environment
+GET  /environments                         list this tenant's environments
+GET  /environments/{id}                    metadata
+POST /environments/{id}/analyze            queue analysis, poll GET /runs/{id}
+POST /environments/{id}/jobs               queue analyze|graph|report off the request path
+GET  /environments/{id}/graph              the full graphology graph
+GET  /environments/{id}/graph/tile         a bounded, summarized graph (focus/radius/limit)
+GET  /environments/{id}/report             graph + findings + remediation bundle
+POST /environments/{id}/remediate          build a remediation plan
+GET  /timelines/{scenario}                 attack-surface history
+GET  /metrics  /healthz                    Prometheus metrics, liveness
+```
+
+Auth and multi-tenancy are environment-driven: set `TRUSTMESH_API_KEY` for a single
+shared key, or `TRUSTMESH_API_KEYS=key1:tenantA,key2:tenantB` to scope every
+environment and run per tenant so one tenant can never see another's. Also
+`TRUSTMESH_MAX_BODY_BYTES`, `TRUSTMESH_RATE_LIMIT`, `TRUSTMESH_RATE_WINDOW`,
+`TRUSTMESH_MAX_ENTITIES`.
 
 ## Layout
 
 ```
 packages/core        Rust extension (PyO3): IAM action/ARN matching
 packages/trustmesh   Python package
-  ir/ ingest/        canonical schema, fixtures, synthetic generator, live AWS
+  ir/ ingest/        canonical schema, fixtures, synthetic generator, live AWS, Azure/GCP
   policy/            evaluator, condition engine, action catalog, matching seam
-  graph/ reach/      graph builder, reachability, technique library
-  risk/ narrative/   scoring, confidence, deterministic + LLM explanations
-  remediate/         recommender, what-if simulator, diff artifacts
+  graph/ reach/      graph builder, incremental rebuild, tiling, reachability, techniques
+  risk/ narrative/   scoring, confidence, preconditions, deterministic + LLM explanations
+  remediate/         recommender, what-if simulator, diff + pull-request artifacts
+  azure/             Azure RBAC evaluation and escalation detection
+  validate/          Access Analyzer reconciliation, last-accessed analysis
+  monitor/           attack-surface drift detection and notifiers
+  formats/           SARIF output
   snapshots/         temporal drift and the attack-surface timeline
-  api/ worker/ store/ obs/   FastAPI, async jobs, persistence, observability
+  api/ worker/ store/ obs/   FastAPI, async jobs, tenant-scoped persistence, observability
 frontend             React + Vite + Sigma.js + react-three-fiber
 infra                Terraform vulnerable org, Docker, Helm
 scenarios            CTF scenarios with golden verified paths
-benchmarks           scale and matcher benchmarks
+benchmarks           scale, matcher, and what-if benchmarks
 docs                 architecture and evaluation-logic notes
 ```
 
@@ -137,29 +199,34 @@ For a complete, plain-language plus technical explanation of the whole project
 (aim, scope, every technology and why, limitations, and roadmap), see
 [docs/PROJECT.md](docs/PROJECT.md). See [docs/architecture.md](docs/architecture.md)
 for the component walkthrough and [docs/evaluation-logic.md](docs/evaluation-logic.md)
-for exactly which AWS policy semantics are supported. The reachability model treats administrative access as
-terminal, follows control-gaining edges (assume, run-as, mint-credential,
-rewrite-trust) to grow an attacker's controlled set, and flags a path when it
-reaches an admin-equivalent identity or grants admin to a principal it already
-controls. Every edge carries the statement ids that permitted it, which is what
-makes the findings explainable and the remediations exact.
+for exactly which AWS policy semantics are supported. The reachability model treats
+administrative access as terminal, follows control-gaining edges (assume, run-as,
+mint-credential, rewrite-trust) to grow an attacker's controlled set, and flags a
+path when it reaches an admin-equivalent identity or grants admin to a principal it
+already controls. Every edge carries the statement ids that permitted it, which is
+what makes the findings explainable and the remediations exact.
 
 ## Resume bullets
 
-- Engineered a graph-based AWS IAM privilege-escalation analyzer that parses
-  policy semantics (wildcards, `NotAction`, conditions, deny precedence,
-  boundaries, SCPs) and models identities and resources as a graph to detect
-  toxic permission combinations across 16 published escalation techniques.
+- Engineered a graph-based AWS and Azure IAM privilege-escalation analyzer that
+  evaluates policy semantics correctly (wildcards, `NotAction`/NotActions, conditions
+  with per-principal org context, deny precedence, boundaries, SCPs, cross-account
+  and public exposure) and detects toxic permission combinations across 16 published
+  AWS escalation techniques plus Azure RBAC vectors.
 - Built an explainable risk-scoring and least-privilege remediation engine with a
-  what-if simulator that measured a reduction of escalation paths from 5 to 0
-  (100%) on the demo environment via 3 targeted, provenance-backed policy edits.
+  what-if simulator that measured a reduction of escalation paths from 6 to 0 (100%)
+  on the demo environment via 4 targeted, provenance-backed edits, with incremental
+  re-analysis proved equivalent to a full rebuild.
 - Implemented the performance-critical matcher as a Rust/PyO3 extension with a
-  property-tested pure-Python reference, reaching ~4.4x throughput and analyzing a
-  100,000-identity environment in about 100 seconds; shipped a FastAPI service
-  with async jobs, Prometheus observability, and a Docker/Helm deployment.
-- Delivered a React WebGL frontend (Sigma.js graph explorer, react-three-fiber 3D
-  attack path, remediation dashboard, and a temporal drift timeline) over a
-  127-test, strictly typed codebase.
+  property-tested pure-Python reference (~4.9x throughput), plus a tiled/summarized
+  graph and incremental what-if so the tool scales; shipped a FastAPI service with
+  API-key auth, per-tenant isolation, async jobs, and Prometheus observability.
+- Made it pipeline-ready: a CI policy gate emitting SARIF for GitHub code scanning,
+  continuous drift monitoring with webhook alerts, and cross-validation against AWS
+  Access Analyzer and last-accessed data, over a 218-test, strictly typed codebase.
+- Delivered a React WebGL frontend (Sigma.js explorer with graph tiling, a
+  react-three-fiber 3D attack-path replay, a command palette, grouped findings, a
+  remediation dashboard, and a temporal drift timeline).
 
 ## License
 

@@ -197,40 +197,32 @@ def _add_managed_identity_runas(
         )
 
 
+def _analyze(
+    export: dict[str, Any],
+) -> tuple[Environment, IdentityGraph, AnalysisResult, set[str]]:
+    model = parse_azure_export(export)
+    env = _ir_env(model)
+    graph, admin = build_azure_graph(model)
+    result = AnalysisResult(
+        environment_id=env.environment_id,
+        escalation_paths=find_escalation_paths(graph, admin.__contains__),
+        sensitive_access=find_sensitive_access(graph, admin.__contains__),
+    )
+    return env, graph, result, admin
+
+
 def analyze_azure(
     export: dict[str, Any],
 ) -> tuple[Environment, IdentityGraph, AnalysisResult]:
     """Parse and analyze an Azure export; returns the IR env, graph, and result."""
 
-    model = parse_azure_export(export)
-    env = _ir_env(model)
-    graph, admin = build_azure_graph(model)
-
-    def is_admin(node_id: str) -> bool:
-        return node_id in admin
-
-    result = AnalysisResult(
-        environment_id=env.environment_id,
-        escalation_paths=find_escalation_paths(graph, is_admin),
-        sensitive_access=find_sensitive_access(graph, is_admin),
-    )
+    env, graph, result, _ = _analyze(export)
     return env, graph, result
 
 
 def score_azure(export: dict[str, Any]) -> tuple[AnalysisResult, list[ScoredPath]]:
     """Analyze and score an Azure export, returning results ranked most-severe first."""
 
-    model = parse_azure_export(export)
-    env = _ir_env(model)
-    graph, admin = build_azure_graph(model)
-
-    def is_admin(node_id: str) -> bool:
-        return node_id in admin
-
-    result = AnalysisResult(
-        environment_id=env.environment_id,
-        escalation_paths=find_escalation_paths(graph, is_admin),
-        sensitive_access=find_sensitive_access(graph, is_admin),
-    )
-    scored = score_paths(graph, env, result, is_admin)
+    env, graph, result, admin = _analyze(export)
+    scored = score_paths(graph, env, result, admin.__contains__)
     return result, scored

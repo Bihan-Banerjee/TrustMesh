@@ -5,8 +5,7 @@ it does not understand. Anything unsupported is surfaced (an edge marked
 conditional, or a documented gap), never dropped. This page tracks the exact
 coverage so findings can be trusted and their limits stated plainly.
 
-This is a living document. Phase 1 implemented the evaluator; the tables below
-now record what actually ships.
+This is a living document; the tables below record what actually ships.
 
 ## Evaluation order
 
@@ -14,11 +13,36 @@ TrustMesh follows AWS's documented order:
 
 1. Explicit `Deny` in any applicable policy wins over everything else.
 2. Otherwise, access requires an `Allow` in an identity-based policy, or in a
-   resource-based policy naming the principal, combined per AWS rules.
+   resource-based policy naming the principal. Same-account requests need either;
+   cross-account requests need both an identity-based and a resource-based allow.
 3. Permission boundaries and service control policies (SCPs) can only remove
    access, never add it.
 4. `Condition` blocks gate a statement; an unprovable condition downgrades an
    edge to conditional rather than granting or dropping it.
+
+## Request context
+
+Each principal is evaluated with its own context, so principal-keyed conditions
+resolve instead of being left unproven:
+
+| Context key | Source |
+| --- | --- |
+| `aws:PrincipalAccount` | the principal's account |
+| `aws:PrincipalArn` | the principal's id |
+| `aws:PrincipalOrgID` | the account's org id, when the environment records one |
+| `aws:PrincipalIsAWSService` | `false` for modeled principals |
+
+A cross-account trust gated on `aws:PrincipalOrgID` therefore evaluates to a proven
+edge for an in-org principal and is blocked for an out-of-org one.
+
+## Cross-account and public exposure
+
+Trust and resource policies that name another account's root, an external principal,
+or the public (`*`) create external principal nodes with the corresponding
+`can-assume` / `can-access` edge, so cross-account and public attack surface appears
+as a real finding rather than being invisible. A `can-run-as` edge (PassRole plus a
+compute-creation action) is only drawn when the passed role's trust policy actually
+trusts the relevant compute service principal.
 
 ## Action and resource matching
 
@@ -37,7 +61,7 @@ TrustMesh follows AWS's documented order:
 | --- | --- |
 | `StringEquals` / `StringLike` / `StringNotEquals` / `StringEqualsIgnoreCase` | supported |
 | `ArnLike` / `ArnEquals` / `ArnNotLike` / `ArnNotEquals` | supported |
-| `Bool` | supported |
+| `Bool` / `BinaryEquals` | supported |
 | `Numeric*` (Equals, LessThan, GreaterThan, and equals/negation variants) | supported |
 | `IpAddress` / `NotIpAddress` (CIDR) | supported |
 | `Date*` (Equals, LessThan, GreaterThan, and their variants) | supported |
@@ -46,16 +70,35 @@ TrustMesh follows AWS's documented order:
 | Set qualifiers (`ForAllValues:`, `ForAnyValue:`) | supported |
 | Any other operator | reported as unsupported (edge marked conditional, never dropped) |
 
-When a condition key's value is not present in the analysis request context (the
-common case, since analysis has no live request), the condition is reported as
-unproven and the edge is marked conditional rather than being asserted or
-dropped.
+When a condition key's value is not present in the analysis request context, the
+condition is reported as unproven and the edge is marked conditional rather than
+being asserted or dropped.
+
+## Exploit preconditions
+
+Unproven conditions that gate a path are classified by how reachable they make it
+(`risk/preconditions.py`). A condition an attacker can satisfy from their own
+position (a spoofable client attribute, a request tag, plain HTTPS) barely dents
+confidence; a real barrier (MFA, a shared `sts:ExternalId`, a source-IP allow list,
+an unresolved org boundary) cuts it hard. Each finding carries its preconditions so
+a reviewer sees what stands between the attacker and the path.
 
 ## Principal types
 
 | Principal | Status |
 | --- | --- |
-| `AWS` account root and ARNs | supported in ingestion |
-| `Service` (for example `lambda.amazonaws.com`) | supported in ingestion |
-| `Federated` | supported in ingestion, evaluation planned Phase 1 |
-| Wildcard `"*"` principal | supported, flagged as external exposure |
+| `AWS` account root and ARNs | supported |
+| `Service` (for example `lambda.amazonaws.com`) | supported (gates run-as) |
+| `Federated` | supported in ingestion |
+| Wildcard `"*"` principal | supported, flagged as public/external exposure |
+| External account root (another account's `:root`) | supported, external node + edge |
+
+## Azure RBAC
+
+Azure is evaluated with its own semantics (`trustmesh.azure`), because its model
+differs from AWS in two ways that matter: `NotActions` subtract from `Actions`
+(this is what separates Contributor from Owner), and scope is hierarchical (an
+assignment at a subscription applies to every resource group and resource beneath
+it). The two primary escalation vectors are detected: writing role assignments to
+self-grant Owner, and assigning a privileged managed identity to compute to run as
+it. Findings flow through the same reachability, scoring, and narrative as AWS.

@@ -85,3 +85,59 @@ def test_incremental_matches_full_on_generated_env() -> None:
     # A handful of edits is enough to exercise the incremental path at scale.
     for rec in recommendations[:10]:
         _check_edit(env, rec.edit)
+
+
+def test_inline_policy_named_trust_is_not_misclassified() -> None:
+    # An inline policy on a USER whose name is "trust" has a policy id ending in
+    # ::trust, but it is an identity edit, not a role-trust edit.
+    from trustmesh.ingest.aws import parse_policy_document
+    from trustmesh.ir.models import (
+        Account,
+        Environment,
+        Identity,
+        IdentityType,
+        InlinePolicy,
+        Policy,
+        PolicyKind,
+    )
+
+    user = "arn:aws:iam::111122223333:user/u"
+    admin_policy: Policy = parse_policy_document(
+        {"Statement": [{"Sid": "A", "Effect": "Allow", "Action": "*", "Resource": "*"}]},
+        policy_id="arn:aws:iam::aws:policy/AdministratorAccess",
+        name="AdministratorAccess",
+        kind=PolicyKind.MANAGED,
+    )
+    inline = InlinePolicy(
+        name="trust",
+        statements=parse_policy_document(
+            {
+                "Statement": [
+                    {
+                        "Sid": "Self",
+                        "Effect": "Allow",
+                        "Action": "iam:AttachUserPolicy",
+                        "Resource": user,
+                    }
+                ]
+            },
+            policy_id=f"{user}::trust",
+            name="trust",
+            kind=PolicyKind.INLINE,
+        ).statements,
+    )
+    env = Environment(
+        environment_id="inline-trust",
+        accounts=[Account(account_id="111122223333")],
+        identities=[
+            Identity(
+                identity_id=user,
+                name="u",
+                type=IdentityType.USER,
+                account="111122223333",
+                inline_policies=[inline],
+            )
+        ],
+        policies={admin_policy.policy_id: admin_policy},
+    )
+    _check_edit(env, PolicyEdit(EditKind.REMOVE_STATEMENT, f"{user}::trust", "Self"))

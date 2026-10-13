@@ -317,7 +317,7 @@ consumes exactly the `/report` and `/timelines` payloads documented in
 | react-three-fiber + three.js + drei | 3D rendering for the web | The 3D topology and attack-path views; lazy-loaded so the initial page stays light |
 | react-router (HashRouter) | Client-side routing | Separates the landing page from the console and works from any static or offline host |
 | Anthropic SDK (Claude) | An API for a large language model | Optional plain-language stakeholder summaries, strictly grounded and behind a flag |
-| GitHub Actions | Continuous integration | Runs lint, type-check, tests, and a benchmark on every push |
+| GitHub Actions | Continuous integration | Runs lint, type-check, tests, a benchmark, the SARIF policy gate, and accessibility and Lighthouse checks on every push |
 
 ---
 
@@ -415,7 +415,9 @@ consumes exactly the `/report` and `/timelines` payloads documented in
   in behaviour is caught immediately.
 - Type checking (mypy strict) and linting (ruff) on the whole package, plus
   TypeScript strict mode and a production build for the frontend.
-- The full suite currently has 127 passing tests. See
+- The full suite currently has 218 passing tests, including an edge-case suite that
+  runs empty and degenerate inputs through the whole pipeline, and a conformance test
+  that proves incremental what-if matches a full rebuild. See
   `docs/frontend-contract.md` for the UI data contract and the memory note
   "TrustMesh verification commands" for the exact check suite.
 
@@ -423,23 +425,32 @@ consumes exactly the `/report` and `/timelines` payloads documented in
 
 ## Security hardening and CI (current state)
 
-The HTTP API has optional edge protections in ``api/security.py``: a shared API key
-(``TRUSTMESH_API_KEY``), a request body-size limit, and a per-IP sliding-window rate
-limit, plus an identity+resource cap on submitted environments. Expensive graph and
+The HTTP API has optional edge protections in ``api/security.py``: API-key auth with
+per-tenant scoping (``TRUSTMESH_API_KEYS=key:tenant,...``, or ``TRUSTMESH_API_KEY``
+for a single key), a request body-size limit, and a per-IP sliding-window rate limit,
+plus an identity+resource cap on submitted environments. Every environment and run is
+scoped to its tenant, so one tenant can never read another's. Expensive graph and
 report builds can be run off the request path via ``POST /environments/{id}/jobs``
-and polled, for very large environments. CI runs lint, type-check, the full test
-suite, a benchmark smoke run (whose charts are uploaded as an artifact), an axe
+and polled, for very large environments.
+
+The tool also ships into a pipeline: ``trustmesh check`` is a CI policy gate that
+fails on new or high-severity escalation paths and emits SARIF
+(``trustmesh.formats``) for GitHub code scanning; ``trustmesh monitor`` detects
+attack-surface drift and alerts (console or webhook); and ``trustmesh validate``
+cross-checks findings against AWS Access Analyzer and last-accessed data.
+
+CI runs lint, type-check, the full test suite, a benchmark smoke run (whose charts
+are uploaded as an artifact), the policy gate (uploading its SARIF), an axe
 accessibility check (``scripts/a11y-check.mjs``), and a Lighthouse budget
 (``.lighthouserc.json``).
 
 ## What could be added next
 
-Mutual TLS termination at a gateway and per-key (not per-IP) rate limiting;
-expanding the Azure and GCP ingestors from structural mapping to real per-cloud
-evaluation semantics; true server-side pagination for very large findings lists;
-an even larger action catalogue; OpenTelemetry traces and a Grafana dashboard; and
-tightening the Lighthouse performance budget once the landing animations are
-profiled.
+Mutual TLS termination at a gateway and per-key (not per-IP) rate limiting; real GCP
+evaluation semantics (Azure is now evaluated natively); Azure data-plane actions and
+deny assignments; graph caching so repeated tile requests on a large environment do
+not rebuild; OpenTelemetry traces and a Grafana dashboard; and generating a real
+GitHub pull request from ``remediate --pr`` rather than the on-disk artifacts.
 
 ---
 
