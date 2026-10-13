@@ -25,11 +25,27 @@ import time
 from pathlib import Path
 from typing import Any
 
+from trustmesh.graph.builder import build_graph
 from trustmesh.ingest.generator import generate_environment
 from trustmesh.policy import matching
 from trustmesh.reach import analyze
+from trustmesh.remediate import recommend, simulate
+from trustmesh.risk import score_environment
 
 HERE = Path(__file__).resolve().parent
+
+
+def _force_python_matcher() -> tuple[Any, Any]:
+    """Swap in the pure-Python matcher, returning the state to restore."""
+
+    saved = (matching._wildcard_match, matching._expand_matches)
+    matching._wildcard_match = matching.py_wildcard_match
+    matching._expand_matches = matching.py_expand_matches
+    return saved
+
+
+def _restore_matcher(saved: tuple[Any, Any]) -> None:
+    matching._wildcard_match, matching._expand_matches = saved
 
 
 def bench_matcher(ops: int) -> dict[str, Any]:
@@ -68,22 +84,82 @@ def _time_matcher(pairs: list[tuple[str, str]], fn: Any) -> float:
 
 
 def bench_scale(sizes: list[int]) -> list[dict[str, Any]]:
+    """Analysis time vs size, native core versus the pure-Python fallback."""
+
     rows: list[dict[str, Any]] = []
     for size in sizes:
         env = generate_environment(size, seed=1)
-        t0 = time.perf_counter()
-        result = analyze(env)
-        elapsed = time.perf_counter() - t0
+
+        native_seconds: float | None = None
+        if matching.HAVE_NATIVE:
+            t0 = time.perf_counter()
+            result = analyze(env)
+            native_seconds = round(time.perf_counter() - t0, 3)
+
+        saved = _force_python_matcher()
+        try:
+            t0 = time.perf_counter()
+            result = analyze(env)
+            python_seconds = round(time.perf_counter() - t0, 3)
+        finally:
+            _restore_matcher(saved)
+
+        speedup = round(python_seconds / native_seconds, 2) if native_seconds else None
         rows.append(
             {
                 "identities": size,
-                "analyze_seconds": round(elapsed, 3),
+                "python_seconds": python_seconds,
+                "native_seconds": native_seconds,
+                "speedup": speedup,
                 "escalation_paths": len(result.escalation_paths),
                 "sensitive_access": len(result.sensitive_access),
             }
         )
+        native_str = f"{native_seconds:6.2f}s" if native_seconds is not None else "   n/a"
         print(
-            f"  n={size:>7} analyze={elapsed:6.2f}s paths={len(result.escalation_paths)}",
+            f"  n={size:>7} native={native_str} python={python_seconds:6.2f}s "
+            f"paths={len(result.escalation_paths)}",
+            flush=True,
+        )
+    return rows
+
+
+def bench_whatif(sizes: list[int]) -> list[dict[str, Any]]:
+    """What-if cost: full re-analysis versus incremental rebuild for one edit."""
+
+    rows: list[dict[str, Any]] = []
+    for size in sizes:
+        env = generate_environment(size, seed=1)
+        baseline_graph = build_graph(env)
+        baseline = analyze(env)
+        _, scored = score_environment(env)
+        recommendations = recommend(env, scored)
+        if not recommendations:
+            continue
+        edit = recommendations[0].edit
+
+        t0 = time.perf_counter()
+        simulate(env, [edit], baseline=baseline)
+        full_seconds = round(time.perf_counter() - t0, 4)
+
+        t0 = time.perf_counter()
+        simulate(env, [edit], baseline=baseline, baseline_graph=baseline_graph)
+        incremental_seconds = round(time.perf_counter() - t0, 4)
+
+        speedup = (
+            round(full_seconds / incremental_seconds, 2) if incremental_seconds else None
+        )
+        rows.append(
+            {
+                "identities": size,
+                "full_seconds": full_seconds,
+                "incremental_seconds": incremental_seconds,
+                "speedup": speedup,
+            }
+        )
+        print(
+            f"  n={size:>7} full={full_seconds:7.3f}s "
+            f"incremental={incremental_seconds:7.3f}s speedup={speedup}x",
             flush=True,
         )
     return rows
@@ -121,15 +197,65 @@ def _maybe_chart_scale(rows: list[dict[str, Any]]) -> None:
     if not rows:
         return
     xs = [r["identities"] for r in rows]
-    ys = [r["analyze_seconds"] for r in rows]
     fig, ax = plt.subplots(figsize=(6, 4))
-    ax.plot(xs, ys, marker="o", color="#3366cc")
+    ax.plot(
+        xs,
+        [r["python_seconds"] for r in rows],
+        marker="o",
+        color="#8899aa",
+        label="Python reference",
+    )
+    if any(r.get("native_seconds") is not None for r in rows):
+        ax.plot(
+            xs,
+            [r.get("native_seconds") for r in rows],
+            marker="o",
+            color="#3366cc",
+            label="Native Rust core",
+        )
     ax.set_xlabel("identities")
     ax.set_ylabel("analysis time (seconds)")
     ax.set_title("Analysis time vs environment size")
     ax.grid(True, alpha=0.3)
+    ax.legend()
     fig.tight_layout()
     fig.savefig(HERE / "scale.png", dpi=120)
+    plt.close(fig)
+
+
+def _maybe_chart_whatif(rows: list[dict[str, Any]]) -> None:
+    try:
+        import matplotlib
+
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+    except ImportError:
+        return
+    if not rows:
+        return
+    xs = [r["identities"] for r in rows]
+    fig, ax = plt.subplots(figsize=(6, 4))
+    ax.plot(
+        xs,
+        [r["full_seconds"] for r in rows],
+        marker="o",
+        color="#cc5555",
+        label="Full re-analysis",
+    )
+    ax.plot(
+        xs,
+        [r["incremental_seconds"] for r in rows],
+        marker="o",
+        color="#33aa66",
+        label="Incremental rebuild",
+    )
+    ax.set_xlabel("identities")
+    ax.set_ylabel("what-if time (seconds)")
+    ax.set_title("What-if cost: full vs incremental")
+    ax.grid(True, alpha=0.3)
+    ax.legend()
+    fig.tight_layout()
+    fig.savefig(HERE / "whatif.png", dpi=120)
     plt.close(fig)
 
 
@@ -155,10 +281,18 @@ def main() -> None:
     print("benchmarking scale...")
     scale_rows = bench_scale(sizes)
 
-    results = {"matcher": matcher_result, "scale": scale_rows}
+    print("benchmarking what-if (full vs incremental)...")
+    whatif_rows = bench_whatif(sizes)
+
+    results = {
+        "matcher": matcher_result,
+        "scale": scale_rows,
+        "whatif": whatif_rows,
+    }
     (HERE / "results.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
     _maybe_chart_matcher(matcher_result)
     _maybe_chart_scale(scale_rows)
+    _maybe_chart_whatif(whatif_rows)
     print(f"wrote {HERE / 'results.json'}")
 
 

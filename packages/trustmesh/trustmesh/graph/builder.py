@@ -31,7 +31,14 @@ from trustmesh.ir.edges import (
     PermissionEdge,
     StatementRef,
 )
-from trustmesh.ir.models import Effect, Environment, Identity, IdentityType, Statement
+from trustmesh.ir.models import (
+    Effect,
+    Environment,
+    Identity,
+    IdentityType,
+    Resource,
+    Statement,
+)
 from trustmesh.policy.conditions import evaluate_conditions
 from trustmesh.policy.context import RequestContext
 from trustmesh.policy.evaluator import (
@@ -195,6 +202,20 @@ def _ctx_for(
     return base.merged(principal_context(env, principal).values)
 
 
+def admin_principal_ids(
+    env: Environment, context: RequestContext | None = None
+) -> set[str]:
+    """Identity ids that are admin-equivalent (allowed any action on any resource)."""
+
+    context = context or RequestContext.empty()
+    return {
+        p.identity_id
+        for p in env.identities
+        if p.type in (IdentityType.USER, IdentityType.ROLE)
+        and evaluate(env, p, "*", "*", _ctx_for(env, p, context)).allowed
+    }
+
+
 def build_graph(env: Environment, context: RequestContext | None = None) -> IdentityGraph:
     """Construct the identity-resource graph for ``env``."""
 
@@ -211,23 +232,31 @@ def build_graph(env: Environment, context: RequestContext | None = None) -> Iden
     # Skipping them removes the quadratic fan-out that a handful of broad admins
     # would otherwise cause, keeping construction near-linear. Their access to
     # sensitive resources is handled directly in the reachability analysis.
-    admin = {
-        p.identity_id
-        for p in principals
-        if evaluate(env, p, "*", "*", _ctx_for(env, p, context)).allowed
-    }
+    admin = admin_principal_ids(env, context)
     for principal in principals:
         if principal.identity_id in admin:
             continue
-        pctx = _ctx_for(env, principal, context)
-        _build_membership_edges(principal, graph)
-        _build_identity_target_edges(env, principal, graph, index, pctx)
-        _build_resource_edges(env, principal, graph, pctx)
-        _build_passrole_and_runas_edges(env, principal, graph, index, pctx)
+        _build_principal_outward_edges(env, principal, graph, index, context)
 
     _build_assume_edges(env, graph, index, context)
     _build_resource_policy_edges(env, graph, index, context)
     return graph
+
+
+def _build_principal_outward_edges(
+    env: Environment,
+    principal: Identity,
+    graph: IdentityGraph,
+    index: _Index,
+    context: RequestContext,
+) -> None:
+    """Build every outward edge a single principal grants (identity-driven)."""
+
+    pctx = _ctx_for(env, principal, context)
+    _build_membership_edges(principal, graph)
+    _build_identity_target_edges(env, principal, graph, index, pctx)
+    _build_resource_edges(env, principal, graph, pctx)
+    _build_passrole_and_runas_edges(env, principal, graph, index, pctx)
 
 
 def _add_nodes(env: Environment, graph: IdentityGraph) -> None:
@@ -332,6 +361,48 @@ def _build_resource_edges(
                 continue
             for target_arn in _resource_probe_arns(resource.arn, resource.service):
                 decision = evaluate(env, principal, probe.action, target_arn, context)
+                if not decision.allowed:
+                    continue
+                graph.add_edge(
+                    PermissionEdge(
+                        src=principal.identity_id,
+                        dst=resource.arn,
+                        verb=EdgeVerb.CAN_ACCESS,
+                        action=probe.action,
+                        confidence=_confidence(decision),
+                        granted_by=list(decision.allow_refs),
+                        gating_conditions=list(decision.unproven_conditions),
+                    )
+                )
+                break
+
+
+def _resource_access_edges_for_resource(
+    env: Environment,
+    resource: Resource,
+    graph: IdentityGraph,
+    index: _Index,
+    context: RequestContext,
+) -> None:
+    """Build identity-driven access edges to one resource (for incremental rebuild).
+
+    The inverse of :func:`_build_resource_edges`: one resource, every non-admin
+    principal. Used when a resource policy changes and only that resource's access
+    edges need recomputing.
+    """
+
+    admin = admin_principal_ids(env, context)
+    for principal in index.identities:
+        if principal.type not in (IdentityType.USER, IdentityType.ROLE):
+            continue
+        if principal.identity_id in admin:
+            continue
+        pctx = _ctx_for(env, principal, context)
+        for probe in RESOURCE_PROBES:
+            if resource.service not in probe.services:
+                continue
+            for target_arn in _resource_probe_arns(resource.arn, resource.service):
+                decision = evaluate(env, principal, probe.action, target_arn, pctx)
                 if not decision.allowed:
                     continue
                 graph.add_edge(
@@ -469,71 +540,81 @@ def _build_assume_edges(
     """
 
     for role in index.roles:
-        if not role.trust_policy:
+        _assume_edges_for_role(env, role, graph, index, context)
+
+
+def _assume_edges_for_role(
+    env: Environment,
+    role: Identity,
+    graph: IdentityGraph,
+    index: _Index,
+    context: RequestContext,
+) -> None:
+    """Build the inbound assume edges for a single role (used incrementally too)."""
+
+    if not role.trust_policy:
+        return
+    seen: set[str] = set()
+    for stmt in role.trust_policy:
+        if stmt.effect is not Effect.ALLOW:
             continue
-        seen: set[str] = set()
-        for stmt in role.trust_policy:
-            if stmt.effect is not Effect.ALLOW:
+        if not any(action_match(p, "sts:AssumeRole") for p in stmt.actions):
+            continue
+        ref = StatementRef(
+            policy_id=f"{role.identity_id}::trust", sid=stmt.sid, kind="trust"
+        )
+        for assumer in _resolve_trust_principals(stmt.principals, index):
+            if assumer.identity_id == role.identity_id:
                 continue
-            if not any(action_match(p, "sts:AssumeRole") for p in stmt.actions):
+            if assumer.identity_id in seen:
                 continue
-            ref = StatementRef(
-                policy_id=f"{role.identity_id}::trust", sid=stmt.sid, kind="trust"
+            result = evaluate_conditions(stmt.conditions, _ctx_for(env, assumer, context))
+            if result.blocked:
+                continue
+            seen.add(assumer.identity_id)
+            graph.add_edge(
+                PermissionEdge(
+                    src=assumer.identity_id,
+                    dst=role.identity_id,
+                    verb=EdgeVerb.CAN_ASSUME,
+                    action="sts:AssumeRole",
+                    confidence=EdgeConfidence.CONDITIONAL
+                    if result.conditional
+                    else EdgeConfidence.PROVEN,
+                    granted_by=[ref],
+                    gating_conditions=list(result.unproven),
+                )
             )
-            for assumer in _resolve_trust_principals(stmt.principals, index):
-                if assumer.identity_id == role.identity_id:
-                    continue
-                if assumer.identity_id in seen:
-                    continue
-                result = evaluate_conditions(
-                    stmt.conditions, _ctx_for(env, assumer, context)
+        # External principals (another account's root, or the public) can also
+        # be trusted. They become external source nodes so the cross-account
+        # assume surface shows up as a real inbound edge.
+        for entry in stmt.principals:
+            external = _external_principal(entry, index)
+            if external is None:
+                continue
+            node_id, account, label = external
+            if node_id in seen:
+                continue
+            result = evaluate_conditions(
+                stmt.conditions, _external_context(env, account, context)
+            )
+            if result.blocked:
+                continue
+            seen.add(node_id)
+            _ensure_external_node(graph, node_id, account, label)
+            graph.add_edge(
+                PermissionEdge(
+                    src=node_id,
+                    dst=role.identity_id,
+                    verb=EdgeVerb.CAN_ASSUME,
+                    action="sts:AssumeRole",
+                    confidence=EdgeConfidence.CONDITIONAL
+                    if result.conditional
+                    else EdgeConfidence.PROVEN,
+                    granted_by=[ref],
+                    gating_conditions=list(result.unproven),
                 )
-                if result.blocked:
-                    continue
-                seen.add(assumer.identity_id)
-                graph.add_edge(
-                    PermissionEdge(
-                        src=assumer.identity_id,
-                        dst=role.identity_id,
-                        verb=EdgeVerb.CAN_ASSUME,
-                        action="sts:AssumeRole",
-                        confidence=EdgeConfidence.CONDITIONAL
-                        if result.conditional
-                        else EdgeConfidence.PROVEN,
-                        granted_by=[ref],
-                        gating_conditions=list(result.unproven),
-                    )
-                )
-            # External principals (another account's root, or the public) can also
-            # be trusted. They become external source nodes so the cross-account
-            # assume surface shows up as a real inbound edge.
-            for entry in stmt.principals:
-                external = _external_principal(entry, index)
-                if external is None:
-                    continue
-                node_id, account, label = external
-                if node_id in seen:
-                    continue
-                result = evaluate_conditions(
-                    stmt.conditions, _external_context(env, account, context)
-                )
-                if result.blocked:
-                    continue
-                seen.add(node_id)
-                _ensure_external_node(graph, node_id, account, label)
-                graph.add_edge(
-                    PermissionEdge(
-                        src=node_id,
-                        dst=role.identity_id,
-                        verb=EdgeVerb.CAN_ASSUME,
-                        action="sts:AssumeRole",
-                        confidence=EdgeConfidence.CONDITIONAL
-                        if result.conditional
-                        else EdgeConfidence.PROVEN,
-                        granted_by=[ref],
-                        gating_conditions=list(result.unproven),
-                    )
-                )
+            )
 
 
 def _resolve_trust_principals(principals: list[str], index: _Index) -> list[Identity]:
@@ -627,47 +708,59 @@ def _build_resource_policy_edges(
     """
 
     for resource in env.resources:
-        if resource.resource_policy_id is None:
+        _resource_policy_edges_for_resource(env, resource, graph, index, context)
+
+
+def _resource_policy_edges_for_resource(
+    env: Environment,
+    resource: Resource,
+    graph: IdentityGraph,
+    index: _Index,
+    context: RequestContext,
+) -> None:
+    """Emit external access edges granted by one resource's policy (incremental too)."""
+
+    if resource.resource_policy_id is None:
+        return
+    policy = env.policies.get(resource.resource_policy_id)
+    if policy is None:
+        return
+    probe_actions = tuple(
+        p.action for p in RESOURCE_PROBES if resource.service in p.services
+    )
+    for stmt in policy.statements:
+        if stmt.effect is not Effect.ALLOW:
             continue
-        policy = env.policies.get(resource.resource_policy_id)
-        if policy is None:
+        action = _resource_stmt_action(stmt, resource.service, probe_actions)
+        if action is None:
             continue
-        probe_actions = tuple(
-            p.action for p in RESOURCE_PROBES if resource.service in p.services
+        ref = StatementRef(
+            policy_id=policy.policy_id, sid=stmt.sid, kind=policy.kind.value
         )
-        for stmt in policy.statements:
-            if stmt.effect is not Effect.ALLOW:
+        for entry in stmt.principals:
+            external = _external_principal(entry, index)
+            if external is None:
                 continue
-            action = _resource_stmt_action(stmt, resource.service, probe_actions)
-            if action is None:
-                continue
-            ref = StatementRef(
-                policy_id=policy.policy_id, sid=stmt.sid, kind=policy.kind.value
+            node_id, account, label = external
+            _ensure_external_node(graph, node_id, account, label)
+            result = evaluate_conditions(
+                stmt.conditions, _external_context(env, account, context)
             )
-            for entry in stmt.principals:
-                external = _external_principal(entry, index)
-                if external is None:
-                    continue
-                node_id, account, label = external
-                _ensure_external_node(graph, node_id, account, label)
-                result = evaluate_conditions(
-                    stmt.conditions, _external_context(env, account, context)
+            if result.blocked:
+                continue
+            graph.add_edge(
+                PermissionEdge(
+                    src=node_id,
+                    dst=resource.arn,
+                    verb=EdgeVerb.CAN_ACCESS,
+                    action=action,
+                    confidence=EdgeConfidence.CONDITIONAL
+                    if result.conditional
+                    else EdgeConfidence.PROVEN,
+                    granted_by=[ref],
+                    gating_conditions=list(result.unproven),
                 )
-                if result.blocked:
-                    continue
-                graph.add_edge(
-                    PermissionEdge(
-                        src=node_id,
-                        dst=resource.arn,
-                        verb=EdgeVerb.CAN_ACCESS,
-                        action=action,
-                        confidence=EdgeConfidence.CONDITIONAL
-                        if result.conditional
-                        else EdgeConfidence.PROVEN,
-                        granted_by=[ref],
-                        gating_conditions=list(result.unproven),
-                    )
-                )
+            )
 
 
 def _resource_stmt_action(

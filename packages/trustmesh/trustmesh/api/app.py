@@ -5,6 +5,8 @@ Endpoints:
 - ``POST /environments``            store an environment, return its id
 - ``GET  /environments/{id}``       environment metadata
 - ``POST /environments/{id}/analyze``  queue an analysis job, return a run id (202)
+- ``GET  /environments/{id}/graph``   the full graphology graph
+- ``GET  /environments/{id}/graph/tile``  a bounded, summarized graph view
 - ``GET  /runs/{id}``               poll a run's status and findings
 - ``POST /environments/{id}/remediate``  build a remediation plan (synchronous)
 - ``GET  /metrics``                 Prometheus metrics
@@ -158,6 +160,30 @@ def create_app(db: Database | None = None, synchronous: bool = False) -> FastAPI
         if env is None:
             raise HTTPException(status_code=404, detail="environment not found")
         return to_graphology(build_graph(env))
+
+    @app.get("/environments/{environment_id}/graph/tile")
+    def environment_graph_tile(
+        environment_id: str,
+        focus: str | None = None,
+        radius: int = 1,
+        limit: int = 400,
+    ) -> dict[str, Any]:
+        from trustmesh.graph import build_graph, to_graphology
+        from trustmesh.graph.tiling import escalation_priority_nodes, tile_graph
+        from trustmesh.reach.analyzer import analyze_graph
+
+        env = load_environment(database, environment_id)
+        if env is None:
+            raise HTTPException(status_code=404, detail="environment not found")
+
+        radius = max(1, min(radius, 4))
+        limit = max(10, min(limit, 5000))
+        graph = build_graph(env)
+        graphology = to_graphology(graph)
+        priority = escalation_priority_nodes(analyze_graph(env, graph))
+        return tile_graph(
+            graphology, focus=focus, radius=radius, limit=limit, priority=priority
+        )
 
     @app.get("/environments/{environment_id}/report")
     def environment_report(environment_id: str) -> dict[str, Any]:

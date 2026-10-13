@@ -370,11 +370,24 @@ consumes exactly the `/report` and `/timelines` payloads documented in
 
 ## Performance characteristics
 
-- The native Rust matcher is roughly four times faster than the Python reference on
-  bulk action matching.
+- The native Rust matcher is roughly five times faster than the Python reference on
+  bulk action matching, and full analysis is measurably faster with the native core
+  than the pure-Python fallback (the scale benchmark charts both).
 - Graph construction and reachability are close to linear on realistic, sparse
-  policies, so a 100,000-identity synthetic environment analyzes in about a hundred
-  seconds (see `benchmarks/`).
+  policies, so a large synthetic environment analyzes in time that grows roughly
+  with its size (see `benchmarks/`, which emits `matcher.png`, `scale.png`, and
+  `whatif.png`).
+- What-if is incremental. A remediation edit touches one policy, so the before/after
+  comparison rebuilds only the edges that edit changes and reuses the baseline graph
+  for everything else (`graph/incremental.py`), which is noticeably faster than a
+  full re-analysis per candidate and is proved equivalent to it by a conformance
+  test across every scenario and a generated environment. The remediation planner
+  builds the baseline once and threads this incremental graph through its greedy
+  search.
+- Large graphs are tiled and summarized server-side (`graph/tiling.py`,
+  `GET /environments/{id}/graph/tile`) and client-side: the escalation-relevant
+  nodes and their neighborhood are kept and everything else is collapsed into
+  grouped super-nodes, so the explorer never has to load the whole graph.
 - The frontend keeps its initial bundle small by lazy-loading the 3D engine
   (three.js) only when a 3D view is opened, caps the particle background and pauses
   it when off-screen, and renders large graphs on the GPU.

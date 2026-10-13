@@ -46,6 +46,21 @@ def test_submit_analyze_and_poll(client: TestClient) -> None:
     assert run["findings"]["findings"][0]["severity"] == "critical"
 
 
+def test_graph_tile_endpoint(client: TestClient) -> None:
+    env = build_starter_org().model_dump(mode="json", exclude_none=True)
+    client.post("/environments", json=env)
+    tile = client.get("/environments/starter-org/graph/tile?limit=1000").json()
+    assert tile["meta"]["tiled"] is False
+    assert tile["meta"]["shown"] == tile["meta"]["total_nodes"]
+
+    focused = client.get(
+        "/environments/starter-org/graph/tile",
+        params={"focus": "arn:aws:iam::111122223333:user/alice", "limit": 3},
+    ).json()
+    assert focused["meta"]["shown"] <= 3
+    assert any(n["key"].endswith("user/alice") for n in focused["nodes"])
+
+
 def test_remediate_endpoint(client: TestClient) -> None:
     env = build_starter_org().model_dump(mode="json", exclude_none=True)
     client.post("/environments", json=env)
