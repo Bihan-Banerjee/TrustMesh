@@ -1,0 +1,48 @@
+{
+  "project_id": "trustmesh-demo",
+  "service_accounts": [
+    "admin-sa@trustmesh-demo.iam.gserviceaccount.com",
+    "deploy-sa@trustmesh-demo.iam.gserviceaccount.com"
+  ],
+  "role_definitions": [
+    {
+      "id": "projects/trustmesh-demo/roles/selfEscalate",
+      "permissions": ["resourcemanager.projects.setIamPolicy"]
+    }
+  ],
+  "bindings": [
+    {
+      "role": "roles/owner",
+      "members": [
+        "user:root@example.com",
+        "serviceAccount:admin-sa@trustmesh-demo.iam.gserviceaccount.com"
+      ]
+    },
+    {
+      "role": "roles/iam.serviceAccountTokenCreator",
+      "members": ["user:impersonator@example.com"],
+      "resource": "serviceAccount:admin-sa@trustmesh-demo.iam.gserviceaccount.com"
+    },
+    {
+      "role": "roles/iam.serviceAccountUser",
+      "members": ["user:deployer@example.com"]
+    },
+    {
+      "role": "roles/compute.instanceAdmin.v1",
+      "members": ["user:deployer@example.com"]
+    },
+    {
+      "role": "roles/iam.serviceAccountKeyAdmin",
+      "members": ["user:keymaker@example.com"],
+      "resource": "serviceAccount:admin-sa@trustmesh-demo.iam.gserviceaccount.com"
+    },
+    {
+      "role": "projects/trustmesh-demo/roles/selfEscalate",
+      "members": ["user:self-escalator@example.com"]
+    },
+    {
+      "role": "roles/viewer",
+      "members": ["user:auditor@example.com", "group:engineering@example.com"]
+    }
+  ]
+}

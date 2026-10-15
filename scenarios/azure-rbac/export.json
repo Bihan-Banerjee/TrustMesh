@@ -1,0 +1,44 @@
+{
+  "subscription_id": "00000000-0000-0000-0000-000000000000",
+  "role_definitions": [
+    { "id": "owner", "name": "Owner", "actions": ["*"], "not_actions": [] },
+    {
+      "id": "contributor",
+      "name": "Contributor",
+      "actions": ["*"],
+      "not_actions": [
+        "Microsoft.Authorization/*/write",
+        "Microsoft.Authorization/*/delete"
+      ]
+    },
+    {
+      "id": "uaa",
+      "name": "UserAccessAdministrator",
+      "actions": ["*/read", "Microsoft.Authorization/*", "Microsoft.Support/*"],
+      "not_actions": []
+    },
+    {
+      "id": "vmc",
+      "name": "VirtualMachineContributor",
+      "actions": [
+        "Microsoft.Compute/*",
+        "Microsoft.ManagedIdentity/userAssignedIdentities/*"
+      ],
+      "not_actions": []
+    }
+  ],
+  "principals": [
+    { "id": "p-owner", "name": "platform-owner", "type": "User" },
+    { "id": "p-dev", "name": "dev-contributor", "type": "User" },
+    { "id": "p-sec", "name": "access-admin", "type": "User" },
+    { "id": "p-ops", "name": "vm-operator", "type": "User" },
+    { "id": "mi-admin", "name": "ci-managed-identity", "type": "ManagedIdentity" }
+  ],
+  "role_assignments": [
+    { "principal_id": "p-owner", "role_definition_id": "owner", "scope": "/subscriptions/00000000-0000-0000-0000-000000000000" },
+    { "principal_id": "mi-admin", "role_definition_id": "owner", "scope": "/subscriptions/00000000-0000-0000-0000-000000000000" },
+    { "principal_id": "p-dev", "role_definition_id": "contributor", "scope": "/subscriptions/00000000-0000-0000-0000-000000000000" },
+    { "principal_id": "p-sec", "role_definition_id": "uaa", "scope": "/subscriptions/00000000-0000-0000-0000-000000000000" },
+    { "principal_id": "p-ops", "role_definition_id": "vmc", "scope": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg1" }
+  ]
+}

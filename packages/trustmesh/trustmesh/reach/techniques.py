@@ -17,6 +17,10 @@ from dataclasses import dataclass
 from trustmesh.ir.edges import EdgeVerb, PermissionEdge
 
 RHINO = "Rhino Security Labs: AWS IAM privilege escalation methods"
+AZURE_REF = (
+    "Azure RBAC privilege-escalation vectors (role-assignment and managed identity)"
+)
+GCP_REF = "Rhino Security Labs: GCP IAM privilege escalation methods"
 
 
 @dataclass(frozen=True)
@@ -153,6 +157,64 @@ TECHNIQUES: tuple[Technique, ...] = (
         EdgeVerb.CAN_RUN_AS,
         "create a Data Pipeline that runs as a passed privileged role",
         action_contains="datapipeline:CreatePipeline",
+    ),
+    # Azure RBAC escalation vectors.
+    Technique(
+        "azure-role-assignment-write",
+        "Write a role assignment to grant Owner",
+        EdgeVerb.CAN_ATTACH_POLICY_TO,
+        "assign the Owner role to yourself at a scope you can write assignments on",
+        reference=AZURE_REF,
+        action_equals="Microsoft.Authorization/roleAssignments/write",
+    ),
+    Technique(
+        "azure-managed-identity-runas",
+        "Run as a privileged managed identity",
+        EdgeVerb.CAN_RUN_AS,
+        "assign a privileged user-assigned managed identity to compute you create",
+        reference=AZURE_REF,
+        action_contains="ManagedIdentity",
+    ),
+    # GCP IAM escalation vectors.
+    Technique(
+        "gcp-set-iam-policy",
+        "Set IAM policy to grant yourself Owner",
+        EdgeVerb.CAN_ATTACH_POLICY_TO,
+        "call setIamPolicy on the project to grant yourself the Owner role",
+        reference=GCP_REF,
+        action_equals="resourcemanager.projects.setIamPolicy",
+    ),
+    Technique(
+        "gcp-update-role",
+        "Update a custom role you hold",
+        EdgeVerb.CAN_ATTACH_POLICY_TO,
+        "add permissions to a custom role that is granted to you",
+        reference=GCP_REF,
+        action_equals="iam.roles.update",
+    ),
+    Technique(
+        "gcp-impersonate-service-account",
+        "Impersonate a privileged service account",
+        EdgeVerb.CAN_ASSUME,
+        "mint tokens for, or rewrite the IAM policy of, a privileged service account",
+        reference=GCP_REF,
+        action_contains="serviceAccounts",
+    ),
+    Technique(
+        "gcp-actas-compute",
+        "ActAs a service account on new compute",
+        EdgeVerb.CAN_RUN_AS,
+        "deploy compute that runs as a service account you can actAs",
+        reference=GCP_REF,
+        action_contains="actAs",
+    ),
+    Technique(
+        "gcp-service-account-key-create",
+        "Create a key for a privileged service account",
+        EdgeVerb.CAN_CREATE_CREDENTIAL,
+        "create a long-lived key for a more privileged service account",
+        reference=GCP_REF,
+        action_equals="iam.serviceAccountKeys.create",
     ),
 )
 
