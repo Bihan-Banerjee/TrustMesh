@@ -836,6 +836,88 @@ def ingest_aws(
         console.print(f"{len(scored)} escalation findings ({summary or 'none'}).")
 
 
+def _write_export(export: dict[str, object], out: Path | None, cloud: str) -> None:
+    import json
+
+    console.print(f"Ingested a live {cloud} export.")
+    if out is not None:
+        out.write_text(json.dumps(export, indent=2), encoding="utf-8")
+        console.print(f"wrote {out}")
+
+
+@ingest_app.command("azure")
+def ingest_azure_cmd(
+    subscription: str = typer.Option(..., "--subscription", help="Azure subscription id"),
+    out: Path = typer.Option(None, "--out", "-o", help="write the export JSON"),
+    run_analysis: bool = typer.Option(False, "--analyze", help="analyze after ingest"),
+    sarif: Path = typer.Option(None, "--sarif", help="write a SARIF report"),
+    fail_on: str = typer.Option("none", "--fail-on", help="gate severity"),
+) -> None:
+    """Read a live Azure subscription's RBAC (read-only) into an export."""
+
+    try:
+        from trustmesh.ingest.live_azure import ingest_azure_live
+    except ImportError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    try:
+        export = ingest_azure_live(subscription)
+    except Exception as exc:
+        raise typer.BadParameter(f"could not read the subscription: {exc}") from exc
+
+    _write_export(export, out, "Azure")
+    if run_analysis or sarif is not None or fail_on != "none":
+        from trustmesh.azure import parse_azure_export, score_azure
+
+        names = {pid: p.name for pid, p in parse_azure_export(export).principals.items()}
+        result, scored = score_azure(export)
+        _render_cloud_findings(
+            "Azure",
+            result.environment_id,
+            list(scored),
+            names,
+            out=None,
+            explain=False,
+            sarif=sarif,
+            fail_on=fail_on,
+        )
+
+
+@ingest_app.command("gcp")
+def ingest_gcp_cmd(
+    project: str = typer.Option(..., "--project", help="GCP project id"),
+    out: Path = typer.Option(None, "--out", "-o", help="write the export JSON"),
+    run_analysis: bool = typer.Option(False, "--analyze", help="analyze after ingest"),
+    sarif: Path = typer.Option(None, "--sarif", help="write a SARIF report"),
+    fail_on: str = typer.Option("none", "--fail-on", help="gate severity"),
+) -> None:
+    """Read a live GCP project's IAM (read-only) into an export."""
+
+    try:
+        from trustmesh.ingest.live_gcp import ingest_gcp_live
+    except ImportError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    try:
+        export = ingest_gcp_live(project)
+    except Exception as exc:
+        raise typer.BadParameter(f"could not read the project: {exc}") from exc
+
+    _write_export(export, out, "GCP")
+    if run_analysis or sarif is not None or fail_on != "none":
+        from trustmesh.gcp import score_gcp
+
+        result, scored = score_gcp(export)
+        _render_cloud_findings(
+            "GCP",
+            result.environment_id,
+            list(scored),
+            {},
+            out=None,
+            explain=False,
+            sarif=sarif,
+            fail_on=fail_on,
+        )
+
+
 @scenarios_app.command("list")
 def scenarios_list() -> None:
     """List the built-in synthetic scenarios."""

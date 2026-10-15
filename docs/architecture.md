@@ -30,10 +30,12 @@ and remediable privilege-escalation findings.
 
 ## Component boundaries
 
-- Ingestor: reads synthetic fixtures, generated orgs, or a real AWS account
-  read-only over boto3 (`ingest/live_aws.py`, the `aws` extra, moto-tested), and
-  normalizes everything into the canonical IR (`trustmesh.ir`). Nothing downstream
-  is source-aware.
+- Ingestor: reads synthetic fixtures, generated orgs, or real accounts read-only:
+  AWS IAM over boto3 (`ingest/live_aws.py`, the `aws` extra, moto-tested), and Azure
+  RBAC and GCP IAM over their management SDKs behind an injectable reader seam
+  (`ingest/live_azure.py`, `ingest/live_gcp.py`, the `azure`/`gcp` extras). AWS
+  normalizes into the canonical IR; Azure and GCP produce the export shapes their own
+  analyzers consume. Nothing downstream is source-aware.
 - Policy evaluator: applies AWS evaluation semantics (deny precedence, identity
   plus resource combination, boundaries and SCPs, wildcard and NotAction
   expansion, condition evaluation). The bulk action and ARN matching runs in the

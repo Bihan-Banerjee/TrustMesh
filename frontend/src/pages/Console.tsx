@@ -24,6 +24,7 @@ import { ThemeToggle } from "../components/ThemeToggle";
 import { SavedViews } from "../components/SavedViews";
 import { CommandPalette } from "../components/CommandPalette";
 import type { PaletteAction } from "../components/CommandPalette";
+import { CloudUpload } from "../components/CloudUpload";
 import { currentTheme, setTheme } from "../lib/theme";
 import { exportFindingsCsv, exportFindingsJson, exportFindingsSarif } from "../lib/export";
 
@@ -422,6 +423,14 @@ export function Console() {
           <span className="chip" title="Graph nodes">
             <Icon name="nodes" /> {report ? report.graph.nodes.length : 0} Nodes
           </span>
+          <CloudUpload
+            onReport={(r) => {
+              setReport(r);
+              setActiveFinding(0);
+              setSelectedEdge(null);
+              setSelectedNode(null);
+            }}
+          />
           <SavedViews
             current={{ view, q: query, label: query ? `${view} · "${query}"` : view }}
             onApply={applySavedView}

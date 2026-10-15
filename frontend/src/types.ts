@@ -87,6 +87,7 @@ export interface Remediation {
 export interface Report {
   environment_id: string;
   name: string;
+  cloud?: string;
   graph: Graphology;
   statements: Record<string, unknown>;
   findings: Finding[];

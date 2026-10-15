@@ -52,10 +52,11 @@ it measures by re-running the analysis.
   changes, proved equivalent to a full rebuild), a server-side and client-side
   tiled/summarized graph for very large environments, and benchmarks that chart
   native-vs-Python and full-vs-incremental.
-- **Real cloud reads.** Read-only live ingestion from an actual AWS account over
-  boto3 (`trustmesh ingest aws`), scoped entirely by the credentials you provide and
-  covered by moto-backed tests, so nothing is simulated and no account is ever
-  mutated.
+- **Real cloud reads.** Read-only live ingestion from actual accounts: AWS over
+  boto3 (`trustmesh ingest aws`, covered by moto-backed tests), and Azure RBAC and
+  GCP IAM over their management SDKs behind an injectable reader seam
+  (`trustmesh ingest azure|gcp`), all scoped entirely by the credentials you provide.
+  Nothing is simulated and no account is ever mutated.
 - **Production-grade API.** FastAPI service with API-key auth and per-tenant
   isolation, per-key rate limiting, request-id correlation and structured access
   logs, Prometheus HTTP and pipeline metrics, RFC 7807 problem+json errors, liveness
@@ -79,7 +80,7 @@ it measures by re-running the analysis.
 | Full analysis scales roughly linearly in environment size | see `benchmarks/` |
 | Escalation techniques modeled | 16 AWS + Azure and GCP vectors |
 | Remediation on the demo org | 6 escalation paths to 0 (100%) with 4 targeted edits |
-| Tests | 248 (pytest + Hypothesis + Rust) |
+| Tests | 254 (pytest + Hypothesis + Rust) |
 
 Reproduce with `python benchmarks/run.py` (writes `matcher.png`, `scale.png`,
 `whatif.png`) and `pwsh scripts/demo.ps1`.
@@ -103,7 +104,10 @@ Generate the screenshots below with `node scripts/capture_screenshots.mjs`
 
 The console also has a command palette (`Ctrl`/`Cmd`+K), group-by-source/technique
 clustering in the findings view, a step-by-step replay of any attack path in 3D,
-and light/dark themes.
+a cloud export uploader (pick Azure or GCP, upload an export, and render it through
+the same views via the API), and light/dark themes. A Grafana dashboard over the
+Prometheus metrics ships in `infra/grafana/` and comes up with `docker compose up`
+(Grafana on `:3000`, Prometheus on `:9090`).
 
 ## Quick start
 
@@ -158,6 +162,9 @@ trustmesh gcp      <export.json> [--explain] [--sarif out] [--fail-on critical]
                                             # analyze a GCP IAM export
 trustmesh ingest aws [--profile p] [--region r] [--resources] [--analyze] -o env.json
                                             # read a live AWS account (read-only)
+trustmesh ingest azure --subscription <id> [--analyze] [--sarif out] -o export.json
+trustmesh ingest gcp   --project <id>      [--analyze] [--sarif out] -o export.json
+                                            # read a live Azure/GCP account (read-only)
 trustmesh timeline <scenario>               # attack-surface drift over time
 trustmesh report   <env.json> [--llm]       # plain-language stakeholder report
 trustmesh graph build <env.json> -o g.json
@@ -211,7 +218,7 @@ packages/trustmesh   Python package
   api/ worker/ store/ obs/   FastAPI (middleware, problem+json), async jobs, tenant-scoped persistence, metrics/logs/tracing
 migrations           Alembic database migrations
 frontend             React + Vite + Sigma.js + react-three-fiber
-infra                Terraform vulnerable org, Docker, Helm
+infra                Terraform vulnerable org, Docker, Helm, Grafana dashboard
 scenarios            CTF scenarios with golden verified paths
 benchmarks           scale, matcher, and what-if benchmarks
 docs                 architecture and evaluation-logic notes
@@ -251,7 +258,7 @@ what makes the findings explainable and the remediations exact.
   a CI pipeline with SARIF, SBOM, and dependency auditing.
 - Made it pipeline-ready: a CI policy gate emitting SARIF for GitHub code scanning,
   continuous drift monitoring with webhook alerts, and cross-validation against AWS
-  Access Analyzer and last-accessed data, over a 248-test, strictly typed codebase.
+  Access Analyzer and last-accessed data, over a 254-test, strictly typed codebase.
 - Delivered a React WebGL frontend (Sigma.js explorer with graph tiling, a
   react-three-fiber 3D attack-path replay, a command palette, grouped findings, a
   remediation dashboard, and a temporal drift timeline).

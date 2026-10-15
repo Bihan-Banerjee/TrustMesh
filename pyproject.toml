@@ -29,9 +29,12 @@ api = [
     "structlog>=24.1",
     "httpx>=0.27",
 ]
-# Read-only live ingestion from a real AWS account (opt-in, scoped to credentials
-# you provide). Tests mock this with moto, so no real account is ever touched.
+# Read-only live ingestion from a real cloud account (opt-in, scoped to the
+# credentials you provide). AWS tests use moto; Azure/GCP use an injectable reader
+# seam so the transform is tested without the heavy SDKs installed.
 aws = ["boto3>=1.34"]
+azure = ["azure-identity>=1.16", "azure-mgmt-authorization>=4.0"]
+gcp = ["google-cloud-resourcemanager>=1.12", "google-cloud-iam>=2.15"]
 # Distributed tracing. Optional; when absent the tracer is a no-op.
 otel = [
     "opentelemetry-sdk>=1.24",
@@ -98,6 +101,8 @@ module = [
     "boto3.*",
     "botocore.*",
     "opentelemetry.*",
+    "azure.*",
+    "google.*",
 ]
 ignore_missing_imports = true
 

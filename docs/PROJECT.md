@@ -425,7 +425,7 @@ consumes exactly the `/report` and `/timelines` payloads documented in
   in behaviour is caught immediately.
 - Type checking (mypy strict) and linting (ruff) on the whole package, plus
   TypeScript strict mode and a production build for the frontend.
-- The full suite currently has 248 passing tests, including an edge-case suite that
+- The full suite currently has 254 passing tests, including an edge-case suite that
   runs empty and degenerate inputs through the whole pipeline, and a conformance test
   that proves incremental what-if matches a full rebuild. See
   `docs/frontend-contract.md` for the UI data contract and the memory note
@@ -454,11 +454,20 @@ extra) exports OTLP when enabled. The database schema is managed with Alembic
 migrations (``migrations/``), and persistence is SQLite or Postgres via
 ``TRUSTMESH_DATABASE_URL``.
 
-Ingestion can be real: ``trustmesh ingest aws`` reads a live account's IAM
-configuration read-only over boto3 (the ``aws`` extra), scoped by the caller's
-credentials, and is tested end to end against moto so no real account is touched in
-CI. Expensive graph and report builds run off the request path via
-``POST /environments/{id}/jobs``.
+Ingestion can be real for all three clouds: ``trustmesh ingest aws`` reads a live
+account's IAM read-only over boto3 (the ``aws`` extra, tested end to end against
+moto), and ``trustmesh ingest azure --subscription`` / ``trustmesh ingest gcp
+--project`` read a live subscription or project over the Azure and Google management
+SDKs (the ``azure`` and ``gcp`` extras) behind an injectable reader seam, so the
+transform is tested with fakes while the real path uses the SDKs read-only, scoped by
+the caller's credentials. The frontend can upload an Azure or GCP export and render
+it through the same console views via ``POST /clouds/{cloud}/report``. Expensive
+graph and report builds run off the request path via ``POST /environments/{id}/jobs``.
+
+Operators get a Grafana dashboard over the Prometheus metrics (``infra/grafana/``,
+provisioned with the datasource and dashboard), which comes up alongside Prometheus
+and Postgres with ``docker compose up``; a config-as-code test keeps the dashboard's
+queries in sync with the metrics the service actually exports.
 
 The tool also ships into a pipeline: ``trustmesh check`` is a CI policy gate that
 fails on new or high-severity escalation paths and emits SARIF
