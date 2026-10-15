@@ -13,10 +13,36 @@ from prometheus_client import (
     Counter,
     Gauge,
     Histogram,
+    Info,
     generate_latest,
 )
 
 REGISTRY = CollectorRegistry()
+
+BUILD_INFO = Info(
+    "trustmesh_build",
+    "Build and runtime information",
+    registry=REGISTRY,
+)
+
+HTTP_REQUESTS = Counter(
+    "trustmesh_http_requests_total",
+    "HTTP requests, labeled by method, route template, and status class",
+    ["method", "route", "status"],
+    registry=REGISTRY,
+)
+HTTP_LATENCY = Histogram(
+    "trustmesh_http_request_seconds",
+    "HTTP request latency by method and route template",
+    ["method", "route"],
+    buckets=(0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10),
+    registry=REGISTRY,
+)
+HTTP_IN_FLIGHT = Gauge(
+    "trustmesh_http_in_flight",
+    "Number of HTTP requests currently being served",
+    registry=REGISTRY,
+)
 
 ANALYSIS_LATENCY = Histogram(
     "trustmesh_analysis_seconds",

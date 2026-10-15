@@ -104,21 +104,27 @@ What TrustMesh covers today:
 - Pull-request-ready remediation (`trustmesh remediate --pr`): a PR description,
   a machine-applicable JSON patch, and a human-readable policy diff, never applied
   automatically.
+- GCP Cloud IAM with real evaluation (`trustmesh.gcp`): roles expand to permissions
+  over a curated catalog plus custom roles, bindings inherit down the resource
+  hierarchy, and the documented escalation vectors are detected (impersonate a
+  service account, actAs on new compute, create a service-account key, setIamPolicy
+  to self-grant Owner, update a held custom role). `trustmesh gcp <export.json>`.
+- One report for every cloud (`trustmesh.cloud`, `POST /clouds/{azure|gcp}/report`):
+  Azure and GCP exports render the same report payload the frontend uses, with a
+  measured remediation that removes the enabling grants and re-scores.
 
 What is intentionally out of scope (today):
 
 - It is a static analyzer, not a runtime monitor. It reasons about what the
   policies allow, not about live API calls or CloudTrail logs.
-- It models a documented subset of AWS, not every service and condition key. Any
-  operator it does not understand is surfaced as "unproven", never silently
-  ignored.
-- GCP has an experimental, structural ingestor (``ingest/gcp.py``) that maps its
-  native export into the shared IR for visualization, not full GCP evaluation
-  semantics. Azure now has real evaluation (above); GCP parity is future work.
-- Azure data-plane actions and deny assignments are not yet modeled; Azure coverage
-  focuses on control-plane RBAC and the primary escalation vectors.
-- It does not change your cloud. Remediations are produced as diffs and patches for
-  a human to apply.
+- It models a documented subset of each cloud's actions/permissions and condition
+  keys. Anything it does not understand is surfaced as "unproven" or left out of the
+  curated catalog, never silently asserted.
+- Azure data-plane actions and deny assignments, and GCP conditional bindings and
+  organization-policy constraints, are not yet modeled; coverage focuses on the
+  control plane and the primary escalation vectors of each cloud.
+- It does not change your cloud. Remediations are produced as diffs, patches, and
+  PR artifacts for a human to apply.
 
 ---
 
@@ -350,12 +356,16 @@ consumes exactly the `/report` and `/timelines` payloads documented in
   activity. It will flag a path that is allowed even if no one has ever used it
   (which is usually what you want), and it cannot see controls enforced only at
   runtime.
-- Partial AWS coverage. The action catalogue and condition operators are a
-  documented subset. Anything unsupported is surfaced as unproven, so you are never
-  misled, but you may need to extend the catalogue for full coverage of a specific
+- Partial per-cloud coverage. The AWS action catalogue and condition operators, the
+  Azure action set, and the GCP role-to-permission catalog are documented subsets.
+  Anything unsupported is surfaced as unproven or left out of the catalog, so you are
+  never misled, but you may need to extend a catalog for full coverage of a specific
   service.
-- Single-cloud. Only AWS is implemented; the schema is designed for Azure and GCP
-  but those ingestors do not exist yet.
+- Multi-cloud, with AWS deepest. AWS IAM, Azure RBAC, and GCP Cloud IAM each have a
+  native evaluator and escalation detector; AWS additionally has cross-account and
+  public modeling, the remediation what-if simulator over the IR, temporal
+  snapshots, and the full web pipeline. Azure and GCP focus on the control plane and
+  the primary escalation vectors and render through the shared report.
 - The Python reachability enumeration is the reference implementation; its
   depth-first search is bounded by a maximum depth and a per-source cap, which on a
   pathologically dense graph can truncate before every path is enumerated. Real,
@@ -415,7 +425,7 @@ consumes exactly the `/report` and `/timelines` payloads documented in
   in behaviour is caught immediately.
 - Type checking (mypy strict) and linting (ruff) on the whole package, plus
   TypeScript strict mode and a production build for the frontend.
-- The full suite currently has 218 passing tests, including an edge-case suite that
+- The full suite currently has 248 passing tests, including an edge-case suite that
   runs empty and degenerate inputs through the whole pipeline, and a conformance test
   that proves incremental what-if matches a full rebuild. See
   `docs/frontend-contract.md` for the UI data contract and the memory note
@@ -423,34 +433,53 @@ consumes exactly the `/report` and `/timelines` payloads documented in
 
 ---
 
-## Security hardening and CI (current state)
+## Production backend, security, and CI (current state)
 
-The HTTP API has optional edge protections in ``api/security.py``: API-key auth with
-per-tenant scoping (``TRUSTMESH_API_KEYS=key:tenant,...``, or ``TRUSTMESH_API_KEY``
-for a single key), a request body-size limit, and a per-IP sliding-window rate limit,
-plus an identity+resource cap on submitted environments. Every environment and run is
-scoped to its tenant, so one tenant can never read another's. Expensive graph and
-report builds can be run off the request path via ``POST /environments/{id}/jobs``
-and polled, for very large environments.
+Configuration is centralized in one validated ``Settings`` object (``config.py``)
+read from ``TRUSTMESH_*`` environment variables, so every tunable has one documented
+source. The HTTP API has edge protections in ``api/security.py``: API-key auth with
+per-tenant scoping (``TRUSTMESH_API_KEYS=key:tenant,...``, or ``TRUSTMESH_API_KEY``),
+a request body-size limit, and a sliding-window rate limit bucketed per API key (or
+per IP when unauthenticated), plus an identity+resource cap on submitted
+environments. Every environment and run is scoped to its tenant.
+
+The service is built to be operated: ``api/middleware.py`` assigns a request id
+(echoed as ``X-Request-ID`` and bound to the structured access logs), records HTTP
+latency and in-flight Prometheus metrics by route template, and adds conservative
+security headers; errors return RFC 7807 ``application/problem+json`` with the
+request id; ``/healthz``, ``/readyz`` (which checks the database) and ``/version``
+(build info and matcher backend) cover orchestration probes; the job pool is drained
+on a graceful shutdown; and OpenTelemetry tracing (``obs/tracing.py``, the ``otel``
+extra) exports OTLP when enabled. The database schema is managed with Alembic
+migrations (``migrations/``), and persistence is SQLite or Postgres via
+``TRUSTMESH_DATABASE_URL``.
+
+Ingestion can be real: ``trustmesh ingest aws`` reads a live account's IAM
+configuration read-only over boto3 (the ``aws`` extra), scoped by the caller's
+credentials, and is tested end to end against moto so no real account is touched in
+CI. Expensive graph and report builds run off the request path via
+``POST /environments/{id}/jobs``.
 
 The tool also ships into a pipeline: ``trustmesh check`` is a CI policy gate that
 fails on new or high-severity escalation paths and emits SARIF
-(``trustmesh.formats``) for GitHub code scanning; ``trustmesh monitor`` detects
-attack-surface drift and alerts (console or webhook); and ``trustmesh validate``
-cross-checks findings against AWS Access Analyzer and last-accessed data.
+(``trustmesh.formats``); ``trustmesh monitor`` detects attack-surface drift and
+alerts (console or webhook); and ``trustmesh validate`` cross-checks findings against
+AWS Access Analyzer and last-accessed data.
 
-CI runs lint, type-check, the full test suite, a benchmark smoke run (whose charts
-are uploaded as an artifact), the policy gate (uploading its SARIF), an axe
-accessibility check (``scripts/a11y-check.mjs``), and a Lighthouse budget
-(``.lighthouserc.json``).
+CI runs lint, type-check, the full test suite, a benchmark smoke run (charts uploaded
+as an artifact), a dependency audit (``pip-audit``) and a CycloneDX SBOM, the policy
+gate (uploading its SARIF), an axe accessibility check, and a Lighthouse budget. A
+``.pre-commit-config.yaml`` mirrors the linters locally.
 
 ## What could be added next
 
-Mutual TLS termination at a gateway and per-key (not per-IP) rate limiting; real GCP
-evaluation semantics (Azure is now evaluated natively); Azure data-plane actions and
-deny assignments; graph caching so repeated tile requests on a large environment do
-not rebuild; OpenTelemetry traces and a Grafana dashboard; and generating a real
-GitHub pull request from ``remediate --pr`` rather than the on-disk artifacts.
+Mutual TLS termination at a gateway; live ingestion for Azure and GCP (the shapes
+the CLI already accepts); Azure data-plane actions and deny assignments, and GCP
+conditional bindings and organization-policy constraints; a frontend cloud selector
+so the console loads the Azure and GCP reports the API already serves; graph caching
+so repeated tile requests on a large environment do not rebuild; a Grafana dashboard
+over the Prometheus metrics; and generating a real GitHub pull request from
+``remediate --pr`` rather than the on-disk artifacts.
 
 ---
 

@@ -8,7 +8,9 @@ remediation, tiling, SARIF, and drift detection without raising.
 from __future__ import annotations
 
 from trustmesh.azure import parse_azure_export, score_azure
+from trustmesh.cloud import build_cloud_report
 from trustmesh.formats import findings_to_sarif
+from trustmesh.gcp import parse_gcp_export, score_gcp
 from trustmesh.graph import build_graph, to_graphology
 from trustmesh.graph.incremental import rebuild_for_edit
 from trustmesh.graph.tiling import escalation_priority_nodes, tile_graph
@@ -149,3 +151,25 @@ def test_detect_drift_on_empty_environments() -> None:
     assert not alert.has_new
     assert alert.resolved_path_ids == []
     assert alert.max_new_severity is None
+
+
+def test_gcp_empty_export() -> None:
+    model = parse_gcp_export({})
+    assert model.project_id == "unknown"
+    result, scored = score_gcp({})
+    assert result.escalation_paths == []
+    assert scored == []
+
+
+def test_cloud_report_with_no_findings() -> None:
+    # A GCP project with only a viewer: a valid report, zero findings, no-op
+    # remediation.
+    export = {
+        "project_id": "p",
+        "bindings": [{"role": "roles/viewer", "members": ["user:v@x.com"]}],
+    }
+    report = build_cloud_report("gcp", export)
+    assert report["findings"] == []
+    assert report["remediation"]["initial_paths"] == 0
+    assert report["remediation"]["reduction_pct"] == 0.0
+    assert report["graph"]["nodes"]

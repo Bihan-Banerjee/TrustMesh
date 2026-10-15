@@ -30,9 +30,10 @@ and remediable privilege-escalation findings.
 
 ## Component boundaries
 
-- Ingestor: reads synthetic fixtures, generated orgs, or a live account and
-  normalizes everything into the canonical IR (`trustmesh.ir`). Nothing
-  downstream is source-aware.
+- Ingestor: reads synthetic fixtures, generated orgs, or a real AWS account
+  read-only over boto3 (`ingest/live_aws.py`, the `aws` extra, moto-tested), and
+  normalizes everything into the canonical IR (`trustmesh.ir`). Nothing downstream
+  is source-aware.
 - Policy evaluator: applies AWS evaluation semantics (deny precedence, identity
   plus resource combination, boundaries and SCPs, wildcard and NotAction
   expansion, condition evaluation). The bulk action and ARN matching runs in the
@@ -58,12 +59,23 @@ and remediable privilege-escalation findings.
   node or the escalation-relevant core) so the UI never loads the whole graph; the
   frontend mirrors it.
 - Multi-cloud: `trustmesh.azure` evaluates Azure RBAC with its own semantics
-  (NotActions subtraction, scope inheritance) and feeds the shared reachability and
-  scoring; `ingest/gcp.py` maps GCP IAM structurally.
+  (NotActions subtraction, scope inheritance) and `trustmesh.gcp` evaluates GCP Cloud
+  IAM (role-to-permission expansion over a curated catalog plus custom roles, and
+  resource-hierarchy inheritance); both detect their primary escalation vectors and
+  feed the shared reachability and scoring. `trustmesh.cloud` builds the same report
+  payload for Azure and GCP and runs a measured remediation by removing enabling
+  grants and re-scoring, served at `POST /clouds/{azure|gcp}/report`.
 - Pipeline and operations: `formats/sarif.py` emits SARIF for the `check` CI gate,
   `monitor/` detects attack-surface drift and notifies (console or webhook),
   `validate/` reconciles against AWS Access Analyzer and last-accessed data, and the
   API authenticates by API key with per-tenant isolation of environments and runs.
+- Backend robustness: configuration is one validated `Settings` object (`config.py`)
+  from `TRUSTMESH_*` env vars; `api/middleware.py` adds request-id correlation,
+  structured access logs, route-templated Prometheus latency/in-flight metrics, and
+  security headers; errors are RFC 7807 problem+json; `/healthz`, `/readyz` (database
+  check) and `/version` serve orchestration; the job pool drains on graceful
+  shutdown; `obs/tracing.py` exports OpenTelemetry OTLP when enabled; and the schema
+  is managed with Alembic migrations (`migrations/`).
 
 ## Why a Rust core with a Python fallback
 

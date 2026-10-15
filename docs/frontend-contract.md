@@ -30,6 +30,11 @@ Example live URL: `http://localhost:5173/?api=http://localhost:8000&env=starter-
 A redesign should keep this offline-by-default switch. It is what makes the app demoable
 with no server, and it is how the screenshots and the shipped sample are produced.
 
+Azure and GCP use the same Report shape (plus a `cloud` field): `POST` an export to
+`{api}/clouds/{azure|gcp}/report` and render the response exactly like the AWS report.
+A cloud selector that posts an uploaded export to that endpoint is all a multi-cloud
+UI needs; the backend already produces the graph, findings, and a measured remediation.
+
 ## 2. The Report payload
 
 The central object. Shape (from `types.ts`, `Report`):

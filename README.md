@@ -26,10 +26,15 @@ it measures by re-running the analysis.
   nodes, so an outside account that can assume an in-account admin role, or a
   bucket exposed publicly, shows up as a finding. Trusts gated on
   `aws:PrincipalOrgID` resolve against per-principal org context.
-- **Multi-cloud.** Azure RBAC is evaluated with its real semantics (NotActions
-  subtraction, scope inheritance) and its primary escalation vectors
-  (role-assignment-write to self-grant Owner, and managed-identity run-as), reusing
-  the same reachability, scoring, and narrative engine as AWS.
+- **Multi-cloud, really evaluated.** AWS IAM, Azure RBAC, and GCP Cloud IAM each
+  have a native evaluator and escalation detector feeding one shared reachability,
+  scoring, and narrative engine. Azure handles NotActions subtraction and scope
+  inheritance (role-assignment-write to self-grant Owner, managed-identity run-as);
+  GCP expands roles to permissions over a curated catalog plus custom roles and
+  resource-hierarchy inheritance (impersonate a service account, actAs on new
+  compute, create a service-account key, setIamPolicy to self-grant Owner, update a
+  held custom role). All three produce the same scored, explained, SARIF-able
+  findings, and a measured remediation.
 - **Native performance core.** The hot path (IAM action and ARN matching) is a Rust
   extension (`trustmesh_core`, PyO3) with a pure-Python reference behind the same
   interface. A property-based conformance test proves they never disagree, so the
@@ -47,9 +52,15 @@ it measures by re-running the analysis.
   changes, proved equivalent to a full rebuild), a server-side and client-side
   tiled/summarized graph for very large environments, and benchmarks that chart
   native-vs-Python and full-vs-incremental.
-- **Production-shaped.** FastAPI service with API-key auth and per-tenant isolation,
-  async job processing, SQLite or Postgres persistence, structured logging,
-  Prometheus metrics, Docker and a Helm chart.
+- **Real cloud reads.** Read-only live ingestion from an actual AWS account over
+  boto3 (`trustmesh ingest aws`), scoped entirely by the credentials you provide and
+  covered by moto-backed tests, so nothing is simulated and no account is ever
+  mutated.
+- **Production-grade API.** FastAPI service with API-key auth and per-tenant
+  isolation, per-key rate limiting, request-id correlation and structured access
+  logs, Prometheus HTTP and pipeline metrics, RFC 7807 problem+json errors, liveness
+  and readiness probes, Alembic migrations, async job processing, SQLite or Postgres
+  persistence, optional OpenTelemetry tracing, Docker and a Helm chart.
 - **Ships into your pipeline.** A `check` CI policy gate that fails a build on new
   or high-severity paths and emits SARIF for GitHub code scanning; continuous
   monitoring that alerts (console or webhook) when the attack surface drifts; and
@@ -66,9 +77,9 @@ it measures by re-running the analysis.
 | Native matcher throughput vs. Python reference | ~4.9x |
 | What-if: incremental rebuild vs. full re-analysis | ~2x faster |
 | Full analysis scales roughly linearly in environment size | see `benchmarks/` |
-| Escalation techniques modeled | 16 AWS + Azure vectors |
+| Escalation techniques modeled | 16 AWS + Azure and GCP vectors |
 | Remediation on the demo org | 6 escalation paths to 0 (100%) with 4 targeted edits |
-| Tests | 218 (pytest + Hypothesis + Rust) |
+| Tests | 248 (pytest + Hypothesis + Rust) |
 
 Reproduce with `python benchmarks/run.py` (writes `matcher.png`, `scale.png`,
 `whatif.png`) and `pwsh scripts/demo.ps1`.
@@ -141,7 +152,12 @@ trustmesh monitor  <env.json> --against <prev.json> [--webhook URL]
                                             # alert on attack-surface drift
 trustmesh validate <env.json> --access-analyzer aa.json --last-accessed advisor.json
                                             # cross-check vs AWS's own signals
-trustmesh azure    <export.json> --explain  # analyze an Azure RBAC export
+trustmesh azure    <export.json> [--explain] [--sarif out] [--fail-on critical]
+                                            # analyze an Azure RBAC export
+trustmesh gcp      <export.json> [--explain] [--sarif out] [--fail-on critical]
+                                            # analyze a GCP IAM export
+trustmesh ingest aws [--profile p] [--region r] [--resources] [--analyze] -o env.json
+                                            # read a live AWS account (read-only)
 trustmesh timeline <scenario>               # attack-surface drift over time
 trustmesh report   <env.json> [--llm]       # plain-language stakeholder report
 trustmesh graph build <env.json> -o g.json
@@ -160,32 +176,40 @@ GET  /environments/{id}/graph              the full graphology graph
 GET  /environments/{id}/graph/tile         a bounded, summarized graph (focus/radius/limit)
 GET  /environments/{id}/report             graph + findings + remediation bundle
 POST /environments/{id}/remediate          build a remediation plan
+POST /clouds/{azure|gcp}/report            analyze an uploaded Azure/GCP export
 GET  /timelines/{scenario}                 attack-surface history
-GET  /metrics  /healthz                    Prometheus metrics, liveness
+GET  /metrics                              Prometheus metrics (HTTP + pipeline)
+GET  /healthz  /readyz  /version           liveness, readiness (DB), build info
 ```
 
-Auth and multi-tenancy are environment-driven: set `TRUSTMESH_API_KEY` for a single
-shared key, or `TRUSTMESH_API_KEYS=key1:tenantA,key2:tenantB` to scope every
-environment and run per tenant so one tenant can never see another's. Also
-`TRUSTMESH_MAX_BODY_BYTES`, `TRUSTMESH_RATE_LIMIT`, `TRUSTMESH_RATE_WINDOW`,
-`TRUSTMESH_MAX_ENTITIES`.
+Configuration is one typed `Settings` object read from `TRUSTMESH_*` environment
+variables (`trustmesh/config.py`): `TRUSTMESH_API_KEY` for a single shared key, or
+`TRUSTMESH_API_KEYS=key1:tenantA,key2:tenantB` to scope every environment and run
+per tenant so one tenant can never see another's; `TRUSTMESH_DATABASE_URL` (SQLite
+or Postgres); `TRUSTMESH_MAX_BODY_BYTES`, `TRUSTMESH_RATE_LIMIT`,
+`TRUSTMESH_RATE_WINDOW`, `TRUSTMESH_MAX_ENTITIES`; and `TRUSTMESH_OTEL_ENABLED` with
+the standard `OTEL_EXPORTER_OTLP_ENDPOINT` for tracing. Production schema is managed
+with Alembic (`alembic upgrade head`).
 
 ## Layout
 
 ```
 packages/core        Rust extension (PyO3): IAM action/ARN matching
 packages/trustmesh   Python package
-  ir/ ingest/        canonical schema, fixtures, synthetic generator, live AWS, Azure/GCP
+  config.py          centralized, validated settings (TRUSTMESH_* env)
+  ir/ ingest/        canonical schema, fixtures, synthetic generator, live AWS (boto3), Azure/GCP
   policy/            evaluator, condition engine, action catalog, matching seam
   graph/ reach/      graph builder, incremental rebuild, tiling, reachability, techniques
   risk/ narrative/   scoring, confidence, preconditions, deterministic + LLM explanations
   remediate/         recommender, what-if simulator, diff + pull-request artifacts
-  azure/             Azure RBAC evaluation and escalation detection
+  azure/ gcp/        Azure RBAC and GCP IAM evaluation and escalation detection
+  cloud/             multi-cloud report builder + measured cloud remediation
   validate/          Access Analyzer reconciliation, last-accessed analysis
   monitor/           attack-surface drift detection and notifiers
   formats/           SARIF output
   snapshots/         temporal drift and the attack-surface timeline
-  api/ worker/ store/ obs/   FastAPI, async jobs, tenant-scoped persistence, observability
+  api/ worker/ store/ obs/   FastAPI (middleware, problem+json), async jobs, tenant-scoped persistence, metrics/logs/tracing
+migrations           Alembic database migrations
 frontend             React + Vite + Sigma.js + react-three-fiber
 infra                Terraform vulnerable org, Docker, Helm
 scenarios            CTF scenarios with golden verified paths
@@ -208,22 +232,26 @@ what makes the findings explainable and the remediations exact.
 
 ## Resume bullets
 
-- Engineered a graph-based AWS and Azure IAM privilege-escalation analyzer that
-  evaluates policy semantics correctly (wildcards, `NotAction`/NotActions, conditions
-  with per-principal org context, deny precedence, boundaries, SCPs, cross-account
-  and public exposure) and detects toxic permission combinations across 16 published
-  AWS escalation techniques plus Azure RBAC vectors.
+- Engineered a graph-based multi-cloud IAM privilege-escalation analyzer with native
+  evaluators for AWS IAM, Azure RBAC, and GCP Cloud IAM (wildcards, `NotAction`/
+  NotActions, conditions with per-principal org context, deny precedence, boundaries,
+  SCPs, cross-account and public exposure, role-to-permission expansion and resource
+  hierarchy) that detects toxic permission combinations across 16 published AWS
+  escalation techniques plus Azure and GCP vectors, all feeding one scoring engine.
 - Built an explainable risk-scoring and least-privilege remediation engine with a
   what-if simulator that measured a reduction of escalation paths from 6 to 0 (100%)
   on the demo environment via 4 targeted, provenance-backed edits, with incremental
   re-analysis proved equivalent to a full rebuild.
 - Implemented the performance-critical matcher as a Rust/PyO3 extension with a
   property-tested pure-Python reference (~4.9x throughput), plus a tiled/summarized
-  graph and incremental what-if so the tool scales; shipped a FastAPI service with
-  API-key auth, per-tenant isolation, async jobs, and Prometheus observability.
+  graph and incremental what-if so the tool scales; shipped a production-grade
+  FastAPI service with read-only live AWS ingestion (boto3, moto-tested), API-key
+  auth and per-tenant isolation, per-key rate limiting, request-id correlation,
+  RFC 7807 errors, Prometheus metrics, OpenTelemetry tracing, Alembic migrations, and
+  a CI pipeline with SARIF, SBOM, and dependency auditing.
 - Made it pipeline-ready: a CI policy gate emitting SARIF for GitHub code scanning,
   continuous drift monitoring with webhook alerts, and cross-validation against AWS
-  Access Analyzer and last-accessed data, over a 218-test, strictly typed codebase.
+  Access Analyzer and last-accessed data, over a 248-test, strictly typed codebase.
 - Delivered a React WebGL frontend (Sigma.js explorer with graph tiling, a
   react-three-fiber 3D attack-path replay, a command palette, grouped findings, a
   remediation dashboard, and a temporal drift timeline).

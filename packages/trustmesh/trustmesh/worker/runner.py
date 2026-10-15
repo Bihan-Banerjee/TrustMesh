@@ -83,6 +83,8 @@ def run_job(
         set_run_status(db, run_id, "failed", error=f"unknown job kind: {kind}")
         return
 
+    from trustmesh.obs.tracing import span
+
     set_run_status(db, run_id, "running")
     log.info("job_started", run_id=run_id, environment_id=environment_id, kind=kind)
     try:
@@ -90,12 +92,13 @@ def run_job(
         if env is None:
             raise ValueError(f"environment not found: {environment_id}")
 
-        if kind == "graph":
-            result = _run_graph(env)
-        elif kind == "report":
-            result = _run_report(env)
-        else:
-            result = _run_analyze(env)
+        with span("trustmesh.job", kind=kind, environment_id=environment_id):
+            if kind == "graph":
+                result = _run_graph(env)
+            elif kind == "report":
+                result = _run_report(env)
+            else:
+                result = _run_analyze(env)
 
         if kind == "analyze":
             ANALYSES_TOTAL.labels(outcome="success").inc()

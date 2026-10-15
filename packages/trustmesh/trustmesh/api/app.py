@@ -10,6 +10,7 @@ Endpoints:
 - ``GET  /environments/{id}/graph/tile``  a bounded, summarized graph view
 - ``GET  /runs/{id}``               poll a run's status and findings
 - ``POST /environments/{id}/remediate``  build a remediation plan (synchronous)
+- ``POST /clouds/{azure|gcp}/report``    analyze an uploaded cloud export
 - ``GET  /metrics``                 Prometheus metrics
 - ``GET  /healthz``                 liveness
 
@@ -20,17 +21,23 @@ so tests can inject a synchronous runner and an isolated database.
 
 from __future__ import annotations
 
+import contextlib
 import uuid
+from collections.abc import AsyncIterator
 from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from trustmesh.api.security import _env_int, install_security
+from trustmesh.api.middleware import ObservabilityMiddleware, SecurityHeadersMiddleware
+from trustmesh.api.security import install_security
+from trustmesh.config import get_settings
 from trustmesh.ir.models import Environment
 from trustmesh.obs.logging import configure_logging
-from trustmesh.obs.metrics import render_metrics
+from trustmesh.obs.metrics import BUILD_INFO, render_metrics
 from trustmesh.remediate import build_plan, to_json_patch
 from trustmesh.remediate.model import RemediationPlan
 from trustmesh.store import (
@@ -75,26 +82,73 @@ class EnvironmentSummary(BaseModel):
 
 
 def create_app(db: Database | None = None, synchronous: bool = False) -> FastAPI:
-    configure_logging()
-    database = db or Database()
+    settings = get_settings()
+    configure_logging(settings.log_level)
+    database = db or Database(url=settings.database_url)
     runner = InProcessJobRunner(database, synchronous=synchronous)
 
-    app = FastAPI(title="TrustMesh", version="0.0.0")
-    # Security middlewares are attached first (innermost); CORS is added last so
-    # it is the outermost layer and can answer preflight before anything else.
+    _init_tracing(settings)
+    _version = _package_version()
+    BUILD_INFO.info(
+        {
+            "version": _version,
+            "service": settings.service_name,
+            "matcher_backend": _matcher_backend(),
+        }
+    )
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        yield
+        runner.shutdown()
+
+    app = FastAPI(
+        title="TrustMesh",
+        version=_version,
+        description="Graph-based cloud IAM privilege-escalation analyzer.",
+        lifespan=lifespan,
+    )
+    # Innermost-first: security (auth, body, rate), then observability and security
+    # headers, then CORS outermost so it can answer preflight before anything else.
     install_security(app)
+    app.add_middleware(ObservabilityMiddleware)
+    app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(
         CORSMiddleware,
-        allow_origin_regex=r"http://(localhost|127\.0\.0\.1):\d+",
+        allow_origin_regex=settings.cors_origin_regex,
         allow_methods=["*"],
         allow_headers=["X-API-Key", "Authorization", "Content-Type"],
+        expose_headers=["X-Request-ID"],
     )
     app.state.db = database
     app.state.runner = runner
 
-    @app.get("/healthz")
+    _install_error_handlers(app)
+
+    @app.get("/healthz", tags=["ops"])
     def healthz() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/readyz", tags=["ops"])
+    def readyz() -> Response:
+        from sqlalchemy import text
+
+        try:
+            with database.session() as session:
+                session.execute(text("SELECT 1"))
+        except Exception as exc:  # database unreachable: not ready
+            return JSONResponse(
+                {"status": "not ready", "detail": str(exc)}, status_code=503
+            )
+        return JSONResponse({"status": "ready"})
+
+    @app.get("/version", tags=["ops"])
+    def version() -> dict[str, str]:
+        return {
+            "version": _version,
+            "service": settings.service_name,
+            "matcher_backend": _matcher_backend(),
+        }
 
     @app.get("/metrics")
     def metrics() -> Response:
@@ -104,7 +158,7 @@ def create_app(db: Database | None = None, synchronous: bool = False) -> FastAPI
     def post_environment(
         env: Environment, tenant: str = Depends(current_tenant)
     ) -> EnvironmentSummary:
-        max_entities = _env_int("TRUSTMESH_MAX_ENTITIES", 500_000)
+        max_entities = settings.max_entities
         if len(env.identities) + len(env.resources) > max_entities:
             raise HTTPException(
                 status_code=413,
@@ -126,8 +180,19 @@ def create_app(db: Database | None = None, synchronous: bool = False) -> FastAPI
     @app.get("/environments")
     def list_environments_endpoint(
         tenant: str = Depends(current_tenant),
+        limit: int = 50,
+        offset: int = 0,
     ) -> dict[str, Any]:
-        return {"environments": list_environments(database, tenant)}
+        limit = max(1, min(limit, 500))
+        offset = max(0, offset)
+        rows = list_environments(database, tenant)
+        page = rows[offset : offset + limit]
+        return {
+            "environments": page,
+            "total": len(rows),
+            "limit": limit,
+            "offset": offset,
+        }
 
     @app.get("/environments/{environment_id}", response_model=EnvironmentSummary)
     def get_environment(
@@ -229,6 +294,18 @@ def create_app(db: Database | None = None, synchronous: bool = False) -> FastAPI
             raise HTTPException(status_code=404, detail="environment not found")
         return build_report(env)
 
+    @app.post("/clouds/{cloud}/report")
+    def cloud_report(cloud: str, export: dict[str, Any]) -> dict[str, Any]:
+        """Analyze an Azure or GCP export and return a report-shaped payload."""
+
+        from trustmesh.cloud import CLOUDS, build_cloud_report
+
+        if cloud not in CLOUDS:
+            raise HTTPException(
+                status_code=404, detail=f"unsupported cloud: {cloud} (azure|gcp)"
+            )
+        return build_cloud_report(cloud, export)
+
     @app.get("/timelines/{scenario}")
     def scenario_timeline(scenario: str) -> dict[str, Any]:
         from trustmesh.snapshots import HISTORIES, build_timeline
@@ -294,3 +371,73 @@ def _plan_to_dict(plan: RemediationPlan) -> dict[str, Any]:
             for step in plan.steps
         ],
     }
+
+
+def _package_version() -> str:
+    try:
+        from importlib.metadata import version
+
+        return version("trustmesh")
+    except Exception:
+        from trustmesh import __version__
+
+        return __version__
+
+
+def _matcher_backend() -> str:
+    from trustmesh.policy.matching import backend_name
+
+    return backend_name()
+
+
+def _init_tracing(settings: Any) -> None:
+    """Configure OpenTelemetry tracing when enabled and installed (else a no-op)."""
+
+    if not settings.otel_enabled:
+        return
+    try:
+        from trustmesh.obs.tracing import configure_tracing
+
+        configure_tracing(settings.service_name)
+    except ImportError:  # the 'otel' extra is not installed
+        pass
+
+
+def _problem(status_code: int, title: str, detail: str, request: Request) -> JSONResponse:
+    """An RFC 7807 problem+json response, carrying the request id."""
+
+    body: dict[str, Any] = {
+        "type": "about:blank",
+        "title": title,
+        "status": status_code,
+        "detail": detail,
+    }
+    request_id = getattr(request.state, "request_id", None)
+    if request_id:
+        body["request_id"] = request_id
+    return JSONResponse(
+        body, status_code=status_code, media_type="application/problem+json"
+    )
+
+
+def _install_error_handlers(app: FastAPI) -> None:
+    @app.exception_handler(HTTPException)
+    async def _http_error(request: Request, exc: HTTPException) -> JSONResponse:
+        return _problem(exc.status_code, "request failed", str(exc.detail), request)
+
+    @app.exception_handler(RequestValidationError)
+    async def _validation_error(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        return _problem(422, "validation error", str(exc.errors()), request)
+
+    @app.exception_handler(Exception)
+    async def _unhandled(request: Request, exc: Exception) -> JSONResponse:
+        import structlog
+
+        structlog.get_logger("trustmesh.http").error(
+            "unhandled_error", error=str(exc), error_type=type(exc).__name__
+        )
+        return _problem(
+            500, "internal server error", "an unexpected error occurred", request
+        )

@@ -257,3 +257,82 @@ def test_monitor_reports_no_drift_when_identical() -> None:
     result = runner.invoke(app, ["monitor", str(ENV), "--against", str(ENV)])
     assert result.exit_code == 0
     assert "No new escalation paths" in result.stdout
+
+
+def _gcp_export() -> dict:  # type: ignore[type-arg]
+    sa = "serviceAccount:admin-sa@p.iam.gserviceaccount.com"
+    return {
+        "project_id": "p",
+        "service_accounts": ["admin-sa@p.iam.gserviceaccount.com"],
+        "bindings": [
+            {"role": "roles/owner", "members": [sa]},
+            {
+                "role": "roles/iam.serviceAccountTokenCreator",
+                "members": ["user:a@x.com"],
+                "resource": sa,
+            },
+        ],
+    }
+
+
+def test_gcp_command(tmp_path: Path) -> None:
+    import json
+
+    path = tmp_path / "gcp.json"
+    path.write_text(json.dumps(_gcp_export()), encoding="utf-8")
+    result = runner.invoke(app, ["gcp", str(path)])
+    assert result.exit_code == 0
+    assert "GCP escalation findings" in result.stdout
+    assert "a@x.com" in result.stdout
+
+
+def test_gcp_gate_and_sarif(tmp_path: Path) -> None:
+    import json
+
+    path = tmp_path / "gcp.json"
+    path.write_text(json.dumps(_gcp_export()), encoding="utf-8")
+    out = tmp_path / "gcp.sarif"
+    result = runner.invoke(
+        app, ["gcp", str(path), "--fail-on", "critical", "--sarif", str(out)]
+    )
+    assert result.exit_code == 1
+    assert "POLICY GATE FAILED" in result.stdout
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert data["version"] == "2.1.0"
+    assert any(
+        r["ruleId"] == "gcp-impersonate-service-account"
+        for r in data["runs"][0]["results"]
+    )
+
+
+def test_azure_sarif_and_gate(tmp_path: Path) -> None:
+    import json
+
+    export = {
+        "subscription_id": "s1",
+        "role_definitions": [
+            {
+                "id": "uaa",
+                "name": "UAA",
+                "actions": ["Microsoft.Authorization/*"],
+                "not_actions": [],
+            }
+        ],
+        "principals": [{"id": "u1", "name": "u1", "type": "User"}],
+        "role_assignments": [
+            {
+                "principal_id": "u1",
+                "role_definition_id": "uaa",
+                "scope": "/subscriptions/s1",
+            }
+        ],
+    }
+    path = tmp_path / "az.json"
+    path.write_text(json.dumps(export), encoding="utf-8")
+    out = tmp_path / "az.sarif"
+    result = runner.invoke(
+        app, ["azure", str(path), "--fail-on", "critical", "--sarif", str(out)]
+    )
+    assert result.exit_code == 1
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert data["runs"][0]["results"]

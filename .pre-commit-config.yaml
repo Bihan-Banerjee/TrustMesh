@@ -1,24 +1,25 @@
+# Pre-commit hooks mirroring CI, so issues are caught before they are pushed.
+# Install with: pip install pre-commit && pre-commit install
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.4.10
+    rev: v0.6.9
     hooks:
       - id: ruff
         args: [--fix]
       - id: ruff-format
-
   - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v1.10.0
+    rev: v1.11.2
     hooks:
       - id: mypy
-        additional_dependencies: [pydantic>=2.6]
-        args: [--config-file=pyproject.toml]
+        additional_dependencies: ["pydantic>=2.6", "pydantic-settings>=2.2"]
         pass_filenames: false
-
-  - repo: local
+        args: ["--config-file=pyproject.toml"]
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
     hooks:
-      - id: rustfmt
-        name: rustfmt
-        entry: bash -c 'cd packages/core && cargo fmt --check'
-        language: system
-        files: ^packages/core/.*\.rs$
-        pass_filenames: false
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+      - id: check-yaml
+      - id: check-added-large-files
+        args: ["--maxkb=1024"]
+      - id: check-merge-conflict

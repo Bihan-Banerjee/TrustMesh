@@ -29,6 +29,8 @@ scenarios_app = typer.Typer(help="Work with the built-in synthetic scenarios.")
 app.add_typer(scenarios_app, name="scenarios")
 graph_app = typer.Typer(help="Build and export the identity-resource graph.")
 app.add_typer(graph_app, name="graph")
+ingest_app = typer.Typer(help="Read live cloud configuration into an environment.")
+app.add_typer(ingest_app, name="ingest")
 
 console = Console()
 
@@ -424,6 +426,77 @@ def validate(
         console.print(table)
 
 
+def _render_cloud_findings(
+    cloud: str,
+    environment_id: str,
+    scored: list[object],
+    names: dict[str, str],
+    *,
+    out: Path | None,
+    explain: bool,
+    sarif: Path | None,
+    fail_on: str,
+) -> None:
+    """Shared rendering for cloud scans (Azure, GCP): table, exports, and gate."""
+
+    import json
+
+    from trustmesh.formats import findings_to_sarif
+    from trustmesh.reach.report import scored_findings_to_dict
+
+    fail_on = fail_on.lower()
+    if fail_on not in {*_SEVERITY_RANK, "none"}:
+        raise typer.BadParameter("--fail-on must be critical|high|medium|low|none")
+
+    table = Table(title=f"{cloud} escalation findings ({environment_id})")
+    table.add_column("id", style="dim")
+    table.add_column("risk", justify="right", style="bold")
+    table.add_column("severity")
+    table.add_column("source", style="cyan")
+    table.add_column("target", style="magenta")
+    for item in scored:
+        table.add_row(
+            item.path.finding_id(),  # type: ignore[attr-defined]
+            f"{item.risk_score:.1f}",  # type: ignore[attr-defined]
+            item.severity.value,  # type: ignore[attr-defined]
+            names.get(item.path.source_id, item.path.source_id),  # type: ignore[attr-defined]
+            names.get(item.path.target_id, item.path.target_id),  # type: ignore[attr-defined]
+        )
+    console.print(table)
+    console.print(f"{len(scored)} {cloud} escalation findings.")
+
+    if explain:
+        for item in scored:
+            console.print()
+            console.print(item.narrative)  # type: ignore[attr-defined]
+
+    if out is not None:
+        payload = scored_findings_to_dict(environment_id, scored)
+        out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        console.print(f"wrote {out}")
+
+    if sarif is not None:
+        sarif.write_text(
+            json.dumps(findings_to_sarif(environment_id, scored), indent=2),  # type: ignore[arg-type]
+            encoding="utf-8",
+        )
+        console.print(f"wrote {sarif}")
+
+    if fail_on != "none":
+        threshold = _SEVERITY_RANK[fail_on]
+        over = [
+            s
+            for s in scored
+            if _SEVERITY_RANK[s.severity.value] >= threshold  # type: ignore[attr-defined]
+        ]
+        if over:
+            console.print(
+                f"[bold red]POLICY GATE FAILED: {len(over)} findings at or "
+                f"above {fail_on}.[/bold red]"
+            )
+            raise typer.Exit(code=1)
+
+
 @app.command()
 def azure(
     export: Path = typer.Argument(
@@ -435,46 +508,63 @@ def azure(
     explain: bool = typer.Option(
         False, "--explain", help="print the narrative for each finding"
     ),
+    sarif: Path = typer.Option(None, "--sarif", help="write a SARIF 2.1.0 report"),
+    fail_on: str = typer.Option(
+        "none", "--fail-on", help="exit non-zero on findings at or above this severity"
+    ),
 ) -> None:
     """Analyze an Azure RBAC export for privilege-escalation paths."""
 
-    import json
-
     from trustmesh.azure import parse_azure_export, score_azure
-    from trustmesh.reach.report import scored_findings_to_dict
 
     data = _load_json(export)
-
     model = parse_azure_export(data)
     names = {pid: p.name for pid, p in model.principals.items()}
     result, scored = score_azure(data)
+    _render_cloud_findings(
+        "Azure",
+        result.environment_id,
+        list(scored),
+        names,
+        out=out,
+        explain=explain,
+        sarif=sarif,
+        fail_on=fail_on,
+    )
 
-    table = Table(title=f"Azure escalation findings ({result.environment_id})")
-    table.add_column("id", style="dim")
-    table.add_column("risk", justify="right", style="bold")
-    table.add_column("severity")
-    table.add_column("source", style="cyan")
-    table.add_column("target", style="magenta")
-    for item in scored:
-        table.add_row(
-            item.path.finding_id(),
-            f"{item.risk_score:.1f}",
-            item.severity.value,
-            names.get(item.path.source_id, item.path.source_id),
-            names.get(item.path.target_id, item.path.target_id),
-        )
-    console.print(table)
-    console.print(f"{len(scored)} Azure escalation findings.")
 
-    if explain:
-        for item in scored:
-            console.print()
-            console.print(item.narrative)
+@app.command()
+def gcp(
+    export: Path = typer.Argument(
+        ..., help="path to a GCP IAM export JSON (bindings, optional roles/SAs)"
+    ),
+    out: Path = typer.Option(
+        None, "--out", "-o", help="write the scored findings JSON to this path"
+    ),
+    explain: bool = typer.Option(
+        False, "--explain", help="print the narrative for each finding"
+    ),
+    sarif: Path = typer.Option(None, "--sarif", help="write a SARIF 2.1.0 report"),
+    fail_on: str = typer.Option(
+        "none", "--fail-on", help="exit non-zero on findings at or above this severity"
+    ),
+) -> None:
+    """Analyze a GCP IAM export for privilege-escalation paths."""
 
-    if out is not None:
-        payload = scored_findings_to_dict(result.environment_id, scored)
-        out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-        console.print(f"wrote {out}")
+    from trustmesh.gcp import score_gcp
+
+    data = _load_json(export)
+    result, scored = score_gcp(data)
+    _render_cloud_findings(
+        "GCP",
+        result.environment_id,
+        list(scored),
+        {},
+        out=out,
+        explain=explain,
+        sarif=sarif,
+        fail_on=fail_on,
+    )
 
 
 @app.command()
@@ -696,6 +786,54 @@ def graph_build(
     if out is not None:
         out.write_text(json.dumps(to_graphology(graph), indent=2), encoding="utf-8")
         console.print(f"wrote {out}")
+
+
+@ingest_app.command("aws")
+def ingest_aws(
+    profile: str = typer.Option(None, "--profile", help="AWS profile to use"),
+    region: str = typer.Option(None, "--region", help="AWS region"),
+    resources: bool = typer.Option(
+        False, "--resources", help="also read S3 bucket and KMS key policies"
+    ),
+    out: Path = typer.Option(
+        None, "--out", "-o", help="write the ingested environment JSON to this path"
+    ),
+    run_analysis: bool = typer.Option(
+        False, "--analyze", help="analyze the account and print the findings summary"
+    ),
+) -> None:
+    """Read a live AWS account's IAM configuration (read-only) into an environment."""
+
+    try:
+        from trustmesh.ingest.live_aws import ingest_live_aws
+    except ImportError as exc:
+        raise typer.BadParameter(
+            "live AWS ingestion needs the 'aws' extra: pip install -e '.[aws]'"
+        ) from exc
+
+    try:
+        env = ingest_live_aws(profile=profile, region=region, include_resources=resources)
+    except Exception as exc:  # surface credential/permission errors cleanly
+        raise typer.BadParameter(f"could not read the AWS account: {exc}") from exc
+
+    console.print(
+        f"Ingested {len(env.identities)} identities and {len(env.resources)} "
+        f"resources from {env.environment_id}."
+    )
+
+    if out is not None:
+        dump_environment(env, out)
+        console.print(f"wrote {out}")
+
+    if run_analysis:
+        from trustmesh.risk import score_environment, score_severity_counts
+
+        _, scored = score_environment(env)
+        counts = score_severity_counts(scored)
+        summary = ", ".join(
+            f"{level}: {counts[level]}" for level in counts if counts[level]
+        )
+        console.print(f"{len(scored)} escalation findings ({summary or 'none'}).")
 
 
 @scenarios_app.command("list")

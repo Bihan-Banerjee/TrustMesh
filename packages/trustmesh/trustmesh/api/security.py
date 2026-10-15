@@ -24,7 +24,6 @@ the ``default`` tenant, which keeps local use and the test suite unchanged.
 
 from __future__ import annotations
 
-import os
 import time
 from collections import defaultdict, deque
 
@@ -32,39 +31,29 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
-EXEMPT_PATHS = frozenset({"/healthz", "/metrics"})
+from trustmesh.config import get_settings
+
+EXEMPT_PATHS = frozenset({"/healthz", "/readyz", "/metrics", "/version"})
 DEFAULT_TENANT = "default"
 
 
-def _env_int(name: str, default: int) -> int:
-    try:
-        return int(os.environ[name])
-    except (KeyError, ValueError):
-        return default
-
-
 def _parse_api_keys() -> dict[str, str]:
-    """Build a ``key -> tenant`` map from the environment.
+    """The ``key -> tenant`` map from settings (see :meth:`Settings.api_key_map`)."""
 
-    ``TRUSTMESH_API_KEYS`` is ``key1:tenantA,key2:tenantB``; the single-key
-    ``TRUSTMESH_API_KEY`` maps to the default tenant. An empty map means the
-    service is open.
-    """
+    return get_settings().api_key_map()
 
-    keys: dict[str, str] = {}
-    multi = os.environ.get("TRUSTMESH_API_KEYS", "")
-    for pair in multi.split(","):
-        pair = pair.strip()
-        if not pair:
-            continue
-        key, _, tenant = pair.partition(":")
-        key = key.strip()
-        if key:
-            keys[key] = tenant.strip() or DEFAULT_TENANT
-    single = os.environ.get("TRUSTMESH_API_KEY")
-    if single:
-        keys.setdefault(single, DEFAULT_TENANT)
-    return keys
+
+def _client_bucket(request: Request) -> str:
+    """Rate-limit bucket: the presented API key when there is one, else the IP."""
+
+    key = request.headers.get("x-api-key")
+    if key is None:
+        auth = request.headers.get("authorization", "")
+        if auth.lower().startswith("bearer "):
+            key = auth[7:]
+    if key:
+        return f"key:{key}"
+    return f"ip:{request.client.host}" if request.client else "ip:unknown"
 
 
 class BodySizeLimitMiddleware(BaseHTTPMiddleware):
@@ -135,7 +124,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     ) -> Response:
         if request.url.path in EXEMPT_PATHS:
             return await call_next(request)
-        client = request.client.host if request.client else "unknown"
+        client = _client_bucket(request)
         now = time.monotonic()
         hits = self._hits[client]
         while hits and hits[0] <= now - self.window:
@@ -161,16 +150,14 @@ def install_security(app: object) -> None:
     from fastapi import FastAPI
 
     assert isinstance(app, FastAPI)
+    settings = get_settings()
 
     # Always install the tenant middleware so request.state.tenant is set; it only
     # enforces authentication when keys are configured.
-    app.add_middleware(TenantAuthMiddleware, keys=_parse_api_keys())
-    app.add_middleware(
-        BodySizeLimitMiddleware,
-        max_bytes=_env_int("TRUSTMESH_MAX_BODY_BYTES", 5_000_000),
-    )
+    app.add_middleware(TenantAuthMiddleware, keys=settings.api_key_map())
+    app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_body_bytes)
     app.add_middleware(
         RateLimitMiddleware,
-        limit=_env_int("TRUSTMESH_RATE_LIMIT", 240),
-        window=_env_int("TRUSTMESH_RATE_WINDOW", 60),
+        limit=settings.rate_limit,
+        window=settings.rate_window,
     )

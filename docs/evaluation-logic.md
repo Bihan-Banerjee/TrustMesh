@@ -102,3 +102,28 @@ assignment at a subscription applies to every resource group and resource beneat
 it). The two primary escalation vectors are detected: writing role assignments to
 self-grant Owner, and assigning a privileged managed identity to compute to run as
 it. Findings flow through the same reachability, scoring, and narrative as AWS.
+
+## GCP Cloud IAM
+
+GCP is evaluated with its own semantics (`trustmesh.gcp`). Permissions come from
+roles, so a binding's role is expanded to its permission set: predefined roles over
+a curated catalog of the escalation-relevant permissions (the same honest-subset
+approach as the AWS action catalog), custom roles from their `includedPermissions`,
+and `roles/owner` as grant-all. Bindings inherit down the resource hierarchy, so a
+project-level grant covers every service account in the project, while a binding
+scoped to a single service account applies only to it. The documented escalation
+vectors are detected:
+
+| Vector | Permission(s) | Edge |
+| --- | --- | --- |
+| Impersonate a service account | `iam.serviceAccounts.getAccessToken` / `signBlob` / `signJwt` / `implicitDelegation`, or `iam.serviceAccounts.setIamPolicy` | can-assume |
+| ActAs on new compute | `iam.serviceAccounts.actAs` plus a deploy permission (`compute.instances.create`, `cloudfunctions.functions.create`, `run.services.create`, ...) | can-run-as |
+| Create a service-account key | `iam.serviceAccountKeys.create` | can-create-credential |
+| Set IAM policy to self-grant Owner | `resourcemanager.projects.setIamPolicy` | can-attach-policy-to (self) |
+| Update a held custom role | `iam.roles.update` while holding a custom role | can-attach-policy-to (self) |
+
+A service account is both a principal and a resource, so reaching an Owner-equivalent
+service account through any of these edges is an escalation, and the chains compose
+(impersonate a service account that can itself set the IAM policy, and so on).
+Findings flow through the same reachability, scoring, and narrative as AWS, and both
+Azure and GCP findings carry technique ids.
