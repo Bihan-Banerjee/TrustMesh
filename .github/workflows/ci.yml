@@ -81,7 +81,9 @@ jobs:
           if-no-files-found: warn
 
       - name: Benchmark smoke
-        run: python benchmarks/run.py --quick
+        run: |
+          python benchmarks/run.py --quick
+          python benchmarks/compare.py --correctness-only
 
       - name: Upload benchmark charts
         if: always()

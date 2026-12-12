@@ -49,6 +49,19 @@ scenarios/*/graph.json
 benchmarks/results.json
 benchmarks/*.png
 *.db
+*.db-shm
+*.db-wal
+*.db-journal
+
+# Test, CI, and release artifacts
+.hypothesis/
+.coverage.*
+sbom.json
+*.sarif
+release-notes.md
+
+# Archives (design drops, release bundles) never belong in the repo
+*.zip
 
 # Lighthouse CI output
 .lighthouseci/

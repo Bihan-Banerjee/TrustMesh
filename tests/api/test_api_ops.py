@@ -28,8 +28,11 @@ def test_readyz_checks_the_database(tmp_path: Path) -> None:
 def test_version_reports_backend(tmp_path: Path) -> None:
     client = _client(tmp_path, "ver")
     body = client.get("/version").json()
-    assert "version" in body
     assert "matcher_backend" in body
+    # Must be the single-source version, never stale editable-install metadata.
+    from trustmesh import __version__
+
+    assert body["version"] == __version__
 
 
 def test_request_id_and_security_headers(tmp_path: Path) -> None:

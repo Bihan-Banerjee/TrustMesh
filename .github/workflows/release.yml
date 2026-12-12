@@ -1,0 +1,204 @@
+name: release
+
+# Builds every distributable from a version tag and creates the GitHub Release.
+# 1.x releases are GitHub-only; PyPI publishing is added for 2.0.0 (see CHANGELOG).
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: verify tag, version, and changelog
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Tag must match trustmesh.__version__
+        id: version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          pkg=$(python -c "import re,pathlib;print(re.search(r'__version__ = \"([^\"]+)\"', pathlib.Path('packages/trustmesh/trustmesh/__init__.py').read_text()).group(1))")
+          echo "tag=$tag package=$pkg"
+          test "$tag" = "$pkg"
+          echo "version=$pkg" >> "$GITHUB_OUTPUT"
+
+      - name: Changelog must have notes for this version
+        run: python scripts/changelog_section.py "${GITHUB_REF_NAME}" -o release-notes.md
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: release-notes.md
+
+  test:
+    name: full test suite
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: python -m pip install -e ".[dev,graph,api,aws]"
+      - run: ruff check . && ruff format --check . && mypy
+      - run: pytest
+
+  python-dist:
+    name: sdist and pure-Python wheel
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Build
+        run: |
+          python -m pip install build twine
+          python -m build --outdir dist
+          twine check --strict dist/*
+      - name: Smoke-test the wheel in a clean venv
+        run: |
+          python -m venv /tmp/smoke
+          /tmp/smoke/bin/pip install dist/*.whl
+          /tmp/smoke/bin/trustmesh version
+          /tmp/smoke/bin/trustmesh scenarios list
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-python
+          path: dist/*
+
+  core-wheels:
+    name: native core wheel (${{ matrix.os }} ${{ matrix.target }})
+    needs: test
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64
+          - os: windows-latest
+            target: x64
+          - os: macos-14
+            target: x86_64
+          - os: macos-14
+            target: aarch64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: |
+            3.11
+            3.12
+            3.13
+      - name: Build wheels
+        uses: PyO3/maturin-action@v1
+        with:
+          working-directory: packages/core
+          target: ${{ matrix.target }}
+          args: --release --out dist --find-interpreter
+          manylinux: auto
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-core-${{ matrix.os }}-${{ matrix.target }}
+          path: packages/core/dist/*
+
+  core-sdist:
+    name: native core sdist
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: PyO3/maturin-action@v1
+        with:
+          working-directory: packages/core
+          command: sdist
+          args: --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-core-sdist
+          path: packages/core/dist/*
+
+  frontend:
+    name: frontend bundle
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - working-directory: frontend
+        run: npm ci && npm run build
+      - name: Package
+        run: |
+          cd frontend/dist
+          zip -r "../../trustmesh-frontend-${GITHUB_REF_NAME}.zip" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-frontend
+          path: trustmesh-frontend-*.zip
+
+  sbom:
+    name: SBOM
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: |
+          python -m pip install -e ".[api,graph,aws]" cyclonedx-bom
+          cyclonedx-py environment -o "trustmesh-${GITHUB_REF_NAME}-sbom.cdx.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-sbom
+          path: trustmesh-*-sbom.cdx.json
+
+  github-release:
+    name: create GitHub Release
+    needs: [verify, python-dist, core-wheels, core-sdist, frontend, sbom]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Collect assets and checksums
+        run: |
+          mkdir -p release
+          find artifacts -type f \( -name '*.whl' -o -name '*.tar.gz' -o -name '*.zip' -o -name '*.cdx.json' \) -exec cp {} release/ \;
+          cd release && sha256sum * > SHA256SUMS.txt && ls -l
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=""
+          case "${GITHUB_REF_NAME}" in *rc*|*a*|*b*|*dev*) prerelease="--prerelease";; esac
+          gh release create "${GITHUB_REF_NAME}" release/* \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "TrustMesh ${GITHUB_REF_NAME}" \
+            --notes-file artifacts/release-notes/release-notes.md \
+            --verify-tag ${prerelease}

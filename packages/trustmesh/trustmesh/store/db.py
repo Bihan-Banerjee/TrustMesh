@@ -12,7 +12,15 @@ import os
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, create_engine, event
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    String,
+    Text,
+    create_engine,
+    event,
+    inspect,
+)
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import (
     DeclarativeBase,
@@ -24,6 +32,35 @@ from sqlalchemy.orm import (
 )
 
 DEFAULT_URL = "sqlite:///trustmesh.db"
+
+
+class SchemaOutOfDateError(RuntimeError):
+    """The database has tables from an older TrustMesh schema.
+
+    ``create_all`` only creates missing tables; it never adds columns to tables
+    that already exist. Rather than failing every request with a 500, the service
+    refuses to start and says how to fix it.
+    """
+
+    def __init__(self, url: str, problems: list[str]) -> None:
+        self.problems = problems
+        super().__init__(
+            f"database {_redact(url)} has an outdated schema "
+            f"(missing: {', '.join(problems)}). Run 'alembic upgrade head' to migrate "
+            "it, or for a disposable local SQLite database, delete the file so it is "
+            "recreated."
+        )
+
+
+def _redact(url: str) -> str:
+    """Hide any password in a database URL before it reaches a log or error."""
+
+    from sqlalchemy.engine import make_url
+
+    try:
+        return make_url(url).render_as_string(hide_password=True)
+    except Exception:
+        return "<database>"
 
 
 def _now() -> datetime:
@@ -98,6 +135,27 @@ class Database:
             _enable_sqlite_concurrency(self.engine)
         self._session_factory = sessionmaker(bind=self.engine, expire_on_commit=False)
         Base.metadata.create_all(self.engine)
+        problems = self.schema_problems()
+        if problems:
+            raise SchemaOutOfDateError(self.url, problems)
+
+    def schema_problems(self) -> list[str]:
+        """``table`` or ``table.column`` entries the ORM expects but the DB lacks."""
+
+        inspector = inspect(self.engine)
+        existing = set(inspector.get_table_names())
+        problems: list[str] = []
+        for table in Base.metadata.sorted_tables:
+            if table.name not in existing:
+                problems.append(table.name)
+                continue
+            have = {column["name"] for column in inspector.get_columns(table.name)}
+            problems.extend(
+                f"{table.name}.{column.name}"
+                for column in table.columns
+                if column.name not in have
+            )
+        return problems
 
     def session(self) -> Session:
         return self._session_factory()

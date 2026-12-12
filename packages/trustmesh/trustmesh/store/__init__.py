@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from trustmesh.store.db import Database
+from trustmesh.store.db import Database, SchemaOutOfDateError
 from trustmesh.store.repo import (
     TenantConflict,
     create_run,
@@ -18,6 +18,7 @@ from trustmesh.store.repo import (
 
 __all__ = [
     "Database",
+    "SchemaOutOfDateError",
     "TenantConflict",
     "create_run",
     "get_run",

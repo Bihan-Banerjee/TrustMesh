@@ -688,8 +688,14 @@ def serve(
         ) from exc
 
     from trustmesh.api import create_app
+    from trustmesh.store import SchemaOutOfDateError
 
-    uvicorn.run(create_app(), host=host, port=port)
+    try:
+        application = create_app()
+    except SchemaOutOfDateError as exc:
+        console.print(f"[red]error:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+    uvicorn.run(application, host=host, port=port)
 
 
 @app.command()

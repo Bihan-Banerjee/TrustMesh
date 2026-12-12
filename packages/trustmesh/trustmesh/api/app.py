@@ -374,14 +374,15 @@ def _plan_to_dict(plan: RemediationPlan) -> dict[str, Any]:
 
 
 def _package_version() -> str:
-    try:
-        from importlib.metadata import version
+    """``trustmesh.__version__``, the single source of truth.
 
-        return version("trustmesh")
-    except Exception:
-        from trustmesh import __version__
+    Installed distribution metadata is deliberately not consulted: in an editable
+    install it is frozen at install time and goes stale after a version bump.
+    """
 
-        return __version__
+    from trustmesh import __version__
+
+    return __version__
 
 
 def _matcher_backend() -> str:

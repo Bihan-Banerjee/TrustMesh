@@ -1,0 +1,35 @@
+name: changelog
+
+# Every pull request that changes shipped code must say so in CHANGELOG.md.
+# Apply the `no-changelog` label for purely internal changes.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  require-entry:
+    name: changelog entry present
+    if: ${{ !contains(github.event.pull_request.labels.*.name, 'no-changelog') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          changed=$(git diff --name-only "$BASE" "$HEAD")
+          echo "$changed"
+          if echo "$changed" | grep -q '^packages/'; then
+            if ! echo "$changed" | grep -qx 'CHANGELOG.md'; then
+              echo "::error file=CHANGELOG.md::This PR changes packages/ but not CHANGELOG.md. Add an entry under [Unreleased], or apply the no-changelog label."
+              exit 1
+            fi
+          fi

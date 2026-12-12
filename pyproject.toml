@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "trustmesh"
-version = "0.0.0"
+dynamic = ["version"]
 description = "Graph-based cloud IAM privilege-escalation analyzer"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -63,11 +63,15 @@ dev = [
 [project.scripts]
 trustmesh = "trustmesh.cli.main:app"
 
-[tool.hatch.build.targets.wheel]
-packages = ["packages/trustmesh/trustmesh"]
+# Single source of truth for the version: trustmesh.__version__. The native core,
+# the frontend, and the Helm chart are kept in step by tests/test_version_consistency.py.
+[tool.hatch.version]
+path = "packages/trustmesh/trustmesh/__init__.py"
 
-[tool.hatch.build.targets.wheel.force-include]
-"packages/trustmesh/trustmesh/data" = "trustmesh/data"
+[tool.hatch.build.targets.wheel]
+# Includes every subpackage and package data (trustmesh/data/actions.json) recursively.
+# Do not add a force-include for data/: current hatchling rejects the duplicate path.
+packages = ["packages/trustmesh/trustmesh"]
 
 [tool.ruff]
 line-length = 90
@@ -117,3 +121,11 @@ filterwarnings = [
 [tool.coverage.run]
 source = ["trustmesh"]
 branch = true
+
+[tool.coverage.report]
+# Floor measured at v1.0.0 (88% statement+branch, 263 tests), less one point of
+# headroom for platform-specific branches (native core present or not, Windows vs
+# POSIX). It may only ever be raised.
+fail_under = 87
+show_missing = true
+skip_covered = true

@@ -1,0 +1,201 @@
+# Changelog
+
+All notable changes to TrustMesh are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+Versioning policy:
+
+- Each roadmap phase ships as a minor release (`1.N.0`).
+- Fixes between phases ship as patch releases (`1.N.x`).
+- Breaking changes are introduced as opt-in settings with deprecation warnings
+  during 1.x and only become defaults in the next major release (2.0.0).
+- 1.x releases are published as GitHub Releases. 2.0.0 is the first release on PyPI.
+
+Every pull request that changes `packages/` must add an entry under
+`[Unreleased]` (enforced in CI; the `no-changelog` label opts out).
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-13
+
+First tagged release. It captures everything built up to this point.
+
+### Added
+
+#### Analysis engine (AWS)
+
+- Canonical intermediate representation (`trustmesh.ir`) for environments, accounts,
+  identities (users, roles, groups, federated and service principals), resources,
+  and managed, inline, resource, trust, permission-boundary, and SCP policies.
+- AWS policy evaluator with real semantics:
+  - wildcards, `NotAction`, `NotResource`, and `NotPrincipal`;
+  - explicit-deny precedence;
+  - same-account versus cross-account allow rules;
+  - permission boundaries and service control policies.
+- Condition engine:
+  - String, Numeric, Date, IP/CIDR, ARN, Bool, and Null operators;
+  - the `IfExists` modifier and the `ForAllValues` and `ForAnyValue` qualifiers.
+
+  Per-principal request context includes `aws:PrincipalAccount`,
+  `aws:PrincipalArn`, and `aws:PrincipalOrgID`. A condition that cannot be proven
+  becomes an "unproven" conditional edge and is never dropped.
+- Identity-resource graph builder.
+  - Control edges:
+    - assume;
+    - run-as, gated on the passed role actually trusting the launched compute
+      service;
+    - mint-credential;
+    - rewrite-trust.
+  - Cross-account and external principal nodes.
+  - Every edge carries the statement ids that permitted it.
+- Reachability and escalation-path detection across 16 published AWS techniques:
+  - inline and managed policy attachment for users, roles, and groups;
+  - access-key and login-profile creation or update;
+  - trust-policy rewrite;
+  - `sts:AssumeRole`;
+  - `iam:PassRole` to Lambda, EC2, Glue, CloudFormation, and Data Pipeline.
+
+  Admin-equivalent principals are treated as terminal.
+- Sensitive-resource access analysis, using a reverse BFS per resource.
+- Risk scoring, confidence scoring, and preconditions for every path.
+- Deterministic plain-language explanations: `trustmesh explain` and `trustmesh why`.
+- Optional LLM stakeholder report (`trustmesh report --llm`, the `llm` extra). It is
+  grounded strictly in the deterministic findings and falls back to a template
+  when no model is available.
+
+#### Multi-cloud
+
+- Azure RBAC evaluation (`trustmesh.azure`):
+  - `NotActions` subtraction and scope inheritance;
+  - role-assignment-write self-escalation;
+  - managed-identity run-as.
+- GCP Cloud IAM evaluation (`trustmesh.gcp`):
+  - role-to-permission expansion over a curated catalog and custom roles;
+  - resource-hierarchy inheritance;
+  - escalation vectors: service-account impersonation, `actAs` on new compute,
+    service-account key creation, self-grant through `setIamPolicy`, and updating a
+    held custom role.
+- Unified multi-cloud report (`trustmesh.cloud`, `POST /clouds/{azure|gcp}/report`)
+  with a measured remediation that removes the enabling grants and re-scores.
+- Demo exports: `scenarios/azure-rbac/export.json` and `scenarios/gcp-iam/export.json`.
+
+#### Performance
+
+- Rust/PyO3 native core (`trustmesh-core`) for bulk IAM action and ARN matching.
+  It is about 4.9x faster than the pure-Python reference, and a property-based
+  conformance test keeps the two in agreement.
+- Graph tiling and summarization for large environments, plus incremental what-if
+  re-analysis that is proven equivalent to a full rebuild.
+- Benchmarks for the matcher, scale, and what-if (`benchmarks/run.py`).
+
+#### Remediation and workflow
+
+- Least-privilege remediation recommender and what-if simulator. On the demo
+  environment it measures 6 escalation paths reduced to 0 with 4 targeted edits.
+- Pull-request-ready remediation artifacts (`trustmesh remediate --pr`): a PR body,
+  a machine-applicable JSON patch, and a policy diff. Nothing is ever applied
+  automatically.
+- CI policy gate (`trustmesh check`) with a baseline comparison, a `--fail-on`
+  threshold, and SARIF 2.1.0 output for GitHub code scanning.
+- Continuous attack-surface drift monitoring (`trustmesh monitor`) with console and
+  webhook notifiers.
+- Cross-validation against IAM Access Analyzer and last-accessed data
+  (`trustmesh validate`).
+- Temporal drift timeline and snapshots (`trustmesh timeline`).
+- CTF scenario library with golden expected paths and findings: starter-org,
+  trust-abuse, credential-theft, passrole-ec2, azure-rbac, and gcp-iam.
+- Synthetic environment generator for testing at scale.
+
+#### Ingestion
+
+- Read-only live AWS ingestion (`trustmesh ingest aws`, the `aws` extra). It reads
+  users, roles, groups, managed and inline policies, trust policies, permission
+  boundaries, and tags, plus optional S3 and KMS resource policies. Tested with
+  moto.
+- Read-only live Azure and GCP ingestion (`trustmesh ingest azure|gcp`, the `azure`
+  and `gcp` extras) behind an injectable reader seam.
+
+#### Service
+
+- FastAPI service (`trustmesh serve`) with:
+  - environment CRUD, analyze, graph, graph tiles, report, remediate, cloud report,
+    timelines, and runs;
+  - `/healthz`, `/readyz`, `/version`, and `/metrics`.
+- Edge protections:
+  - API keys mapped to tenants, with per-tenant data isolation;
+  - per-key rate limiting;
+  - a request body-size limit;
+  - security headers;
+  - RFC 7807 problem+json errors;
+  - request-id correlation.
+- Asynchronous analysis jobs with an in-process runner.
+- SQLAlchemy persistence (SQLite by default, Postgres through
+  `TRUSTMESH_DATABASE_URL`) with Alembic migrations.
+- Centralized, validated settings from `TRUSTMESH_*` environment variables.
+- Observability:
+  - structlog JSON logs;
+  - Prometheus metrics, including HTTP latency by route template;
+  - optional OpenTelemetry tracing (the `otel` extra).
+
+#### Frontend
+
+- React, Vite, and TypeScript console:
+  - Sigma.js/graphology WebGL graph explorer with tiling;
+  - react-three-fiber 3D attack-path replay and topology;
+  - dashboard with a before/after remediation toggle;
+  - grouped findings, policy inspector, and temporal drift timeline;
+  - command palette, cloud export upload, saved views, and light and dark themes.
+- Landing page using the "Sovereign Trust Fabric" design system.
+- Runs offline from a bundled sample, or against the live API.
+
+#### Infrastructure and CI
+
+- Multi-stage Dockerfile (non-root runtime with a health check), a docker-compose
+  stack with Postgres, Prometheus, and Grafana (with a provisioned dashboard), a
+  Helm chart, and a Terraform "vulnerable org" for live testing.
+- GitHub Actions CI:
+  - Python: ruff, mypy (strict), pytest with Hypothesis;
+  - Rust: fmt, clippy, test;
+  - frontend build and Terraform validate;
+  - SARIF policy gate, dependency audit, and a CycloneDX SBOM;
+  - a benchmark smoke run.
+
+#### Release engineering
+
+- `CHANGELOG.md`, `SECURITY.md`, and `CONTRIBUTING.md`.
+- A single-source version (`trustmesh.__version__`). A test keeps the native core,
+  frontend, and Helm chart versions in step with it.
+- Tag-triggered release workflow. It builds the sdist, the pure-Python wheel, the
+  native-core wheels, the frontend bundle, and the SBOM, then creates a GitHub
+  Release with notes taken from this changelog.
+- CI check that requires a changelog entry for changes to `packages/`.
+- Coverage floor and a benchmark regression check (`benchmarks/compare.py`).
+- `.gitattributes` normalizes line endings to LF, so Windows checkouts do not add
+  CRLF churn to diffs.
+
+### Fixed
+
+- The wheel failed to build with current hatchling, because `trustmesh/data/actions.json`
+  was added twice (once by package discovery and once by a redundant
+  `force-include`). The redundant entry is removed. The release workflow now
+  builds the wheel and installs it into a clean virtual environment, so this cannot
+  regress.
+- `GET /version` and the `trustmesh_build_info` metric reported stale
+  distribution metadata in an editable install, for example `0.0.0` after a version
+  bump. They now always report `trustmesh.__version__`.
+- A database created by an older schema (for example, a SQLite file from before
+  tenant scoping) made every request fail with a 500 error
+  (`no such column: environments.tenant`). The service now checks the schema at
+  startup and refuses to start, naming the missing columns and the fix
+  (`alembic upgrade head`). `trustmesh serve` prints the error and exits with
+  code 1. Database URLs in the message never include the password.
+
+### Security
+
+- 1.0.0 is intended for local use or behind an authenticating gateway that
+  terminates TLS. See `SECURITY.md` for the supported deployment posture.
+
+[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/Bihan-Banerjee/TrustMesh/releases/tag/v1.0.0

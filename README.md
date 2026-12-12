@@ -263,6 +263,15 @@ what makes the findings explainable and the remediations exact.
   react-three-fiber 3D attack-path replay, a command palette, grouped findings, a
   remediation dashboard, and a temporal drift timeline).
 
+## Releases, changelog, and security
+
+- Every release, and what changed in it, is listed in [CHANGELOG.md](CHANGELOG.md).
+- Versions follow SemVer and are published as
+  [GitHub Releases](https://github.com/Bihan-Banerjee/TrustMesh/releases), with
+  wheels, the frontend bundle, an SBOM, and checksums.
+- To report a vulnerability, see [SECURITY.md](SECURITY.md). For the development
+  setup and the full check suite, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

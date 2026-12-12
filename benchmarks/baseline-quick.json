@@ -1,0 +1,42 @@
+{
+  "matcher": {
+    "ops": 200000,
+    "python_seconds": 0.4247,
+    "python_ops_per_sec": 470966,
+    "native_seconds": 0.0984,
+    "native_ops_per_sec": 2032270,
+    "speedup": 4.32
+  },
+  "scale": [
+    {
+      "identities": 500,
+      "python_seconds": 0.209,
+      "native_seconds": 0.196,
+      "speedup": 1.07,
+      "escalation_paths": 5,
+      "sensitive_access": 497
+    },
+    {
+      "identities": 1000,
+      "python_seconds": 0.439,
+      "native_seconds": 0.362,
+      "speedup": 1.21,
+      "escalation_paths": 10,
+      "sensitive_access": 997
+    }
+  ],
+  "whatif": [
+    {
+      "identities": 500,
+      "full_seconds": 0.2557,
+      "incremental_seconds": 0.0789,
+      "speedup": 3.24
+    },
+    {
+      "identities": 1000,
+      "full_seconds": 0.4955,
+      "incremental_seconds": 0.1579,
+      "speedup": 3.14
+    }
+  ]
+}

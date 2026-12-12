@@ -4,7 +4,8 @@ build-backend = "maturin"
 
 [project]
 name = "trustmesh-core"
-version = "0.0.0"
+# Read from Cargo.toml by maturin, so the crate is the single source for the core.
+dynamic = ["version"]
 description = "Performance-critical core for TrustMesh (IAM matching and reachability)"
 requires-python = ">=3.11"
 classifiers = ["Programming Language :: Rust"]
