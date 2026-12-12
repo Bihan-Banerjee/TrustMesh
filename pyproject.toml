@@ -35,6 +35,8 @@ api = [
 aws = ["boto3>=1.34"]
 azure = ["azure-identity>=1.16", "azure-mgmt-authorization>=4.0"]
 gcp = ["google-cloud-resourcemanager>=1.12", "google-cloud-iam>=2.15"]
+# Shared rate limiting across replicas (TRUSTMESH_RATE_LIMIT_BACKEND=redis).
+redis = ["redis>=5.0"]
 # Distributed tracing. Optional; when absent the tracer is a no-op.
 otel = [
     "opentelemetry-sdk>=1.24",
@@ -56,6 +58,8 @@ dev = [
     "pytest-cov>=5.0",
     "hypothesis>=6.100",
     "moto>=5.0",
+    "fakeredis>=2.23",
+    "redis>=5.0",
     "ruff>=0.4",
     "mypy>=1.10",
 ]

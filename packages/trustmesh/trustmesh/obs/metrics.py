@@ -73,6 +73,33 @@ ANALYSES_TOTAL = Counter(
     registry=REGISTRY,
 )
 
+AUTH_FAILURES = Counter(
+    "trustmesh_auth_failures_total",
+    "Requests rejected for a missing or invalid API key",
+    registry=REGISTRY,
+)
+RATE_LIMITED = Counter(
+    "trustmesh_rate_limited_total",
+    "Requests rejected with 429, by which limit was hit",
+    ["reason"],
+    registry=REGISTRY,
+)
+RATE_LIMIT_BACKEND_ERRORS = Counter(
+    "trustmesh_rate_limit_backend_errors_total",
+    "Rate-limit backend failures (the request was allowed: fail open)",
+    registry=REGISTRY,
+)
+BODY_TOO_LARGE = Counter(
+    "trustmesh_body_too_large_total",
+    "Requests rejected with 413 for exceeding the body-size limit",
+    registry=REGISTRY,
+)
+AUDIT_WRITE_ERRORS = Counter(
+    "trustmesh_audit_write_errors_total",
+    "Audit events that could not be persisted",
+    registry=REGISTRY,
+)
+
 
 def render_metrics() -> bytes:
     """Render the current metrics in Prometheus text exposition format."""

@@ -13,6 +13,7 @@ from typing import Any
 
 from trustmesh.ir.models import Environment
 from trustmesh.store.db import (
+    AuditEventRow,
     Database,
     EnvironmentRow,
     RemediationRow,
@@ -184,3 +185,67 @@ def save_remediation(
             )
         )
         session.commit()
+
+
+def record_audit_event(
+    db: Database,
+    *,
+    tenant: str,
+    method: str,
+    route: str,
+    status: int,
+    key_id: str | None = None,
+    environment_id: str | None = None,
+    request_id: str | None = None,
+    client_ip: str | None = None,
+    duration_ms: float = 0.0,
+) -> None:
+    """Append one audit event."""
+
+    with db.session() as session:
+        session.add(
+            AuditEventRow(
+                tenant=tenant[:128],
+                key_id=key_id,
+                method=method[:16],
+                route=route[:256],
+                status=status,
+                environment_id=environment_id[:256] if environment_id else None,
+                request_id=request_id[:64] if request_id else None,
+                client_ip=client_ip[:64] if client_ip else None,
+                duration_ms=duration_ms,
+            )
+        )
+        session.commit()
+
+
+def list_audit_events(
+    db: Database, tenant: str, limit: int = 100, offset: int = 0
+) -> tuple[list[dict[str, Any]], int]:
+    """A tenant's audit events, newest first, with the total count."""
+
+    with db.session() as session:
+        query = session.query(AuditEventRow).filter(AuditEventRow.tenant == tenant)
+        total = query.count()
+        rows = (
+            query.order_by(AuditEventRow.created_at.desc(), AuditEventRow.id.desc())
+            .offset(offset)
+            .limit(limit)
+            .all()
+        )
+        return [
+            {
+                "id": row.id,
+                "created_at": row.created_at.isoformat() if row.created_at else None,
+                "tenant": row.tenant,
+                "key_id": row.key_id,
+                "method": row.method,
+                "route": row.route,
+                "status": row.status,
+                "environment_id": row.environment_id,
+                "request_id": row.request_id,
+                "client_ip": row.client_ip,
+                "duration_ms": row.duration_ms,
+            }
+            for row in rows
+        ], total

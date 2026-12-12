@@ -6,6 +6,19 @@ import type { Report, Timeline } from "./types";
 
 const TIMEOUT_MS = 12000;
 
+/** sessionStorage key for the API key: per browser tab, gone when it closes. */
+export const API_KEY_STORAGE = "trustmesh.apiKey";
+/** Window event fired when the API rejects the request for authentication. */
+export const AUTH_REQUIRED_EVENT = "trustmesh:auth-required";
+
+/** The API rejected the request: no key, or a wrong one (HTTP 401). */
+export class AuthRequiredError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "AuthRequiredError";
+  }
+}
+
 function params() {
   return new URLSearchParams(window.location.search);
 }
@@ -26,14 +39,74 @@ export function apiBase(): string | null {
   return api ? api.replace(/\/$/, "") : null;
 }
 
-async function fetchJson<T>(url: string, what: string): Promise<T> {
+/**
+ * The API key for this tab, if one was entered. It lives in sessionStorage only
+ * (never localStorage, never the URL), so it is scoped to the tab and is
+ * discarded when the tab closes.
+ */
+export function getApiKey(): string | null {
+  try {
+    const key = window.sessionStorage.getItem(API_KEY_STORAGE);
+    return key && key.trim() ? key.trim() : null;
+  } catch {
+    return null; // storage disabled (privacy mode)
+  }
+}
+
+/** Store (or, with null or empty, forget) the API key for this tab. */
+export function setApiKey(key: string | null): void {
+  try {
+    if (key && key.trim()) window.sessionStorage.setItem(API_KEY_STORAGE, key.trim());
+    else window.sessionStorage.removeItem(API_KEY_STORAGE);
+  } catch {
+    // storage disabled: the key simply is not remembered
+  }
+}
+
+/** Request headers that authenticate against the API, when a key is set. */
+export function authHeaders(): Record<string, string> {
+  const key = getApiKey();
+  return key ? { "X-API-Key": key } : {};
+}
+
+function signalAuthRequired(url: string): void {
+  window.dispatchEvent(new CustomEvent(AUTH_REQUIRED_EVENT, { detail: { url } }));
+}
+
+/** Turn a non-OK response into a clear error (and signal 401s to the UI). */
+function responseError(response: Response, what: string, url: string): Error {
+  if (response.status === 401) {
+    signalAuthRequired(url);
+    return new AuthRequiredError(
+      getApiKey()
+        ? `${what}: the API rejected the API key (HTTP 401). Enter a valid key.`
+        : `${what}: this API requires an API key (HTTP 401).`,
+    );
+  }
+  if (response.status === 429) {
+    const retry = response.headers.get("Retry-After");
+    return new Error(
+      `${what}: rate limited by the API (HTTP 429)${retry ? `; retry in ${retry}s` : ""}.`,
+    );
+  }
+  return new Error(`${what} request failed (HTTP ${response.status}) from ${url}`);
+}
+
+async function request<T>(
+  url: string,
+  what: string,
+  init: RequestInit & { auth: boolean },
+): Promise<T> {
+  const { auth, headers, ...rest } = init;
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const response = await fetch(url, { signal: controller.signal });
-    if (!response.ok) {
-      throw new Error(`${what} request failed (HTTP ${response.status}) from ${url}`);
-    }
+    const response = await fetch(url, {
+      ...rest,
+      headers: { ...(headers as Record<string, string> | undefined), ...(auth ? authHeaders() : {}) },
+      signal: controller.signal,
+    });
+    if (!response.ok) throw responseError(response, what, url);
     return (await response.json()) as T;
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") {
@@ -52,10 +125,12 @@ async function fetchJson<T>(url: string, what: string): Promise<T> {
 }
 
 export async function loadReport(): Promise<Report> {
-  const api = params().get("api");
+  const base = apiBase();
   const env = currentEnv();
-  const url = api ? `${api.replace(/\/$/, "")}/environments/${env}/report` : "sample.json";
-  return fetchJson<Report>(url, "Report");
+  if (!base) return request<Report>("sample.json", "Report", { auth: false });
+  return request<Report>(`${base}/environments/${encodeURIComponent(env)}/report`, "Report", {
+    auth: true,
+  });
 }
 
 /** POST an Azure or GCP export to the API and return its report payload. */
@@ -69,36 +144,19 @@ export async function loadCloudReport(
       "Cloud analysis needs the live API. Open the console with ?api=http://localhost:8000",
     );
   }
-  const url = `${base}/clouds/${cloud}/report`;
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), TIMEOUT_MS);
-  try {
-    const response = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(exportObj),
-      signal: controller.signal,
-    });
-    if (!response.ok) {
-      throw new Error(`Cloud report failed (HTTP ${response.status}) from ${url}`);
-    }
-    return (await response.json()) as Report;
-  } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") {
-      throw new Error(`Cloud report timed out after ${TIMEOUT_MS / 1000}s (${url})`);
-    }
-    if (err instanceof TypeError) {
-      throw new Error(`Could not reach ${url}. Is the API running and CORS allowed?`);
-    }
-    throw err;
-  } finally {
-    window.clearTimeout(timer);
-  }
+  return request<Report>(`${base}/clouds/${cloud}/report`, "Cloud report", {
+    auth: true,
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(exportObj),
+  });
 }
 
 export async function loadTimeline(): Promise<Timeline> {
-  const api = params().get("api");
+  const base = apiBase();
   const scenario = currentEnv();
-  const url = api ? `${api.replace(/\/$/, "")}/timelines/${scenario}` : "timeline.json";
-  return fetchJson<Timeline>(url, "Timeline");
+  if (!base) return request<Timeline>("timeline.json", "Timeline", { auth: false });
+  return request<Timeline>(`${base}/timelines/${encodeURIComponent(scenario)}`, "Timeline", {
+    auth: true,
+  });
 }

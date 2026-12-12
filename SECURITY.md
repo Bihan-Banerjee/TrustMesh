@@ -36,12 +36,25 @@ We aim to:
   only the read-only credentials you supply. Remediations are produced as diffs,
   patches, and pull-request artifacts for a human to review and apply.
 - **The HTTP API is designed to sit behind a gateway.** Terminate TLS (ideally
-  mutual TLS) at a reverse proxy and always configure API keys
-  (`TRUSTMESH_API_KEYS`).
-  - In 1.0.0, a service started without keys accepts unauthenticated requests. This
-    is meant for local use only.
-  - Later 1.x releases add an opt-in fail-closed mode.
+  mutual TLS) at a reverse proxy. Run uvicorn with `--proxy-headers` and
+  `--forwarded-allow-ips` so per-IP limits see real client addresses.
+- **Always configure API keys.**
+  - Generate keys with `trustmesh keys generate`. Configure only their hashed
+    `sha256:` entries in `TRUSTMESH_API_KEYS`.
+  - Set `TRUSTMESH_REQUIRE_AUTH=true` (available from 1.1.0) so the service
+    refuses to start without keys.
+  - In 1.x a service started without keys still accepts unauthenticated requests,
+    with a deprecation warning. Use this for local work only (`trustmesh serve
+    --dev`).
   - 2.0.0 refuses to start without keys.
+- **Built-in edge protections (1.1.0 and later):**
+  - API keys are compared in constant time against SHA-256 digests.
+  - Rate limits apply per key.
+  - Failed authentications are throttled per client IP.
+  - Body-size limits cover chunked uploads.
+  - A tenant-scoped audit trail is available at `GET /audit`.
+
+  For several replicas, use the Redis rate-limit backend so limits are shared.
 - **Exports are sensitive.** Environment exports, reports, and the database contain
   your IAM topology. Store them as you would any security-relevant configuration.
 - **LLM reports are opt-in.** `trustmesh report --llm` sends the deterministic

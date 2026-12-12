@@ -14,7 +14,10 @@ from typing import Any
 
 from sqlalchemy import (
     DateTime,
+    Float,
     ForeignKey,
+    Index,
+    Integer,
     String,
     Text,
     create_engine,
@@ -119,6 +122,30 @@ class SnapshotRow(Base):
     environment_id: Mapped[str] = mapped_column(String(256), index=True)
     captured_at: Mapped[str] = mapped_column(String(64))
     document: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class AuditEventRow(Base):
+    """One API request: who (tenant, key id) did what (method, route) to what.
+
+    Written for every non-ops request, including rejected ones (401, 413, 429),
+    so the trail also shows attempts. Failed authentications are recorded under
+    the reserved tenant ``_unauthenticated``.
+    """
+
+    __tablename__ = "audit_events"
+    __table_args__ = (Index("ix_audit_events_tenant_created", "tenant", "created_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    tenant: Mapped[str] = mapped_column(String(128))
+    key_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    method: Mapped[str] = mapped_column(String(16))
+    route: Mapped[str] = mapped_column(String(256))
+    status: Mapped[int] = mapped_column(Integer)
+    environment_id: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    request_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    client_ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    duration_ms: Mapped[float] = mapped_column(Float, default=0.0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 

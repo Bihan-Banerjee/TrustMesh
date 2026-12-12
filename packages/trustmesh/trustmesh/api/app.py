@@ -6,13 +6,19 @@ Endpoints:
 - ``GET  /environments``            list this tenant's environments
 - ``GET  /environments/{id}``       environment metadata
 - ``POST /environments/{id}/analyze``  queue an analysis job, return a run id (202)
+- ``POST /environments/{id}/jobs``     queue an analyze, graph, or report job (202)
 - ``GET  /environments/{id}/graph``   the full graphology graph
 - ``GET  /environments/{id}/graph/tile``  a bounded, summarized graph view
+- ``GET  /environments/{id}/report``  the frontend report payload
 - ``GET  /runs/{id}``               poll a run's status and findings
 - ``POST /environments/{id}/remediate``  build a remediation plan (synchronous)
 - ``POST /clouds/{azure|gcp}/report``    analyze an uploaded cloud export
+- ``GET  /timelines/{scenario}``    the attack-surface timeline of a scenario
+- ``GET  /audit``                   this tenant's audit trail (newest first)
 - ``GET  /metrics``                 Prometheus metrics
-- ``GET  /healthz``                 liveness
+- ``GET  /healthz`` ``/readyz`` ``/version``  liveness, readiness, build info
+
+Authentication, rate limiting, and body limits: see :mod:`trustmesh.api.security`.
 
 Large analyses run off the request path via the job runner, so ``analyze``
 returns immediately with a run id the client polls. The app is built by a factory
@@ -23,7 +29,7 @@ from __future__ import annotations
 
 import contextlib
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
@@ -31,8 +37,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from trustmesh.api.middleware import ObservabilityMiddleware, SecurityHeadersMiddleware
+from trustmesh.api.ratelimit import RateLimiter
 from trustmesh.api.security import install_security
 from trustmesh.config import get_settings
 from trustmesh.ir.models import Environment
@@ -45,6 +53,7 @@ from trustmesh.store import (
     TenantConflict,
     create_run,
     get_run,
+    list_audit_events,
     list_environments,
     load_environment,
     save_environment,
@@ -81,7 +90,15 @@ class EnvironmentSummary(BaseModel):
     resources: int
 
 
-def create_app(db: Database | None = None, synchronous: bool = False) -> FastAPI:
+def create_app(
+    db: Database | None = None, synchronous: bool = False, dev: bool = False
+) -> FastAPI:
+    """Build the API.
+
+    ``dev`` is local development mode (``trustmesh serve --dev``): it allows running
+    without API keys even when ``TRUSTMESH_REQUIRE_AUTH`` is set, with a warning.
+    """
+
     settings = get_settings()
     configure_logging(settings.log_level)
     database = db or Database(url=settings.database_url)
@@ -97,10 +114,14 @@ def create_app(db: Database | None = None, synchronous: bool = False) -> FastAPI
         }
     )
 
+    limiter_box: list[RateLimiter] = []
+
     @contextlib.asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         yield
         runner.shutdown()
+        for limiter in limiter_box:
+            await limiter.close()
 
     app = FastAPI(
         title="TrustMesh",
@@ -108,10 +129,11 @@ def create_app(db: Database | None = None, synchronous: bool = False) -> FastAPI
         description="Graph-based cloud IAM privilege-escalation analyzer.",
         lifespan=lifespan,
     )
-    # Innermost-first: security (auth, body, rate), then observability and security
-    # headers, then CORS outermost so it can answer preflight before anything else.
-    install_security(app)
-    app.add_middleware(ObservabilityMiddleware)
+    # Innermost-first: security (auth + rate limit, then body size), then
+    # observability (request id, metrics, audit) and security headers, then CORS
+    # outermost so it can answer preflight before anything else.
+    limiter_box.append(install_security(app, settings, dev=dev))
+    app.add_middleware(ObservabilityMiddleware, audit=settings.audit_enabled)
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(
         CORSMiddleware,
@@ -330,6 +352,17 @@ def create_app(db: Database | None = None, synchronous: bool = False) -> FastAPI
             ],
         }
 
+    @app.get("/audit", tags=["ops"])
+    def audit_events(
+        limit: int = 100, offset: int = 0, tenant: str = Depends(current_tenant)
+    ) -> dict[str, Any]:
+        """The caller's audit trail, newest first (tenant scoped, paginated)."""
+
+        limit = max(1, min(limit, 500))
+        offset = max(0, offset)
+        events, total = list_audit_events(database, tenant, limit=limit, offset=offset)
+        return {"events": events, "total": total, "limit": limit, "offset": offset}
+
     @app.get("/runs/{run_id}")
     def read_run(run_id: str, tenant: str = Depends(current_tenant)) -> dict[str, Any]:
         run = get_run(database, run_id, tenant)
@@ -404,7 +437,13 @@ def _init_tracing(settings: Any) -> None:
         pass
 
 
-def _problem(status_code: int, title: str, detail: str, request: Request) -> JSONResponse:
+def _problem(
+    status_code: int,
+    title: str,
+    detail: str,
+    request: Request,
+    headers: Mapping[str, str] | None = None,
+) -> JSONResponse:
     """An RFC 7807 problem+json response, carrying the request id."""
 
     body: dict[str, Any] = {
@@ -417,14 +456,22 @@ def _problem(status_code: int, title: str, detail: str, request: Request) -> JSO
     if request_id:
         body["request_id"] = request_id
     return JSONResponse(
-        body, status_code=status_code, media_type="application/problem+json"
+        body,
+        status_code=status_code,
+        headers=headers,
+        media_type="application/problem+json",
     )
 
 
 def _install_error_handlers(app: FastAPI) -> None:
-    @app.exception_handler(HTTPException)
-    async def _http_error(request: Request, exc: HTTPException) -> JSONResponse:
-        return _problem(exc.status_code, "request failed", str(exc.detail), request)
+    # Registered on Starlette's base class so it also covers routing errors (404,
+    # 405) and edge errors raised below FastAPI, such as a streamed body over the
+    # size limit, not just FastAPI's own HTTPException subclass.
+    @app.exception_handler(StarletteHTTPException)
+    async def _http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+        return _problem(
+            exc.status_code, "request failed", str(exc.detail), request, exc.headers
+        )
 
     @app.exception_handler(RequestValidationError)
     async def _validation_error(

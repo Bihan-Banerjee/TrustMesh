@@ -168,7 +168,9 @@ trustmesh ingest gcp   --project <id>      [--analyze] [--sarif out] -o export.j
 trustmesh timeline <scenario>               # attack-surface drift over time
 trustmesh report   <env.json> [--llm]       # plain-language stakeholder report
 trustmesh graph build <env.json> -o g.json
-trustmesh serve                             # the HTTP API
+trustmesh serve [--dev]                     # the HTTP API (--dev: local, no keys needed)
+trustmesh keys generate --tenant <name>     # new API key + its hashed config entry
+trustmesh keys hash --tenant <name> < key   # hashed entry for an existing key
 ```
 
 ## HTTP API
@@ -185,18 +187,59 @@ GET  /environments/{id}/report             graph + findings + remediation bundle
 POST /environments/{id}/remediate          build a remediation plan
 POST /clouds/{azure|gcp}/report            analyze an uploaded Azure/GCP export
 GET  /timelines/{scenario}                 attack-surface history
+GET  /audit                                this tenant's audit trail (newest first)
 GET  /metrics                              Prometheus metrics (HTTP + pipeline)
 GET  /healthz  /readyz  /version           liveness, readiness (DB), build info
 ```
 
+### Authentication and edge protection
+
+Create a key per client with `trustmesh keys generate --tenant team-a`. Give the
+printed key to the client, and put only the hashed entry in the service
+configuration:
+
+```
+TRUSTMESH_API_KEYS=sha256:<hex>:team-a,sha256:<hex>:team-b
+TRUSTMESH_REQUIRE_AUTH=true       # refuse to start without keys (default in 2.0)
+```
+
+- **Presenting the key:** clients send it as `X-API-Key` or `Authorization: Bearer`.
+  The key selects the tenant, and every environment, run, and audit event is scoped
+  to that tenant.
+- **Rotation:** a tenant may hold several keys at once. Add the new key, move
+  clients over, then remove the old one.
+- **Deprecations:**
+  - plaintext `key:tenant` entries still work in 1.x but log a deprecation
+    warning;
+  - running with no keys at all also logs a warning (use `trustmesh serve --dev`
+    for local work).
+- **Rate limiting:**
+  - applies per key, after authentication (`TRUSTMESH_RATE_LIMIT`,
+    `TRUSTMESH_RATE_WINDOW`);
+  - failed authentications are throttled per client IP
+    (`TRUSTMESH_AUTH_FAILURE_LIMIT`), which blocks key guessing;
+  - with several replicas, set `TRUSTMESH_RATE_LIMIT_BACKEND=redis` and
+    `TRUSTMESH_REDIS_URL` (the `redis` extra) so limits are shared.
+- **Body-size limit:** `TRUSTMESH_MAX_BODY_BYTES` covers declared and streamed
+  (chunked) bodies.
+- **Audit trail:** every non-ops request is written to an audit log
+  (`TRUSTMESH_AUDIT_ENABLED`), readable per tenant at `GET /audit`.
+- **Web console:** in live-API mode, the console asks for the key on the first 401
+  and keeps it in the browser tab's session storage only.
+
+### Other configuration
+
 Configuration is one typed `Settings` object read from `TRUSTMESH_*` environment
-variables (`trustmesh/config.py`): `TRUSTMESH_API_KEY` for a single shared key, or
-`TRUSTMESH_API_KEYS=key1:tenantA,key2:tenantB` to scope every environment and run
-per tenant so one tenant can never see another's; `TRUSTMESH_DATABASE_URL` (SQLite
-or Postgres); `TRUSTMESH_MAX_BODY_BYTES`, `TRUSTMESH_RATE_LIMIT`,
-`TRUSTMESH_RATE_WINDOW`, `TRUSTMESH_MAX_ENTITIES`; and `TRUSTMESH_OTEL_ENABLED` with
-the standard `OTEL_EXPORTER_OTLP_ENDPOINT` for tracing. Production schema is managed
-with Alembic (`alembic upgrade head`).
+variables (`trustmesh/config.py`):
+
+| Variable | What it controls |
+|---|---|
+| `TRUSTMESH_DATABASE_URL` | SQLite or Postgres |
+| `TRUSTMESH_MAX_ENTITIES` | the largest environment accepted |
+| `TRUSTMESH_OTEL_ENABLED` | tracing, with the standard `OTEL_EXPORTER_OTLP_ENDPOINT` |
+
+The production schema is managed with Alembic (`alembic upgrade head`). The
+service refuses to start against an outdated schema rather than failing requests.
 
 ## Layout
 

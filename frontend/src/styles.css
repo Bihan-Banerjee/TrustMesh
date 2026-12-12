@@ -1918,3 +1918,61 @@ tr.selectable td {
   color: var(--emerald);
   border-color: rgba(52, 211, 153, 0.35);
 }
+
+/* API key dialog (reuses the command palette overlay and panel) */
+.apikey {
+  max-height: none;
+}
+.apikey-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 16px 4px;
+  color: var(--primary);
+}
+.apikey-head h2 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--text);
+}
+.apikey-body {
+  margin: 0;
+  padding: 4px 16px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.apikey-body .mono {
+  color: var(--text-dim);
+}
+.apikey .cmdk-input {
+  border-top: 1px solid var(--line);
+}
+.apikey-reveal {
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 11px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+.apikey-reveal:hover,
+.apikey-reveal:focus-visible {
+  color: var(--text);
+}
+.apikey-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+}
+.apikey-spacer {
+  flex: 1;
+}
+.apikey-actions .btn[disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

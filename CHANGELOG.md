@@ -18,6 +18,106 @@ Every pull request that changes `packages/` must add an entry under
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-13
+
+API security hardening. Nothing here breaks a 1.0 deployment: the stricter
+behaviors are opt-in, and the old ones log deprecation warnings until 2.0.0.
+
+### Added
+
+- **Hashed API keys.**
+  - `TRUSTMESH_API_KEYS` accepts `sha256:<hex>:<tenant>` entries, so the
+    configuration and the process never hold a usable key.
+  - Keys are verified by digest and confirmed with a constant-time comparison.
+  - A tenant may hold several keys, which allows zero-downtime rotation.
+- **Key ids:** a non-secret 12-character key id identifies each key in logs, the
+  audit trail, and rate-limit buckets.
+- **`trustmesh keys` commands:**
+  - `trustmesh keys generate --tenant <name> [--count N]` creates random 256-bit
+    keys and prints each once, with its hashed config entry.
+  - `trustmesh keys hash --tenant <name>` hashes an existing key read from stdin,
+    to migrate plaintext entries without rotating. It ignores the byte order
+    mark that Windows PowerShell adds to piped input.
+- **`TRUSTMESH_REQUIRE_AUTH=true`:** the service refuses to start when no API keys
+  are configured, with a message explaining how to create one.
+- **`trustmesh serve --dev`:** explicit local development mode. It allows running
+  without keys and only binds to the loopback interface.
+- **Audit trail.**
+  - Every non-ops request is recorded: tenant, key id, method, route template,
+    status, environment id, request id, client IP, and duration.
+  - Rejected requests (401, 413, 429) are included. Failed authentications are
+    filed under the reserved tenant `_unauthenticated`.
+  - The trail is readable per tenant, newest first and paginated, at `GET /audit`.
+  - Toggle it with `TRUSTMESH_AUDIT_ENABLED`.
+  - Alembic migration `0002_audit_events` adds the table. It tolerates the table
+    already having been created by a running service.
+- **Shared rate limiting:** `TRUSTMESH_RATE_LIMIT_BACKEND=redis` with
+  `TRUSTMESH_REDIS_URL` (the new `redis` extra) shares limits across replicas. If
+  Redis is unreachable, requests are allowed and the error is counted (fail open).
+- **New settings:**
+  - `TRUSTMESH_AUTH_FAILURE_LIMIT` (failed authentications per IP per window);
+  - `TRUSTMESH_RATE_LIMIT_MAX_BUCKETS` (memory bound of the in-process limiter).
+- **New metrics:**
+  - `trustmesh_auth_failures_total`;
+  - `trustmesh_rate_limited_total{reason}`;
+  - `trustmesh_rate_limit_backend_errors_total`;
+  - `trustmesh_body_too_large_total`;
+  - `trustmesh_audit_write_errors_total`.
+- **Web console authentication.**
+  - In live-API mode the console sends `X-API-Key` on every request.
+  - On a 401 it opens an API key dialog. A "Set API key" command palette action
+    opens it on demand.
+  - The key is kept in the tab's `sessionStorage` only: never `localStorage`, never
+    the URL.
+  - 429 errors show the retry delay.
+- **Frontend unit tests:** Vitest (jsdom) covers key storage, auth headers, and 401
+  and 429 handling. They run in CI with a typecheck step.
+
+### Changed
+
+- **Authentication runs before rate limiting**, so limits apply per key rather than
+  per IP for authenticated clients. Unauthenticated traffic in open mode is still
+  limited per IP.
+- **Security middlewares are now pure ASGI** instead of `BaseHTTPMiddleware`.
+- **Error format:**
+  - Edge rejections (401, 413, 429) now use the same RFC 7807
+    `application/problem+json` body as every other error, including the request id.
+  - 401 responses carry `WWW-Authenticate: Bearer`.
+- **Routing errors use problem+json too.** The error handler is registered on
+  Starlette's base `HTTPException`, so routing errors (404 and 405 for unknown
+  routes) also return problem+json.
+- **Access logs** include the tenant and key id.
+
+### Deprecated
+
+These are removed or become errors in 2.0.0:
+
+- Running the API with no API keys. 1.x logs `api_open_mode_deprecated` at startup.
+- Plaintext `key:tenant` entries in `TRUSTMESH_API_KEYS`, and a plaintext
+  `TRUSTMESH_API_KEY`. 1.x logs `api_plaintext_keys_deprecated` with the key ids
+  to migrate.
+
+### Fixed
+
+- **Chunked request bodies bypassed the body-size limit.** It only checked
+  `Content-Length`. The limit now counts the streamed bytes.
+- **Invented API keys grew rate-limiter memory without bound.** Every unknown key
+  created its own bucket. Failed authentications now share one bucket per client
+  IP, and the in-memory limiter is capped (least recently used buckets are
+  evicted) and sweeps idle buckets.
+- **The web console could not talk to an API with keys enabled.** It never sent a
+  key.
+
+### Security
+
+- API keys are now compared in constant time, and online key guessing is
+  throttled per client IP (default 20 failures per window, then 429).
+- **Frontend dependency advisories:**
+  - Updated the lockfile to `cross-spawn` 7.1.1 (critical, Windows command
+    injection) and `source-map-js` 1.2.2 (high, denial of service).
+  - Remaining advisories need major upgrades (Vite 5 to 6+, React Router 6 to
+    7). They are scheduled with the supply-chain work in 1.3.0.
+
 ## [1.0.0] - 2026-12-13
 
 First tagged release. It captures everything built up to this point.
@@ -197,5 +297,6 @@ First tagged release. It captures everything built up to this point.
 - 1.0.0 is intended for local use or behind an authenticating gateway that
   terminates TLS. See `SECURITY.md` for the supported deployment posture.
 
-[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Bihan-Banerjee/TrustMesh/releases/tag/v1.0.0

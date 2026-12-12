@@ -15,6 +15,7 @@ from rich.console import Console
 from rich.table import Table
 
 from trustmesh import __version__
+from trustmesh.cli.keys import keys_app
 from trustmesh.ingest.fixture import dump_environment
 from trustmesh.ingest.fixture import load_environment as _load_environment
 from trustmesh.ingest.scenarios import BUILDERS
@@ -31,6 +32,7 @@ graph_app = typer.Typer(help="Build and export the identity-resource graph.")
 app.add_typer(graph_app, name="graph")
 ingest_app = typer.Typer(help="Read live cloud configuration into an environment.")
 app.add_typer(ingest_app, name="ingest")
+app.add_typer(keys_app, name="keys")
 
 console = Console()
 
@@ -677,8 +679,17 @@ def timeline(
 def serve(
     host: str = typer.Option("127.0.0.1", help="host to bind"),
     port: int = typer.Option(8000, help="port to bind"),
+    dev: bool = typer.Option(
+        False,
+        "--dev",
+        help="local development: allow running without API keys (loopback only)",
+    ),
 ) -> None:
-    """Run the TrustMesh HTTP API (requires the 'api' extra)."""
+    """Run the TrustMesh HTTP API (requires the 'api' extra).
+
+    Configure API keys with TRUSTMESH_API_KEYS (see 'trustmesh keys generate').
+    Without keys the API is open, which is deprecated outside --dev.
+    """
 
     try:
         import uvicorn
@@ -688,12 +699,22 @@ def serve(
         ) from exc
 
     from trustmesh.api import create_app
+    from trustmesh.api.keys import KeyConfigError
+    from trustmesh.api.security import AuthConfigurationError
     from trustmesh.store import SchemaOutOfDateError
 
+    if dev and host not in {"127.0.0.1", "localhost", "::1"}:
+        raise typer.BadParameter(
+            "--dev only binds to the loopback interface; drop --host or use 127.0.0.1",
+            param_hint="--host",
+        )
     try:
-        application = create_app()
-    except SchemaOutOfDateError as exc:
+        application = create_app(dev=dev)
+    except (SchemaOutOfDateError, AuthConfigurationError, KeyConfigError) as exc:
         console.print(f"[red]error:[/red] {exc}")
+        raise typer.Exit(code=1) from exc
+    except ValidationError as exc:
+        console.print(f"[red]error:[/red] invalid TRUSTMESH_* configuration: {exc}")
         raise typer.Exit(code=1) from exc
     uvicorn.run(application, host=host, port=port)
 

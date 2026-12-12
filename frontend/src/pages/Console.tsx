@@ -25,6 +25,7 @@ import { SavedViews } from "../components/SavedViews";
 import { CommandPalette } from "../components/CommandPalette";
 import type { PaletteAction } from "../components/CommandPalette";
 import { CloudUpload } from "../components/CloudUpload";
+import { ApiKeyDialog, useAuthRequired } from "../components/ApiKeyDialog";
 import { currentTheme, setTheme } from "../lib/theme";
 import { exportFindingsCsv, exportFindingsJson, exportFindingsSarif } from "../lib/export";
 
@@ -171,6 +172,9 @@ export function Console() {
   const [query, setQuery] = useState(() => searchParams.get("q") ?? "");
   const deferredQuery = useDeferredValue(query);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [keyDialogOpen, setKeyDialogOpen] = useState(false);
+  const openKeyDialog = useCallback(() => setKeyDialogOpen(true), []);
+  useAuthRequired(openKeyDialog);
 
   // Keep the URL in sync with the current view and search so a link reproduces
   // exactly what is on screen (shareable deep links). `api`/`env` live in the
@@ -336,6 +340,16 @@ export function Console() {
       keywords: "refresh fetch",
       run: load,
     });
+    if (isApiMode()) {
+      acts.push({
+        id: "api-key",
+        label: "Set API key",
+        group: "Data",
+        icon: "lock",
+        keywords: "auth authentication token credentials login",
+        run: openKeyDialog,
+      });
+    }
     if (report) {
       acts.push({
         id: "export-csv",
@@ -564,6 +578,11 @@ export function Console() {
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
         actions={paletteActions}
+      />
+      <ApiKeyDialog
+        open={keyDialogOpen}
+        onClose={() => setKeyDialogOpen(false)}
+        onSaved={load}
       />
     </div>
   );
