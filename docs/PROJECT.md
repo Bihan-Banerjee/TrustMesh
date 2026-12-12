@@ -462,6 +462,29 @@ middlewares):
 
 Every environment, run, and audit event is scoped to its tenant.
 
+Background jobs (``worker/``) run in one of two ways, selected by
+``TRUSTMESH_QUEUE_BACKEND``.
+
+- **In-process** (default): a thread pool inside the API process.
+- **Redis**: a Redis stream with a consumer group, served by ``trustmesh worker``
+  processes (``worker/queue.py``, ``worker/service.py``).
+
+The Redis queue gives at-least-once delivery:
+
+- workers heartbeat the jobs they hold;
+- a dead worker's jobs are reclaimed after a visibility timeout;
+- transient failures are retried with exponential backoff through a delayed
+  sorted set;
+- exhausted jobs go to a dead-letter stream.
+
+Correctness under duplicate delivery comes from the database, not the queue.
+``store/runs.py`` claims a run with a conditional update that increments its
+attempt number in ``run_jobs``. Every later write is conditional on that attempt
+still being current, so a duplicate or superseded attempt is dropped. Each
+attempt runs in a spawned child process that is killed at the job timeout, and
+that exits if its worker dies. A periodic reaper fails runs with no progress, so
+clients polling ``GET /runs/{id}`` always reach a final state.
+
 The service is built to be operated: ``api/middleware.py`` assigns a request id
 (echoed as ``X-Request-ID`` and bound to the structured access logs), records HTTP
 latency and in-flight Prometheus metrics by route template, and adds conservative

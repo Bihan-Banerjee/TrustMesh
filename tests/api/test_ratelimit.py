@@ -45,8 +45,13 @@ def test_memory_limiter_sliding_window() -> None:
 
 def test_memory_limiter_is_bounded() -> None:
     limiter = MemoryRateLimiter(limit=5, window=60, max_buckets=100)
-    for index in range(10_000):
-        _run(limiter.hit(f"ip:10.0.{index // 256}.{index % 256}"))
+
+    async def flood() -> None:
+        # One event loop for every hit: a loop per hit is slow on Windows.
+        for index in range(10_000):
+            await limiter.hit(f"ip:10.0.{index // 256}.{index % 256}")
+
+    _run(flood())
     assert len(limiter) <= 100
     assert limiter.evictions >= 9_900
 

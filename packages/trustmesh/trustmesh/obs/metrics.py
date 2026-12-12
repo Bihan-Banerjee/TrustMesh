@@ -100,6 +100,47 @@ AUDIT_WRITE_ERRORS = Counter(
     registry=REGISTRY,
 )
 
+JOBS_TOTAL = Counter(
+    "trustmesh_jobs_total",
+    "Background job attempts by kind and outcome (completed, failed, retried, "
+    "timed_out, dead_lettered, skipped)",
+    ["kind", "outcome"],
+    registry=REGISTRY,
+)
+
+JOB_DURATION = Histogram(
+    "trustmesh_job_duration_seconds",
+    "Wall-clock duration of one background job attempt",
+    ["kind"],
+    buckets=(0.1, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600, 1800),
+    registry=REGISTRY,
+)
+
+JOB_QUEUE = Gauge(
+    "trustmesh_job_queue",
+    "Jobs in the Redis queue by state (waiting, in_flight, delayed, dead)",
+    ["state"],
+    registry=REGISTRY,
+)
+
+WORKER_IN_FLIGHT = Gauge(
+    "trustmesh_worker_jobs_in_flight",
+    "Jobs this worker process is running",
+    registry=REGISTRY,
+)
+
+QUEUE_ERRORS = Counter(
+    "trustmesh_queue_errors_total",
+    "Errors talking to the job queue (Redis)",
+    registry=REGISTRY,
+)
+
+RUNS_REAPED = Counter(
+    "trustmesh_runs_reaped_total",
+    "Runs failed as abandoned after making no progress",
+    registry=REGISTRY,
+)
+
 
 def render_metrics() -> bytes:
     """Render the current metrics in Prometheus text exposition format."""

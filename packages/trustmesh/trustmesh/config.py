@@ -52,6 +52,33 @@ class Settings(BaseSettings):
     # Persistence.
     database_url: str = "sqlite:///trustmesh.db"
 
+    # Background jobs. "inprocess" runs jobs on a thread pool inside the API
+    # process (simple, not durable); "redis" queues them on a Redis stream for
+    # `trustmesh worker` processes (durable, retried, horizontally scalable).
+    queue_backend: Literal["inprocess", "redis"] = "inprocess"
+    queue_prefix: str = Field(default="trustmesh", min_length=1, max_length=64)
+    # Hard limit on one job attempt, in seconds.
+    job_timeout: int = Field(default=900, ge=1)
+    # Attempts per job, counting the first. Transient failures (database
+    # unavailable, a crashed job process, a lost worker) are retried.
+    job_max_attempts: int = Field(default=3, ge=1, le=20)
+    # First retry delay in seconds; doubles per attempt, capped at 10 minutes.
+    job_retry_backoff: float = Field(default=10.0, gt=0)
+    # A job whose worker stops heartbeating for this long is redelivered.
+    queue_visibility_timeout: int = Field(default=60, ge=5)
+    # Concurrent jobs per worker process, and how each job runs: in a child
+    # process (killable on timeout, uses every core) or a thread.
+    worker_concurrency: int = Field(default=2, ge=1, le=64)
+    worker_isolation: Literal["process", "thread"] = "process"
+    # Seconds a stopping worker waits for running jobs before leaving them to be
+    # redelivered.
+    worker_shutdown_grace: int = Field(default=25, ge=0)
+    # Port for the worker's Prometheus metrics (0 disables).
+    worker_metrics_port: int = Field(default=0, ge=0, le=65535)
+    # Queued or running runs with no progress for this long are failed, so a
+    # client polling GET /runs/{id} always reaches a final state.
+    run_stale_after: int = Field(default=21_600, ge=60)
+
     # CORS.
     cors_origin_regex: str = DEFAULT_CORS_REGEX
 
@@ -63,6 +90,17 @@ class Settings(BaseSettings):
         if self.rate_limit_backend == "redis" and not self.redis_url:
             raise ValueError(
                 "TRUSTMESH_RATE_LIMIT_BACKEND=redis requires TRUSTMESH_REDIS_URL"
+            )
+        if self.queue_backend == "redis" and not self.redis_url:
+            raise ValueError("TRUSTMESH_QUEUE_BACKEND=redis requires TRUSTMESH_REDIS_URL")
+        return self
+
+    @model_validator(mode="after")
+    def _stale_after_exceeds_timeout(self) -> Settings:
+        if self.run_stale_after <= self.job_timeout:
+            raise ValueError(
+                "TRUSTMESH_RUN_STALE_AFTER must be greater than TRUSTMESH_JOB_TIMEOUT, "
+                "or runs still being worked on would be failed as abandoned"
             )
         return self
 

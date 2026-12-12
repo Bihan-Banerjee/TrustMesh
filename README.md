@@ -171,6 +171,8 @@ trustmesh graph build <env.json> -o g.json
 trustmesh serve [--dev]                     # the HTTP API (--dev: local, no keys needed)
 trustmesh keys generate --tenant <name>     # new API key + its hashed config entry
 trustmesh keys hash --tenant <name> < key   # hashed entry for an existing key
+trustmesh worker [--concurrency N] [--burst] # run queued jobs (needs TRUSTMESH_REDIS_URL)
+trustmesh queue status | dead | requeue-dead # inspect and manage the job queue
 ```
 
 ## HTTP API
@@ -189,7 +191,7 @@ POST /clouds/{azure|gcp}/report            analyze an uploaded Azure/GCP export
 GET  /timelines/{scenario}                 attack-surface history
 GET  /audit                                this tenant's audit trail (newest first)
 GET  /metrics                              Prometheus metrics (HTTP + pipeline)
-GET  /healthz  /readyz  /version           liveness, readiness (DB), build info
+GET  /healthz  /readyz  /version           liveness, readiness (DB and queue), build info
 ```
 
 ### Authentication and edge protection
@@ -226,6 +228,57 @@ TRUSTMESH_REQUIRE_AUTH=true       # refuse to start without keys (default in 2.0
   (`TRUSTMESH_AUDIT_ENABLED`), readable per tenant at `GET /audit`.
 - **Web console:** in live-API mode, the console asks for the key on the first 401
   and keeps it in the browser tab's session storage only.
+
+### Background jobs
+
+`POST /environments/{id}/analyze` and `POST /environments/{id}/jobs` return a run
+id at once; clients poll `GET /runs/{id}` until its `status` is `completed` or
+`failed`. Each run also reports its job `kind` and `attempts`.
+
+By default (`TRUSTMESH_QUEUE_BACKEND=inprocess`) jobs run on a thread pool inside
+the API process. That needs nothing else, but a restart loses queued jobs, and
+failures are not retried.
+
+For production, queue jobs on Redis and run workers next to the API:
+
+```
+pip install "trustmesh[redis]"
+TRUSTMESH_QUEUE_BACKEND=redis TRUSTMESH_REDIS_URL=redis://redis:6379/0 trustmesh serve
+TRUSTMESH_REDIS_URL=redis://redis:6379/0 trustmesh worker --concurrency 4
+```
+
+The queue is a Redis stream read by a consumer group:
+
+- **Durable.** Jobs survive API and worker restarts, and wait for a worker if
+  none is running. Turn on Redis persistence (AOF) so they also survive a Redis
+  restart.
+- **Scalable.** Run as many workers as you need. Each job goes to one worker.
+- **Crash-safe.** A worker heartbeats the jobs it runs. If it dies, another
+  worker takes its jobs over after `TRUSTMESH_QUEUE_VISIBILITY_TIMEOUT` seconds.
+- **Retried.** Transient failures (database unavailable, a crashed job process,
+  a lost worker) are retried with exponential backoff, up to
+  `TRUSTMESH_JOB_MAX_ATTEMPTS` attempts. Permanent errors such as a missing
+  environment fail at once. Jobs that run out of attempts land in a dead-letter
+  list: `trustmesh queue dead` shows them, `trustmesh queue requeue-dead` retries
+  them.
+- **Bounded.** Each attempt runs in a child process that is killed after
+  `TRUSTMESH_JOB_TIMEOUT` seconds (`TRUSTMESH_WORKER_ISOLATION=process`).
+- **Exactly one result.** Delivery is at-least-once, but every result is fenced
+  by its attempt number. A duplicate or a late, superseded attempt can never
+  overwrite the recorded outcome.
+- **Graceful.** SIGTERM or Ctrl+C stops taking jobs and waits up to
+  `TRUSTMESH_WORKER_SHUTDOWN_GRACE` seconds for running ones. Jobs still running
+  after that are redelivered.
+- **Never stuck.** Runs with no progress for `TRUSTMESH_RUN_STALE_AFTER` seconds
+  (6 hours by default) are failed as abandoned, so polling always ends.
+
+Watch the queue with `trustmesh queue status`, or scrape Prometheus:
+
+- the API's `/metrics`;
+- the worker's `--metrics-port`.
+
+Both expose `trustmesh_job_queue{state}`, `trustmesh_jobs_total{kind,outcome}`,
+and `trustmesh_job_duration_seconds`.
 
 ### Other configuration
 

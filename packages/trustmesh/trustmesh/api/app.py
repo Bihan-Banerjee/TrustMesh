@@ -21,8 +21,10 @@ Endpoints:
 Authentication, rate limiting, and body limits: see :mod:`trustmesh.api.security`.
 
 Large analyses run off the request path via the job runner, so ``analyze``
-returns immediately with a run id the client polls. The app is built by a factory
-so tests can inject a synchronous runner and an isolated database.
+returns immediately with a run id the client polls. With
+``TRUSTMESH_QUEUE_BACKEND=redis`` the jobs go to a Redis queue served by
+``trustmesh worker`` processes (see :mod:`trustmesh.worker.service`). The app is
+built by a factory so tests can inject a runner and an isolated database.
 """
 
 from __future__ import annotations
@@ -44,22 +46,27 @@ from trustmesh.api.ratelimit import RateLimiter
 from trustmesh.api.security import install_security
 from trustmesh.config import get_settings
 from trustmesh.ir.models import Environment
-from trustmesh.obs.logging import configure_logging
-from trustmesh.obs.metrics import BUILD_INFO, render_metrics
+from trustmesh.obs.logging import configure_logging, get_logger
+from trustmesh.obs.metrics import BUILD_INFO, JOB_QUEUE, RUNS_REAPED, render_metrics
 from trustmesh.remediate import build_plan, to_json_patch
 from trustmesh.remediate.model import RemediationPlan
 from trustmesh.store import (
     Database,
     TenantConflict,
     create_run,
+    finish_run,
     get_run,
     list_audit_events,
     list_environments,
     load_environment,
+    reap_stale_runs,
     save_environment,
     save_remediation,
 )
-from trustmesh.worker import InProcessJobRunner
+from trustmesh.store.runs import claim_run
+from trustmesh.worker import JobRunner, build_runner
+
+log = get_logger("trustmesh.api")
 
 
 def current_tenant(request: Request) -> str:
@@ -91,18 +98,22 @@ class EnvironmentSummary(BaseModel):
 
 
 def create_app(
-    db: Database | None = None, synchronous: bool = False, dev: bool = False
+    db: Database | None = None,
+    synchronous: bool = False,
+    dev: bool = False,
+    runner: JobRunner | None = None,
 ) -> FastAPI:
     """Build the API.
 
     ``dev`` is local development mode (``trustmesh serve --dev``): it allows running
     without API keys even when ``TRUSTMESH_REQUIRE_AUTH`` is set, with a warning.
+    ``runner`` overrides the job runner chosen from settings (for tests).
     """
 
     settings = get_settings()
     configure_logging(settings.log_level)
     database = db or Database(url=settings.database_url)
-    runner = InProcessJobRunner(database, synchronous=synchronous)
+    job_runner = runner or build_runner(settings, database, synchronous=synchronous)
 
     _init_tracing(settings)
     _version = _package_version()
@@ -118,8 +129,9 @@ def create_app(
 
     @contextlib.asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        _reap_on_startup()
         yield
-        runner.shutdown()
+        job_runner.shutdown()
         for limiter in limiter_box:
             await limiter.close()
 
@@ -143,7 +155,41 @@ def create_app(
         expose_headers=["X-Request-ID"],
     )
     app.state.db = database
-    app.state.runner = runner
+    app.state.runner = job_runner
+
+    def _reap_on_startup() -> None:
+        # Runs left queued or running by a crashed process would otherwise be
+        # polled forever; fail the ones with no progress for run_stale_after.
+        try:
+            reaped = reap_stale_runs(database, settings.run_stale_after)
+        except Exception as exc:  # a reaping failure must not stop the API
+            log.warning("run_reap_failed", error=str(exc))
+            return
+        if reaped:
+            RUNS_REAPED.inc(len(reaped))
+            log.warning("runs_reaped", count=len(reaped), run_ids=reaped[:20])
+
+    def _submit(run_id: str, environment_id: str, kind: str) -> None:
+        """Hand a created run to the runner; if that fails, fail the run and say so."""
+
+        try:
+            job_runner.submit_job(run_id, environment_id, kind)
+        except Exception as exc:
+            log.error("job_submit_failed", run_id=run_id, error=str(exc))
+            attempt = claim_run(database, run_id, "api", kind=kind)
+            if attempt is not None:
+                finish_run(
+                    database,
+                    run_id,
+                    attempt,
+                    "failed",
+                    error=f"could not queue the job: {type(exc).__name__}",
+                )
+            raise HTTPException(
+                status_code=503,
+                detail="the job queue is unavailable; retry later",
+                headers={"Retry-After": "30"},
+            ) from None
 
     _install_error_handlers(app)
 
@@ -162,7 +208,12 @@ def create_app(
             return JSONResponse(
                 {"status": "not ready", "detail": str(exc)}, status_code=503
             )
-        return JSONResponse({"status": "ready"})
+        problems = job_runner.problems()
+        if problems:
+            return JSONResponse(
+                {"status": "not ready", "detail": "; ".join(problems)}, status_code=503
+            )
+        return JSONResponse({"status": "ready", "queue": settings.queue_backend})
 
     @app.get("/version", tags=["ops"])
     def version() -> dict[str, str]:
@@ -174,6 +225,16 @@ def create_app(
 
     @app.get("/metrics")
     def metrics() -> Response:
+        try:
+            stats = job_runner.queue_stats()
+        except Exception as exc:  # the queue being down must not break scraping
+            log.warning("queue_stats_failed", error=str(exc))
+            stats = None
+        if stats is not None:
+            JOB_QUEUE.labels(state="waiting").set(stats.waiting)
+            JOB_QUEUE.labels(state="in_flight").set(stats.in_flight)
+            JOB_QUEUE.labels(state="delayed").set(stats.delayed)
+            JOB_QUEUE.labels(state="dead").set(stats.dead)
         return Response(content=render_metrics(), media_type="text/plain; version=0.0.4")
 
     @app.post("/environments", response_model=EnvironmentSummary)
@@ -241,8 +302,8 @@ def create_app(
         if load_environment(database, environment_id, tenant) is None:
             raise HTTPException(status_code=404, detail="environment not found")
         run_id = uuid.uuid4().hex
-        create_run(database, run_id, environment_id, tenant)
-        runner.submit_analysis(run_id, environment_id)
+        create_run(database, run_id, environment_id, tenant, kind="analyze")
+        _submit(run_id, environment_id, "analyze")
         return AnalyzeResponse(run_id=run_id, status="queued")
 
     @app.post(
@@ -265,8 +326,8 @@ def create_app(
         if load_environment(database, environment_id, tenant) is None:
             raise HTTPException(status_code=404, detail="environment not found")
         run_id = uuid.uuid4().hex
-        create_run(database, run_id, environment_id, tenant)
-        runner.submit_job(run_id, environment_id, req.kind)
+        create_run(database, run_id, environment_id, tenant, kind=req.kind)
+        _submit(run_id, environment_id, req.kind)
         return JobResponse(run_id=run_id, status="queued", kind=req.kind)
 
     @app.get("/environments/{environment_id}/graph")

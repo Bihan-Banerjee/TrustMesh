@@ -17,6 +17,7 @@ from trustmesh.store.db import (
     Database,
     EnvironmentRow,
     RemediationRow,
+    RunJobRow,
     RunRow,
     SnapshotRow,
 )
@@ -83,8 +84,14 @@ def list_environments(db: Database, tenant: str | None = None) -> list[dict[str,
 
 
 def create_run(
-    db: Database, run_id: str, environment_id: str, tenant: str = "default"
+    db: Database,
+    run_id: str,
+    environment_id: str,
+    tenant: str = "default",
+    kind: str = "analyze",
 ) -> None:
+    """Create a queued run and its job bookkeeping row."""
+
     with db.session() as session:
         session.add(
             RunRow(
@@ -94,6 +101,8 @@ def create_run(
                 status="queued",
             )
         )
+        session.flush()  # the run row must exist before the job row references it
+        session.add(RunJobRow(run_id=run_id, kind=kind[:16], attempts=0))
         session.commit()
 
 
@@ -128,6 +137,7 @@ def get_run(
             return None
         if tenant is not None and row.tenant != tenant:
             return None
+        job = session.get(RunJobRow, run_id)
         return {
             "id": row.id,
             "environment_id": row.environment_id,
@@ -136,6 +146,9 @@ def get_run(
             "finished_at": row.finished_at.isoformat() if row.finished_at else None,
             "findings": json.loads(row.findings) if row.findings else None,
             "error": row.error,
+            # Runs created before 1.2.0 have no job row.
+            "kind": job.kind if job is not None else None,
+            "attempts": job.attempts if job is not None else 0,
         }
 
 

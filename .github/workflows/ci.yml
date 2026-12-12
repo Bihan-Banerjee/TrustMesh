@@ -95,6 +95,39 @@ jobs:
             benchmarks/*.png
           if-no-files-found: warn
 
+  queue-integration:
+    name: job queue against real Redis
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      TRUSTMESH_TEST_REDIS_URL: redis://localhost:6379/0
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install package
+        run: python -m pip install -e ".[dev,api]"
+
+      - name: Queue integration tests (real Redis)
+        run: pytest -o addopts="" -q tests/integration
+
+      - name: End to end (serve + worker processes, crash and graceful stop)
+        run: python scripts/queue_e2e.py
+
   rust:
     name: rust core build and test
     runs-on: ubuntu-latest

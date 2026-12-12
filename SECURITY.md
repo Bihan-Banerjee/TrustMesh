@@ -55,6 +55,14 @@ We aim to:
   - A tenant-scoped audit trail is available at `GET /audit`.
 
   For several replicas, use the Redis rate-limit backend so limits are shared.
+- **Keep Redis private.** Redis holds the job queue and shared rate limits. It
+  stores run ids and environment ids, not cloud credentials or policies. Even so:
+  - reach it only from the API and workers;
+  - require a password;
+  - use TLS (`rediss://`) across untrusted networks.
+
+  A client that can write to Redis can delay or drop jobs. It cannot alter
+  results, because workers only run runs the database has queued.
 - **Exports are sensitive.** Environment exports, reports, and the database contain
   your IAM topology. Store them as you would any security-relevant configuration.
 - **LLM reports are opt-in.** `trustmesh report --llm` sends the deterministic

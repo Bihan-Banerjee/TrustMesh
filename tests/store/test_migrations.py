@@ -13,7 +13,14 @@ from alembic import command
 from alembic.config import Config
 
 ROOT = Path(__file__).resolve().parents[2]
-TABLES = {"environments", "runs", "remediations", "snapshots", "audit_events"}
+TABLES = {
+    "environments",
+    "runs",
+    "run_jobs",
+    "remediations",
+    "snapshots",
+    "audit_events",
+}
 
 
 def _config(url: str) -> Config:

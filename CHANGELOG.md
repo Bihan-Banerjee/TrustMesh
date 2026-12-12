@@ -18,6 +18,100 @@ Every pull request that changes `packages/` must add an entry under
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-13
+
+A durable job queue. The default (in-process jobs) is unchanged; the Redis queue
+is opt-in with `TRUSTMESH_QUEUE_BACKEND=redis`.
+
+### Added
+
+- **Redis job queue** (`TRUSTMESH_QUEUE_BACKEND=redis`, the `redis` extra).
+  - It is a Redis stream read by a consumer group, so jobs survive API and worker
+    restarts and wait for a worker if none is running.
+  - Delivery is at-least-once: each job goes to one worker, and a worker that
+    stops heartbeating has its jobs taken over by another after
+    `TRUSTMESH_QUEUE_VISIBILITY_TIMEOUT` seconds.
+- **`trustmesh worker`** runs queued jobs.
+  - `--concurrency` sets how many jobs run at once.
+  - Each job runs in a child process that is killed at `TRUSTMESH_JOB_TIMEOUT`
+    and exits if its worker dies. `TRUSTMESH_WORKER_ISOLATION=thread` is
+    available where processes cannot be spawned.
+  - SIGTERM, Ctrl+C, or Ctrl+Break stops it gracefully, waiting up to
+    `TRUSTMESH_WORKER_SHUTDOWN_GRACE` seconds for running jobs. A second signal
+    stops it at once.
+  - `--burst` drains the queue and exits.
+  - `--metrics-port` serves Prometheus metrics.
+- **Retries.**
+  - Transient failures are retried with exponential backoff and jitter, up to
+    `TRUSTMESH_JOB_MAX_ATTEMPTS` attempts (`TRUSTMESH_JOB_RETRY_BACKOFF` is the
+    first delay). Transient means the database was unavailable, a job process
+    crashed, or a worker was lost.
+  - Permanent errors fail at once, without retries.
+  - Jobs that exhaust their attempts, including one that keeps crashing its
+    worker, go to a dead-letter stream.
+- **`trustmesh queue` commands:**
+  - `status` shows waiting, in-flight, delayed, and dead jobs, plus live workers
+    (`--json` for machine-readable output);
+  - `dead` lists dead letters;
+  - `requeue-dead [--run-id]` retries them with a fresh attempt count.
+- **Attempt fencing.**
+  - A new `run_jobs` table records each run's job kind, attempt count, owner, and
+    timestamps. It is created automatically, and Alembic migration
+    `0003_run_jobs` creates it too.
+  - Every result is written only if its attempt is still the current one, so
+    duplicate deliveries and late, superseded attempts can never overwrite the
+    recorded outcome.
+- **Stale-run reaper.** Queued or running runs with no progress for
+  `TRUSTMESH_RUN_STALE_AFTER` seconds (default 6 hours) are failed as abandoned,
+  so clients polling `GET /runs/{id}` always reach a final state. The reaper runs
+  at API startup and periodically in workers; with the in-process runner, this
+  clears runs orphaned by a restart.
+- **Run details:** `GET /runs/{id}` also returns `kind` and `attempts`.
+- **New metrics:**
+  - `trustmesh_jobs_total{kind,outcome}`;
+  - `trustmesh_job_duration_seconds{kind}`;
+  - `trustmesh_job_queue{state}`;
+  - `trustmesh_worker_jobs_in_flight`;
+  - `trustmesh_queue_errors_total`;
+  - `trustmesh_runs_reaped_total`.
+- **New settings:**
+  - `TRUSTMESH_QUEUE_BACKEND`, `TRUSTMESH_QUEUE_PREFIX`;
+  - `TRUSTMESH_JOB_TIMEOUT`, `TRUSTMESH_JOB_MAX_ATTEMPTS`,
+    `TRUSTMESH_JOB_RETRY_BACKOFF`;
+  - `TRUSTMESH_QUEUE_VISIBILITY_TIMEOUT`;
+  - `TRUSTMESH_WORKER_CONCURRENCY`, `TRUSTMESH_WORKER_ISOLATION`,
+    `TRUSTMESH_WORKER_SHUTDOWN_GRACE`, `TRUSTMESH_WORKER_METRICS_PORT`;
+  - `TRUSTMESH_RUN_STALE_AFTER`.
+
+  These are validated: the Redis backend requires `TRUSTMESH_REDIS_URL`, and the
+  stale-run limit must exceed the job timeout.
+- **CI:** a `queue-integration` job runs the queue against a real Redis 7
+  service. `scripts/queue_e2e.py` drives real `serve` and `worker` processes
+  through jobs of every kind, worker metrics, a graceful stop, and a killed
+  worker whose job another worker completes.
+
+### Changed
+
+- **Readiness and metrics.** `GET /readyz` also checks the job queue, and reports
+  which backend is in use. `GET /metrics` includes queue depth when the Redis
+  queue is configured.
+- **Job dispatch is one claim, execute, finish lifecycle** for both runners.
+  `run_job` now returns a `JobResult`; it returned None before.
+- **The `prod` extra installs `redis`** instead of the unused `arq` (which pinned
+  `redis<6`).
+
+### Fixed
+
+- **A failed enqueue no longer leaves a run queued forever.** When the job cannot
+  be queued (Redis unreachable), the API now fails the run and answers 503 with
+  `Retry-After`.
+- **Runs orphaned by an API restart no longer stay `queued` or `running`
+  forever** under the in-process runner. The reaper fails them.
+- **In-process job crashes are logged.** An unexpected error in a thread-pool
+  job used to be silently discarded.
+- **A slow test is fast again.** The bounded rate-limiter test created one event
+  loop per request (37 s on Windows); it now takes under a second.
+
 ## [1.1.0] - 2026-12-13
 
 API security hardening. Nothing here breaks a 1.0 deployment: the stricter
@@ -297,6 +391,7 @@ First tagged release. It captures everything built up to this point.
 - 1.0.0 is intended for local use or behind an authenticating gateway that
   terminates TLS. See `SECURITY.md` for the supported deployment posture.
 
-[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Bihan-Banerjee/TrustMesh/releases/tag/v1.0.0

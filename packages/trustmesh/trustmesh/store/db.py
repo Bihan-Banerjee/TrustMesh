@@ -104,6 +104,28 @@ class RunRow(Base):
     environment: Mapped[EnvironmentRow] = relationship(back_populates="runs")
 
 
+class RunJobRow(Base):
+    """Execution bookkeeping for a run: its job kind, attempts, and current owner.
+
+    Kept in its own table (rather than new columns on ``runs``) so a database
+    from an earlier 1.x release gains it automatically, with no migration step.
+    ``attempts`` doubles as a fencing token: a worker may only record a result
+    for the attempt it claimed, so a timed-out or presumed-dead worker that
+    finishes late cannot overwrite a newer attempt.
+    """
+
+    __tablename__ = "run_jobs"
+
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16), default="analyze")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    claimed_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
 class RemediationRow(Base):
     __tablename__ = "remediations"
 
