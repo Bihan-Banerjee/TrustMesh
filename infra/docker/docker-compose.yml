@@ -71,6 +71,10 @@ services:
 
   api:
     <<: *trustmesh
+    environment:
+      <<: *trustmesh-env
+      # The web console at http://127.0.0.1:8000/ui/ (asks for the API key).
+      TRUSTMESH_UI: "true"
     ports:
       - "127.0.0.1:${TRUSTMESH_PORT:-8000}:8000"
     restart: unless-stopped

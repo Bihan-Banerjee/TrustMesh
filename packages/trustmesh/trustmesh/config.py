@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     # Audit log of API requests (who did what, per tenant).
     audit_enabled: bool = True
 
+    # Serve the bundled web console at /ui/ (``trustmesh serve --ui`` sets it).
+    ui: bool = False
+
     # Persistence.
     database_url: str = "sqlite:///trustmesh.db"
 

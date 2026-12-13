@@ -7,6 +7,15 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { ToastProvider } from "./components/Toast";
 import { CustomCursor } from "./components/CustomCursor";
 import { applyTheme, getInitialTheme } from "./lib/theme";
+// Fonts are bundled (no third-party requests), so the console works offline and
+// under a strict Content-Security-Policy.
+import "@fontsource/inter/400.css";
+import "@fontsource/inter/500.css";
+import "@fontsource/inter/600.css";
+import "@fontsource/inter/700.css";
+import "@fontsource/jetbrains-mono/400.css";
+import "@fontsource/jetbrains-mono/500.css";
+import "@fontsource/jetbrains-mono/600.css";
 import "./styles.css";
 
 applyTheme(getInitialTheme());

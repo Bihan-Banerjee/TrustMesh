@@ -252,6 +252,16 @@ def test_image_tag_defaults_to_app_version(small: list[dict[str, Any]]) -> None:
     assert image == f"ghcr.io/bihan-banerjee/trustmesh:{chart['appVersion']}"
 
 
+def test_web_console_is_opt_in(small: list[dict[str, Any]]) -> None:
+    assert one(small, "ConfigMap", "tm-trustmesh")["data"]["TRUSTMESH_UI"] == "false"
+    enabled = render("--set", "api.ui.enabled=true", values="sqlite-values.yaml")
+    assert one(enabled, "ConfigMap", "tm-trustmesh")["data"]["TRUSTMESH_UI"] == "true"
+    assert (
+        "additional property port is not allowed"
+        in refused("--set", "api.ui.port=1").lower()
+    )
+
+
 def test_config_or_secret_change_rolls_the_pods() -> None:
     base = render(values="sqlite-values.yaml")
     changed = render("--set", "jobs.timeout=901", values="sqlite-values.yaml")

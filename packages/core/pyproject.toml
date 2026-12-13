@@ -1,15 +1,42 @@
 [build-system]
-requires = ["maturin>=1.5,<2.0"]
+requires = ["maturin>=1.9,<2.0"]
 build-backend = "maturin"
 
 [project]
 name = "trustmesh-core"
 # Read from Cargo.toml by maturin, so the crate is the single source for the core.
 dynamic = ["version"]
-description = "Performance-critical core for TrustMesh (IAM matching and reachability)"
+description = "Native (Rust) matcher for TrustMesh: fast IAM action and ARN wildcard matching"
+readme = "README.md"
 requires-python = ">=3.11"
-classifiers = ["Programming Language :: Rust"]
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Bihan Banerjee" }]
+keywords = ["iam", "aws", "security", "trustmesh"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "Intended Audience :: System Administrators",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Programming Language :: Rust",
+    "Topic :: Security",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/Bihan-Banerjee/TrustMesh"
+Source = "https://github.com/Bihan-Banerjee/TrustMesh/tree/main/packages/core"
+Changelog = "https://github.com/Bihan-Banerjee/TrustMesh/blob/main/CHANGELOG.md"
+Issues = "https://github.com/Bihan-Banerjee/TrustMesh/issues"
 
 [tool.maturin]
 module-name = "trustmesh_core"
 features = ["extension-module"]
+# Cargo.lock is committed; release builds pass --locked.
+include = [{ path = "LICENSE", format = "sdist" }]

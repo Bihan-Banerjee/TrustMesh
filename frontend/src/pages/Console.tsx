@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { Link, useSearchParams } from "react-router";
-import { currentEnv, isApiMode, loadReport } from "../api";
+import { isApiMode, loadReport } from "../api";
 import type { Finding, GraphEdge, Report } from "../types";
 import { edgeSignature, shortName } from "../types";
 import { Logo } from "../components/Logo";
@@ -215,7 +215,7 @@ export function Console() {
             kind: "success",
             title: "Analysis loaded",
             message: isApiMode()
-              ? `Live API: ${currentEnv()}`
+              ? `Live API: ${r.environment_id}`
               : "Offline sample bundle (no backend needed).",
           });
         }

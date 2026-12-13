@@ -18,6 +18,99 @@ Every pull request that changes `packages/` must add an entry under
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-13
+
+Ready for PyPI: complete package metadata, a native core with one wheel per
+platform, the web console inside the Python package, `trustmesh doctor`, and a
+release pipeline that tests the built artifacts on every platform and can publish
+with trusted publishing. 1.x releases stay on GitHub; PyPI starts with 2.0.0.
+Nothing changes for existing installs unless you use the new options.
+
+### Added
+
+- **`trustmesh serve --ui`** (or `TRUSTMESH_UI=true`) serves the web console at
+  `/ui/`, and `/` redirects there.
+  - **No setup:** the console calls the server it came from, and opens the most
+    recently stored environment. It asks for an API key when one is needed.
+  - **Locked down:** static files need no key; API calls still do. The HTML is
+    served under a strict Content-Security-Policy (same-origin only, no framing).
+  - **Caching:** hashed assets are cached for a year.
+  - **Where it is on:** release wheels and the container image include the
+    console. The compose stack enables it; the Helm chart has `api.ui.enabled`
+    (off by default).
+- **`trustmesh doctor [--json] [--strict]`** reports:
+  - the version, matcher backend, installed extras (read from the package
+    metadata), and the bundled console;
+  - whether the TRUSTMESH_* settings are valid;
+  - the database schema (with a 3-second connect timeout);
+  - Redis connectivity, API keys, and tracing;
+  - what the terminal supports.
+
+  It changes nothing: no database file is created and no migration runs. It
+  exits 1 on a failure (with `--strict`, also on warnings), and hides passwords
+  in URLs.
+- **New extras:** `native` installs the Rust matcher (`trustmesh-core`); `all`
+  installs every user-facing extra.
+- **Release pipeline:**
+  - Builds an abi3 `trustmesh-core` wheel for manylinux x86_64 and aarch64,
+    musllinux x86_64, macOS x86_64 and arm64, and Windows x64, plus an sdist.
+  - Installs the built wheels into clean virtualenvs on Linux, Windows, and
+    macOS (Python 3.11 and 3.13) and exercises the CLI, `doctor`, and
+    `serve --ui` before releasing.
+  - Attaches a signed build-provenance attestation to every GitHub Release asset.
+  - Publishes to TestPyPI or PyPI with trusted publishing (OIDC, no stored
+    tokens) and PEP 740 attestations, through protected environments:
+    - **TestPyPI:** pre-release tags, or a manual dry run:
+      `gh workflow run release.yml --ref vX.Y.Z -f publish=testpypi`.
+    - **PyPI:** final tags from 2.0.0 on only.
+
+    See CONTRIBUTING for the one-time setup.
+- **CI:**
+  - Tests run on Python 3.11, 3.12, and 3.13.
+  - The native core is built and the suite runs on Windows and macOS.
+  - A packaging job builds, checks (`twine check --strict`,
+    `check-wheel-contents`), and installs the distributions.
+- **New scripts:** `scripts/bundle_ui.py` (build the console into the package) and
+  `scripts/wheel_smoke.py` (the clean-virtualenv install test).
+
+### Changed
+
+- **The native core targets the stable ABI** (abi3, CPython 3.11 and later): one
+  wheel per platform instead of one per Python version. Building it now needs
+  Rust 1.85 or later (PyO3 0.30).
+- **Package metadata is complete for PyPI:**
+  - an SPDX license expression with the license file (PEP 639);
+  - classifiers and project URLs;
+  - a `py.typed` marker, so type checkers use TrustMesh's annotations;
+  - `trustmesh-core` has its own README and license.
+- **The `trustmesh` sdist** now contains only the package and its top-level
+  documents. Before, it shipped the whole repository, frontend and infrastructure
+  included.
+- **The README renders on PyPI:**
+  - its images and links are absolute;
+  - it has an Install section with a table of the extras;
+  - the summary bullets moved to `docs/resume-bullets.md`.
+- **The web console bundles its fonts** (Inter and JetBrains Mono, OFL) instead
+  of loading them from Google Fonts. It now works offline and makes no
+  third-party requests. Its build uses relative asset paths, so it works at any
+  URL path.
+- **The container image** builds the console in a separate Node stage. The
+  runtime stage still has no Node.
+
+### Fixed
+
+- A Redis integration test no longer fails on a busy machine. It used a 10 ms
+  visibility timeout, so the worker could reclaim its own job.
+
+### Upgrading
+
+- **Nothing is required.**
+- **To get the console:**
+  - from a release wheel: `trustmesh serve --ui`;
+  - in Docker: `TRUSTMESH_UI=true`;
+  - in Helm: `api.ui.enabled=true`.
+- **To check an installation:** run `trustmesh doctor`.
+
 ## [1.3.0] - 2026-12-13
 
 Deployment and supply chain: a hardened container image, a production Helm chart,
@@ -538,7 +631,8 @@ First tagged release. It captures everything built up to this point.
 - 1.0.0 is intended for local use or behind an authenticating gateway that
   terminates TLS. See `SECURITY.md` for the supported deployment posture.
 
-[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.0.0...v1.1.0

@@ -4,6 +4,7 @@ Checks, against real containers:
 
 - the migrate service upgrades Postgres and exits 0;
 - the API is healthy, ready (database and Redis queue), and refuses anonymous calls;
+- the API serves the bundled web console at /ui/, pointed at itself;
 - an authenticated client stores an environment and runs analyze, graph, and
   report jobs, which the worker completes;
 - the containers run as UID 10001 on a read-only root filesystem;
@@ -123,6 +124,13 @@ def main() -> int:
         status, _ = call("GET", "/environments")
         assert status == 401, status
         ok("anonymous request refused (401)")
+
+        with urllib.request.urlopen(BASE + "/ui/", timeout=30) as response:
+            html = response.read().decode("utf-8")
+            csp = response.headers.get("Content-Security-Policy", "")
+        assert 'name="trustmesh-api"' in html, html[:300]
+        assert "connect-src 'self'" in csp, csp
+        ok("web console served at /ui/ under a strict CSP")
 
         scenario = ROOT / "scenarios" / "starter-org" / "environment.json"
         environment = json.loads(scenario.read_text(encoding="utf-8"))

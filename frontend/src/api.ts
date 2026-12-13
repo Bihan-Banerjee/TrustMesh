@@ -1,8 +1,10 @@
 import type { Report, Timeline } from "./types";
 
-// Load data either from a running API (pass ?api=http://localhost:8000 and
-// optionally ?env=<id>) or, by default, from the bundled offline sample so the
-// UI works with no backend.
+// Load data either from a running API or, by default, from the bundled offline
+// sample so the UI works with no backend. The API is chosen by, in order:
+//   1. ?api=http://localhost:8000 (and optionally ?env=<id>) in the URL;
+//   2. a <meta name="trustmesh-api" content="same-origin"> tag, which the server
+//      adds when it serves this console itself (trustmesh serve --ui).
 
 const TIMEOUT_MS = 12000;
 
@@ -25,7 +27,7 @@ function params() {
 
 /** Whether the UI is pointed at a live API (vs. the bundled offline sample). */
 export function isApiMode(): boolean {
-  return params().get("api") !== null;
+  return apiBase() !== null;
 }
 
 /** The environment / scenario id in use. */
@@ -33,10 +35,35 @@ export function currentEnv(): string {
   return params().get("env") ?? "starter-org";
 }
 
+/** The API named by the page's trustmesh-api meta tag, if any. */
+function metaApiBase(): string | null {
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="trustmesh-api"]');
+  return meta?.content === "same-origin" ? window.location.origin : null;
+}
+
 /** The API base URL (no trailing slash), or null when running offline. */
 export function apiBase(): string | null {
   const api = params().get("api");
-  return api ? api.replace(/\/$/, "") : null;
+  if (api) return api.replace(/\/$/, "");
+  return metaApiBase();
+}
+
+/** The environment to open: ?env=, or else the API's most recently stored one. */
+async function resolveEnv(base: string): Promise<string> {
+  const env = params().get("env");
+  if (env) return env;
+  const page = await request<{ environments: { id: string }[] }>(
+    `${base}/environments?limit=500`,
+    "Environment list",
+    { auth: true },
+  );
+  const latest = page.environments[page.environments.length - 1];
+  if (!latest) {
+    throw new Error(
+      "The API has no environments yet. POST an environment JSON to /environments, then reload.",
+    );
+  }
+  return latest.id;
 }
 
 /**
@@ -126,8 +153,8 @@ async function request<T>(
 
 export async function loadReport(): Promise<Report> {
   const base = apiBase();
-  const env = currentEnv();
   if (!base) return request<Report>("sample.json", "Report", { auth: false });
+  const env = await resolveEnv(base);
   return request<Report>(`${base}/environments/${encodeURIComponent(env)}/report`, "Report", {
     auth: true,
   });

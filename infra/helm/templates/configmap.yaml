@@ -8,6 +8,7 @@ metadata:
     {{- include "trustmesh.labels" . | nindent 4 }}
 data:
   TRUSTMESH_REQUIRE_AUTH: {{ .Values.auth.requireAuth | quote }}
+  TRUSTMESH_UI: {{ .Values.api.ui.enabled | quote }}
   TRUSTMESH_QUEUE_BACKEND: {{ .Values.queue.backend | quote }}
   TRUSTMESH_QUEUE_PREFIX: {{ .Values.queue.prefix | quote }}
   {{- /* With Redis available, rate limits are shared across replicas. */}}

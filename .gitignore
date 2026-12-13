@@ -20,6 +20,8 @@ packages/core/target/
 # Node
 frontend/node_modules/
 frontend/dist/
+# The console bundled into the Python package (scripts/bundle_ui.py).
+packages/trustmesh/trustmesh/ui_static/
 frontend/.vite/
 
 # Terraform

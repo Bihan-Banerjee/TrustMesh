@@ -18,6 +18,7 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 from starlette.requests import Request
 from starlette.responses import Response
 
+from trustmesh.api.ui import is_public_ui_path
 from trustmesh.obs.metrics import (
     AUDIT_WRITE_ERRORS,
     HTTP_IN_FLIGHT,
@@ -91,7 +92,14 @@ class ObservabilityMiddleware(BaseHTTPMiddleware):
 
 
 def _auditable(request: Request) -> bool:
-    return request.method != "OPTIONS" and request.url.path not in AUDIT_EXEMPT_PATHS
+    # Console static files are public and fetched on every page load; auditing
+    # them would drown the trail like the ops endpoints would.
+    path = request.url.path
+    return (
+        request.method != "OPTIONS"
+        and path not in AUDIT_EXEMPT_PATHS
+        and not is_public_ui_path(request.method, path)
+    )
 
 
 async def _audit(

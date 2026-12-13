@@ -3,8 +3,10 @@ import {
   API_KEY_STORAGE,
   AUTH_REQUIRED_EVENT,
   AuthRequiredError,
+  apiBase,
   authHeaders,
   getApiKey,
+  isApiMode,
   loadCloudReport,
   loadReport,
   setApiKey,
@@ -123,5 +125,79 @@ describe("API requests", () => {
     setQuery("");
     await expect(loadCloudReport("gcp", {})).rejects.toThrow(/needs the live API/);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("console served by the API (trustmesh serve --ui)", () => {
+  const fetchMock = vi.fn();
+
+  function setMeta(content: string | null) {
+    document.querySelector('meta[name="trustmesh-api"]')?.remove();
+    if (content === null) return;
+    const meta = document.createElement("meta");
+    meta.name = "trustmesh-api";
+    meta.content = content;
+    document.head.appendChild(meta);
+  }
+
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    setMeta(null);
+    setQuery("");
+  });
+
+  it("uses its own origin when the server marks the page", () => {
+    setQuery("");
+    expect(isApiMode()).toBe(false);
+    setMeta("same-origin");
+    expect(apiBase()).toBe(window.location.origin);
+    expect(isApiMode()).toBe(true);
+  });
+
+  it("ignores any other meta value", () => {
+    setQuery("");
+    setMeta("https://elsewhere.example");
+    expect(apiBase()).toBeNull();
+  });
+
+  it("lets ?api= override the meta tag", () => {
+    setMeta("same-origin");
+    setQuery("?api=http://localhost:9000/");
+    expect(apiBase()).toBe("http://localhost:9000");
+  });
+
+  it("opens the most recently stored environment when ?env= is absent", async () => {
+    setQuery("");
+    setMeta("same-origin");
+    setApiKey("tm_ui");
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse({ environments: [{ id: "older" }, { id: "newest env" }], total: 2 }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ environment_id: "newest env" }));
+
+    await loadReport();
+
+    const origin = window.location.origin;
+    expect(fetchMock.mock.calls[0][0]).toBe(`${origin}/environments?limit=500`);
+    expect(fetchMock.mock.calls[1][0]).toBe(`${origin}/environments/newest%20env/report`);
+    for (const [, init] of fetchMock.mock.calls) {
+      expect((init as RequestInit).headers).toMatchObject({ "X-API-Key": "tm_ui" });
+    }
+  });
+
+  it("says how to add an environment when the API has none", async () => {
+    setQuery("");
+    setMeta("same-origin");
+    fetchMock.mockResolvedValueOnce(jsonResponse({ environments: [], total: 0 }));
+
+    await expect(loadReport()).rejects.toThrow(/no environments yet/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

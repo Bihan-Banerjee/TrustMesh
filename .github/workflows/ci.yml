@@ -21,8 +21,16 @@ env:
 
 jobs:
   python:
-    name: python lint, type, test, audit
+    name: python ${{ matrix.python-version }} test${{ matrix.primary && ', lint, type, audit' || '' }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+        include:
+          # Lint, types, audits, SBOM, SARIF, and benchmarks run once.
+          - python-version: "3.11"
+            primary: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,7 +39,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python-version }}
           cache: pip
 
       - name: Set up Rust
@@ -51,29 +59,34 @@ jobs:
           python -m pip install --force-reinstall --no-index --find-links dist trustmesh-core
 
       - name: Ruff format check
+        if: matrix.primary
         run: ruff format --check .
 
       - name: Ruff lint
+        if: matrix.primary
         run: ruff check .
 
       - name: Mypy
+        if: matrix.primary
         run: mypy
 
       - name: Pytest
         run: pytest --cov --cov-report=term-missing
 
       - name: Dependency audit (fails on any known vulnerability)
+        if: matrix.primary
         run: |
           python -m pip install pip-audit
           pip-audit --progress-spinner off --skip-editable
 
       - name: Generate SBOM (CycloneDX)
+        if: matrix.primary
         run: |
           python -m pip install cyclonedx-bom
           cyclonedx-py environment -o sbom.json
 
       - name: Upload SBOM
-        if: always()
+        if: always() && matrix.primary
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sbom
@@ -81,12 +94,13 @@ jobs:
           if-no-files-found: warn
 
       - name: Policy gate (SARIF)
+        if: matrix.primary
         run: |
           trustmesh check scenarios/starter-org/environment.json \
             --fail-on none --sarif trustmesh.sarif
 
       - name: Upload SARIF report
-        if: always()
+        if: always() && matrix.primary
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: trustmesh-sarif
@@ -94,12 +108,13 @@ jobs:
           if-no-files-found: warn
 
       - name: Benchmark smoke
+        if: matrix.primary
         run: |
           python benchmarks/run.py --quick
           python benchmarks/compare.py --correctness-only
 
       - name: Upload benchmark charts
-        if: always()
+        if: always() && matrix.primary
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: benchmarks
@@ -107,6 +122,89 @@ jobs:
             benchmarks/results.json
             benchmarks/*.png
           if-no-files-found: warn
+
+  platforms:
+    name: native core and tests on ${{ matrix.os }} (python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The abi3 wheel is built against 3.11 and loaded by every later version.
+          - os: windows-latest
+            python-version: "3.11"
+          - os: macos-14
+            python-version: "3.13"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - name: Install package and native core
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install maturin -e ".[dev,graph,api,aws]"
+          cd packages/core
+          maturin build --release --locked --out dist
+          python -m pip install --force-reinstall --no-index --find-links dist trustmesh-core
+
+      - name: Native matcher is active
+        run: trustmesh version
+
+      - name: Pytest
+        run: pytest
+
+  package:
+    name: build, check, and install the distributions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - name: Bundle the web console into the package
+        run: python scripts/bundle_ui.py
+
+      - name: Build sdist and wheel (the wheel is built from the sdist)
+        run: |
+          python -m pip install build twine check-wheel-contents maturin
+          python -m build --outdir dist
+          (cd packages/core && maturin build --release --locked --out ../../dist && maturin sdist --out ../../dist)
+          ls -l dist
+
+      - name: Check metadata and contents
+        run: |
+          twine check --strict dist/*
+          check-wheel-contents dist/trustmesh-*.whl dist/trustmesh_core-*.whl
+
+      - name: Install into a clean virtualenv and exercise it
+        run: python scripts/wheel_smoke.py --dist dist --expect-native --expect-ui
 
   integration:
     name: queue and migrations against real Redis and Postgres

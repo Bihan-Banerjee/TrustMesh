@@ -79,6 +79,12 @@ We aim to:
     limit who can reach the API, worker metrics, and Redis.
   - **The compose stack** binds every port to 127.0.0.1 and uses local-only
     passwords. It is for a single machine, not for exposure.
+  - **The bundled web console** (`trustmesh serve --ui`, 1.4.0 and later) is static
+    and needs no key: it holds no data, and every API call it makes is
+    authenticated. Its HTML is served under a strict Content-Security-Policy
+    (same-origin scripts, styles, fonts, and API calls only; no framing), and it
+    makes no third-party requests. The key a user enters stays in that browser
+    tab's session storage.
   - **`/metrics`, `/healthz`, `/readyz`, and `/version` need no key**, so
     orchestrators and Prometheus can reach them. Expose them only on the internal
     network; the chart's NetworkPolicy can restrict the API port.
@@ -96,6 +102,11 @@ We aim to:
   - Dependabot proposes updates weekly.
 - **CodeQL** analyzes the Python package, the web console, and the workflows. A
   CycloneDX SBOM is attached to every release.
+- **Release assets are attested (1.4.0 and later).** Every wheel, sdist, and bundle
+  on a GitHub Release has a signed build-provenance attestation. Verify a download
+  with `gh attestation verify <file> --repo Bihan-Banerjee/TrustMesh`. PyPI uploads
+  (from 2.0) use trusted publishing, with no stored tokens, and carry PEP 740
+  attestations.
 
 ## Scope
 

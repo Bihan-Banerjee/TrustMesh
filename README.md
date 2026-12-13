@@ -10,9 +10,9 @@ escalate to administrator. For every path it produces a risk score, a plain-lang
 explanation traced to the exact policy statements, and a remediation whose effect
 it measures by re-running the analysis.
 
-![TrustMesh landing](docs/screenshots/landing.png)
+![TrustMesh landing](https://raw.githubusercontent.com/Bihan-Banerjee/TrustMesh/main/docs/screenshots/landing.png)
 
-![Architecture](docs/architecture.svg)
+![Architecture](https://raw.githubusercontent.com/Bihan-Banerjee/TrustMesh/main/docs/architecture.svg)
 
 ## Highlights
 
@@ -88,19 +88,19 @@ Reproduce with `python benchmarks/run.py` (writes `matcher.png`, `scale.png`,
 ## The UI
 
 Generate the screenshots below with `node scripts/capture_screenshots.mjs`
-(see [docs/screenshots/](docs/screenshots/)).
+(see [docs/screenshots/](https://github.com/Bihan-Banerjee/TrustMesh/tree/main/docs/screenshots)).
 
 | 2D topology explorer | 3D topology (WebGL + bloom) |
 | --- | --- |
-| ![explorer](docs/screenshots/graph-explorer.png) | ![3d topology](docs/screenshots/topology-3d.png) |
+| ![explorer](https://raw.githubusercontent.com/Bihan-Banerjee/TrustMesh/main/docs/screenshots/graph-explorer.png) | ![3d topology](https://raw.githubusercontent.com/Bihan-Banerjee/TrustMesh/main/docs/screenshots/topology-3d.png) |
 
 | 3D attack path | Findings |
 | --- | --- |
-| ![3d path](docs/screenshots/attack-path-3d.png) | ![findings](docs/screenshots/findings.png) |
+| ![3d path](https://raw.githubusercontent.com/Bihan-Banerjee/TrustMesh/main/docs/screenshots/attack-path-3d.png) | ![findings](https://raw.githubusercontent.com/Bihan-Banerjee/TrustMesh/main/docs/screenshots/findings.png) |
 
 | Remediation dashboard | Timeline |
 | --- | --- |
-| ![dashboard](docs/screenshots/dashboard.png) | ![timeline](docs/screenshots/timeline.png) |
+| ![dashboard](https://raw.githubusercontent.com/Bihan-Banerjee/TrustMesh/main/docs/screenshots/dashboard.png) | ![timeline](https://raw.githubusercontent.com/Bihan-Banerjee/TrustMesh/main/docs/screenshots/timeline.png) |
 
 The console also has a command palette (`Ctrl`/`Cmd`+K), group-by-source/technique
 clustering in the findings view, a step-by-step replay of any attack path in 3D,
@@ -109,7 +109,32 @@ the same views via the API), and light/dark themes. A Grafana dashboard over the
 Prometheus metrics ships in `infra/grafana/` and comes up with the compose stack
 (Grafana on `:3000`, Prometheus on `:9090`; see "Deploying").
 
-## Quick start
+## Install
+
+From a release (1.x releases are on GitHub; PyPI starts with 2.0):
+
+```bash
+pip install "trustmesh[all]"                 # from 2.0 on PyPI
+pip install trustmesh-*.whl trustmesh_core-*.whl   # 1.x: wheels from a GitHub Release
+trustmesh doctor                              # what is installed and working
+```
+
+The `trustmesh` wheel is pure Python and runs anywhere. `trustmesh-core` (the
+`native` extra) adds the Rust matcher; without it TrustMesh uses an identical
+pure-Python implementation. Pick only the extras you need:
+
+| Extra | Adds |
+|---|---|
+| `native` | the Rust matcher (several times faster on large environments) |
+| `api` | `trustmesh serve`, the HTTP API and the bundled web console |
+| `graph` | NetworkX graph export |
+| `aws`, `azure`, `gcp` | read-only live ingestion from each cloud |
+| `redis`, `prod` | the durable job queue, shared rate limits, Postgres drivers |
+| `otel` | OpenTelemetry tracing |
+| `llm` | the LLM-assisted stakeholder report |
+| `all` | all of the above |
+
+## Quick start (from source)
 
 ```bash
 python -m venv .venv
@@ -130,15 +155,24 @@ pwsh scripts/demo.ps1      # Windows
 bash scripts/demo.sh       # Linux / macOS
 ```
 
-Serve the API and the UI:
+Serve the API together with the web console:
 
 ```bash
-trustmesh serve                      # http://localhost:8000
-cd frontend && npm install && npm run dev   # http://localhost:5173
+trustmesh serve --ui                 # API and console on http://localhost:8000
 ```
 
-The UI loads a bundled sample by default (no backend needed); point it at the API
-with `http://localhost:5173/?api=http://localhost:8000&env=starter-org`.
+`--ui` serves the console bundled in the release wheel at `/ui/`, already pointed
+at the same server; it asks for an API key when the server needs one. In a source
+checkout, build the bundle first with `python scripts/bundle_ui.py`, or run the
+console's dev server instead:
+
+```bash
+trustmesh serve                              # http://localhost:8000
+cd frontend && npm install && npm run dev    # http://localhost:5173
+```
+
+The dev server loads a bundled sample by default (no backend needed); point it at
+the API with `http://localhost:5173/?api=http://localhost:8000&env=starter-org`.
 
 ## CLI
 
@@ -168,7 +202,8 @@ trustmesh ingest gcp   --project <id>      [--analyze] [--sarif out] -o export.j
 trustmesh timeline <scenario>               # attack-surface drift over time
 trustmesh report   <env.json> [--llm]       # plain-language stakeholder report
 trustmesh graph build <env.json> -o g.json
-trustmesh serve [--dev]                     # the HTTP API (--dev: local, no keys needed)
+trustmesh serve [--dev] [--ui]              # the HTTP API (--dev: local, no keys; --ui: web console)
+trustmesh doctor [--json] [--strict]        # what is installed, configured, and reachable
 trustmesh keys generate --tenant <name>     # new API key + its hashed config entry
 trustmesh keys hash --tenant <name> < key   # hashed entry for an existing key
 trustmesh worker [--concurrency N] [--burst] # run queued jobs (needs TRUSTMESH_REDIS_URL)
@@ -333,8 +368,9 @@ Every container gets the same hardening as in Kubernetes, and every port binds t
    docker compose -f infra/docker/docker-compose.yml up -d --build --wait
    ```
 
-4. Call the API with `X-API-Key: <key>` on `http://127.0.0.1:8000`. Grafana is on
-   `:3000` and Prometheus on `:9090`.
+4. Open the web console at `http://127.0.0.1:8000/ui/` and enter the key when it
+   asks, or call the API with `X-API-Key: <key>` on `http://127.0.0.1:8000`.
+   Grafana is on `:3000` and Prometheus on `:9090`.
 
 `python scripts/compose_smoke.py` runs the whole stack through an end-to-end check
 and removes it afterwards.
@@ -361,7 +397,8 @@ helm install trustmesh infra/helm \
   --set api.replicaCount=3 --set worker.replicaCount=2
 ```
 
-Use a managed Redis instead with `queue.redisUrl`. Keep credentials out of values
+Set `api.ui.enabled=true` to serve the web console at `/ui/`. Use a managed Redis
+instead with `queue.redisUrl`. Keep credentials out of values
 files with `auth.existingSecret`, `database.existingSecret`, and
 `queue.existingSecret`.
 
@@ -437,8 +474,8 @@ docs                 architecture and evaluation-logic notes
 
 For a complete, plain-language plus technical explanation of the whole project
 (aim, scope, every technology and why, limitations, and roadmap), see
-[docs/PROJECT.md](docs/PROJECT.md). See [docs/architecture.md](docs/architecture.md)
-for the component walkthrough and [docs/evaluation-logic.md](docs/evaluation-logic.md)
+[docs/PROJECT.md](https://github.com/Bihan-Banerjee/TrustMesh/blob/main/docs/PROJECT.md). See [docs/architecture.md](https://github.com/Bihan-Banerjee/TrustMesh/blob/main/docs/architecture.md)
+for the component walkthrough and [docs/evaluation-logic.md](https://github.com/Bihan-Banerjee/TrustMesh/blob/main/docs/evaluation-logic.md)
 for exactly which AWS policy semantics are supported. The reachability model treats
 administrative access as terminal, follows control-gaining edges (assume, run-as,
 mint-credential, rewrite-trust) to grow an attacker's controlled set, and flags a
@@ -446,41 +483,19 @@ path when it reaches an admin-equivalent identity or grants admin to a principal
 already controls. Every edge carries the statement ids that permitted it, which is
 what makes the findings explainable and the remediations exact.
 
-## Resume bullets
-
-- Engineered a graph-based multi-cloud IAM privilege-escalation analyzer with native
-  evaluators for AWS IAM, Azure RBAC, and GCP Cloud IAM (wildcards, `NotAction`/
-  NotActions, conditions with per-principal org context, deny precedence, boundaries,
-  SCPs, cross-account and public exposure, role-to-permission expansion and resource
-  hierarchy) that detects toxic permission combinations across 16 published AWS
-  escalation techniques plus Azure and GCP vectors, all feeding one scoring engine.
-- Built an explainable risk-scoring and least-privilege remediation engine with a
-  what-if simulator that measured a reduction of escalation paths from 6 to 0 (100%)
-  on the demo environment via 4 targeted, provenance-backed edits, with incremental
-  re-analysis proved equivalent to a full rebuild.
-- Implemented the performance-critical matcher as a Rust/PyO3 extension with a
-  property-tested pure-Python reference (~4.9x throughput), plus a tiled/summarized
-  graph and incremental what-if so the tool scales; shipped a production-grade
-  FastAPI service with read-only live AWS ingestion (boto3, moto-tested), API-key
-  auth and per-tenant isolation, per-key rate limiting, request-id correlation,
-  RFC 7807 errors, Prometheus metrics, OpenTelemetry tracing, Alembic migrations, and
-  a CI pipeline with SARIF, SBOM, and dependency auditing.
-- Made it pipeline-ready: a CI policy gate emitting SARIF for GitHub code scanning,
-  continuous drift monitoring with webhook alerts, and cross-validation against AWS
-  Access Analyzer and last-accessed data, over a 254-test, strictly typed codebase.
-- Delivered a React WebGL frontend (Sigma.js explorer with graph tiling, a
-  react-three-fiber 3D attack-path replay, a command palette, grouped findings, a
-  remediation dashboard, and a temporal drift timeline).
-
 ## Releases, changelog, and security
 
-- Every release, and what changed in it, is listed in [CHANGELOG.md](CHANGELOG.md).
+- Every release, and what changed in it, is listed in [CHANGELOG.md](https://github.com/Bihan-Banerjee/TrustMesh/blob/main/CHANGELOG.md).
 - Versions follow SemVer and are published as
   [GitHub Releases](https://github.com/Bihan-Banerjee/TrustMesh/releases), with
-  wheels, the frontend bundle, an SBOM, and checksums.
-- To report a vulnerability, see [SECURITY.md](SECURITY.md). For the development
-  setup and the full check suite, see [CONTRIBUTING.md](CONTRIBUTING.md).
+  wheels for every platform, the sdists, the frontend bundle, an SBOM, and
+  checksums. Every asset has a signed build-provenance attestation; check one with
+  `gh attestation verify <file> --repo Bihan-Banerjee/TrustMesh`.
+- From 2.0, releases are also published to PyPI by trusted publishing (no stored
+  tokens), with PEP 740 attestations.
+- To report a vulnerability, see [SECURITY.md](https://github.com/Bihan-Banerjee/TrustMesh/blob/main/SECURITY.md). For the development
+  setup and the full check suite, see [CONTRIBUTING.md](https://github.com/Bihan-Banerjee/TrustMesh/blob/main/CONTRIBUTING.md).
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](https://github.com/Bihan-Banerjee/TrustMesh/blob/main/LICENSE).

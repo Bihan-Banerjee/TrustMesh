@@ -80,12 +80,25 @@ def _url(url: str | None) -> str:
     return get_settings().database_url
 
 
-def _engine(url: str) -> sa.Engine:
-    return sa.create_engine(url, poolclass=NullPool, future=True)
+def _engine(url: str, connect_timeout: int | None = None) -> sa.Engine:
+    connect_args: dict[str, object] = {}
+    if connect_timeout is not None and url.startswith("postgresql"):
+        connect_args["connect_timeout"] = connect_timeout
+    return sa.create_engine(
+        url, poolclass=NullPool, future=True, connect_args=connect_args
+    )
 
 
-def migration_status(url: str | None = None) -> MigrationStatus:
-    engine = _engine(_url(url))
+def migration_status(
+    url: str | None = None, *, connect_timeout: int | None = None
+) -> MigrationStatus:
+    """Compare the database's revision with the newest shipped migration.
+
+    ``connect_timeout`` (seconds, Postgres only) bounds how long an unreachable
+    server can block, for diagnostics such as ``trustmesh doctor``.
+    """
+
+    engine = _engine(_url(url), connect_timeout)
     try:
         with engine.connect() as connection:
             current = MigrationContext.configure(connection).get_current_revision()

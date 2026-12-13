@@ -116,6 +116,10 @@ api:
   # --forwarded-allow-ips), e.g. your ingress controller's pod CIDR. Per-IP
   # throttling of failed logins needs it behind an ingress. Empty: trust none.
   forwardedAllowIps: ""
+  # Serve the bundled web console at /ui/ (TRUSTMESH_UI). It is static and
+  # public; every API call it makes still needs an API key.
+  ui:
+    enabled: false
   resources:
     requests:
       cpu: 250m

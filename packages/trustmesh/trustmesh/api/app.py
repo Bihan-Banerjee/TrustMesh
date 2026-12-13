@@ -44,6 +44,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from trustmesh.api.middleware import ObservabilityMiddleware, SecurityHeadersMiddleware
 from trustmesh.api.ratelimit import RateLimiter
 from trustmesh.api.security import install_security
+from trustmesh.api.ui import install_ui
 from trustmesh.config import get_settings
 from trustmesh.ir.models import Environment
 from trustmesh.obs.logging import configure_logging, get_logger
@@ -102,12 +103,15 @@ def create_app(
     synchronous: bool = False,
     dev: bool = False,
     runner: JobRunner | None = None,
+    ui: bool | None = None,
 ) -> FastAPI:
     """Build the API.
 
     ``dev`` is local development mode (``trustmesh serve --dev``): it allows running
     without API keys even when ``TRUSTMESH_REQUIRE_AUTH`` is set, with a warning.
     ``runner`` overrides the job runner chosen from settings (for tests).
+    ``ui`` serves the bundled web console at ``/ui/`` (default: ``TRUSTMESH_UI``);
+    it raises ``UIBundleMissingError`` when the installation has no console.
     """
 
     settings = get_settings()
@@ -192,6 +196,8 @@ def create_app(
             ) from None
 
     _install_error_handlers(app)
+    if settings.ui if ui is None else ui:
+        install_ui(app)
 
     @app.get("/healthz", tags=["ops"])
     def healthz() -> dict[str, str]:

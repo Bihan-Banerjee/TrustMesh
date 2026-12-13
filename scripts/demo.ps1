@@ -39,4 +39,4 @@ Section "6. Plain-language stakeholder report (deterministic)"
 & $trustmesh report scenarios\starter-org\environment.json
 
 Write-Host ""
-Write-Host "Demo complete. Start the API with 'trustmesh serve' and the UI with 'npm run dev' in frontend/." -ForegroundColor Green
+Write-Host "Demo complete. Run 'trustmesh serve --dev --ui' for the API and web console (bundle it first with 'python scripts/bundle_ui.py' in a source checkout), or 'npm run dev' in frontend/." -ForegroundColor Green

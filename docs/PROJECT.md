@@ -538,6 +538,31 @@ The chart refuses values that cannot work and validates the rest against a schem
 ``scripts/compose_smoke.py`` and ``scripts/helm_smoke.py`` exercise both
 deployments end to end in CI (the chart in a kind cluster).
 
+TrustMesh is packaged for PyPI as two distributions:
+
+- ``trustmesh`` is pure Python. Its wheel also carries the migrations, the action
+  catalog, a ``py.typed`` marker, and the built web console.
+- ``trustmesh-core`` is the Rust matcher. It is built against the stable ABI
+  (abi3), so one wheel per platform serves CPython 3.11 and later.
+
+Users opt into the core with the ``native`` extra, and into everything with
+``all``.
+
+``trustmesh serve --ui`` serves the console at ``/ui/``. The page is marked so the
+console calls its own server, and a strict Content-Security-Policy is possible
+because the fonts are bundled.
+
+``trustmesh doctor`` reports, without changing anything:
+
+- the version, matcher backend, and installed extras;
+- the settings and the database schema;
+- Redis, API keys, and tracing;
+- what the terminal can display.
+
+Releases are tested from the built artifacts on Linux, Windows, and macOS before
+they are published. Each GitHub Release asset carries a build-provenance
+attestation. From 2.0, uploads to PyPI use trusted publishing.
+
 The tool also ships into a pipeline: ``trustmesh check`` is a CI policy gate that
 fails on new or high-severity escalation paths and emits SARIF
 (``trustmesh.formats``); ``trustmesh monitor`` detects attack-surface drift and

@@ -39,6 +39,7 @@ Every change must pass all of these before it is merged. CI runs the same set.
 | Terraform (`infra/terraform`) | `terraform fmt -check -recursive`, `terraform init -backend=false -lockfile=readonly`, `terraform validate` |
 | Container (`infra/docker`) | hadolint, `docker build -f infra/docker/Dockerfile -t trustmesh:local .`, Trivy (no fixable HIGH/CRITICAL), `python scripts/compose_smoke.py --no-build` |
 | Helm (`infra/helm`) | `helm lint --strict` with each `ci/*.yaml`, kubeconform, `pytest tests/infra/test_helm_chart.py`, `python scripts/helm_smoke.py --context <kind-or-k3d> --shape small` and `--shape scaled` |
+| Packaging | `python scripts/bundle_ui.py`, `python -m build`, `twine check --strict dist/*`, `check-wheel-contents dist/*.whl`, then `python scripts/wheel_smoke.py --dist dist --expect-native --expect-ui` with a `trustmesh-core` wheel in `dist/` |
 | Workflows | actionlint; every action pinned to a commit SHA |
 | Performance | `python benchmarks/run.py --quick` then `python benchmarks/compare.py` |
 
@@ -92,8 +93,37 @@ To cut a release:
    git push origin <branch> vX.Y.Z
    ```
 
-The `release` workflow builds the distributions and creates the GitHub Release. Its
-notes are taken from the matching changelog section.
+The `release` workflow then:
+
+1. builds the `trustmesh` sdist and wheel (with the web console bundled), and an
+   abi3 `trustmesh-core` wheel for each platform (manylinux x86_64 and aarch64,
+   musllinux x86_64, macOS x86_64 and arm64, Windows x64) plus its sdist;
+2. installs them into clean virtualenvs on Linux, Windows, and macOS with Python
+   3.11 and 3.13, and exercises the CLI, `doctor`, and `serve --ui`;
+3. creates the GitHub Release, with notes from the matching changelog section and
+   a build-provenance attestation for every asset;
+4. publishes to TestPyPI for a pre-release tag (`X.Y.Zrc1`), and to PyPI for a
+   final tag from 2.0.0 on.
+
+A TestPyPI dry run of an existing tag:
+
+```bash
+gh workflow run release.yml --ref vX.Y.Z -f publish=testpypi
+```
+
+### One-time publishing setup
+
+Publishing uses trusted publishing, so no API token is stored anywhere. Before the
+first upload, a maintainer must:
+
+1. **Create two GitHub environments.** In the repository settings, create
+   `testpypi` and `pypi`, and give `pypi` required reviewers.
+2. **Add pending trusted publishers.** On test.pypi.org and on pypi.org, add one
+   for each of `trustmesh` and `trustmesh-core`, with these fields:
+   - owner `Bihan-Banerjee`;
+   - repository `TrustMesh`;
+   - workflow `release.yml`;
+   - the matching environment name.
 
 ## Style
 

@@ -70,6 +70,60 @@ def version() -> None:
     console.print(f"matcher backend: {backend_name()}")
 
 
+_DOCTOR_STYLES = {"ok": "green", "info": "dim", "warn": "yellow", "fail": "red"}
+
+
+@app.command()
+def doctor(
+    as_json: bool = typer.Option(False, "--json", help="print the checks as JSON"),
+    strict: bool = typer.Option(
+        False, "--strict", help="also exit 1 on warnings, not only on failures"
+    ),
+) -> None:
+    """Check the installation, configuration, connectivity, and terminal.
+
+    Reports the version, matcher backend, installed extras, the bundled web
+    console, the TRUSTMESH_* settings, the database schema, Redis, API keys,
+    tracing, and what the terminal can display. Changes nothing. Exits 1 if any
+    check fails (with --strict, also on warnings).
+    """
+
+    import json
+
+    from rich.markup import escape
+
+    from trustmesh.doctor import exit_code, run_checks
+
+    checks = run_checks()
+    if as_json:
+        payload = {
+            "version": __version__,
+            "ok": exit_code(checks) == 0,
+            "checks": [check.as_dict() for check in checks],
+        }
+        typer.echo(json.dumps(payload, indent=2))
+    else:
+        table = Table(title=f"trustmesh doctor ({__version__})", show_lines=False)
+        table.add_column("section", style="bold")
+        table.add_column("check")
+        table.add_column("status")
+        table.add_column("detail", overflow="fold")
+        previous = None
+        for check in checks:
+            style = _DOCTOR_STYLES[check.status]
+            table.add_row(
+                check.section if check.section != previous else "",
+                check.name,
+                f"[{style}]{check.status}[/{style}]",
+                escape(check.detail),
+            )
+            previous = check.section
+        console.print(table)
+        counts = {s: sum(c.status == s for c in checks) for s in ("fail", "warn")}
+        console.print(f"{counts['fail']} failed, {counts['warn']} warning(s)")
+    raise typer.Exit(code=exit_code(checks, strict=strict))
+
+
 @app.command()
 def analyze(
     environment: Path = typer.Argument(
@@ -690,11 +744,17 @@ def serve(
         "--dev",
         help="local development: allow running without API keys (loopback only)",
     ),
+    ui: bool = typer.Option(
+        False,
+        "--ui",
+        help="also serve the bundled web console at /ui/ (or set TRUSTMESH_UI=true)",
+    ),
 ) -> None:
     """Run the TrustMesh HTTP API (requires the 'api' extra).
 
     Configure API keys with TRUSTMESH_API_KEYS (see 'trustmesh keys generate').
-    Without keys the API is open, which is deprecated outside --dev.
+    Without keys the API is open, which is deprecated outside --dev. With --ui the
+    web console is served at http://HOST:PORT/ui/ and calls this server.
     """
 
     try:
@@ -707,6 +767,8 @@ def serve(
     from trustmesh.api import create_app
     from trustmesh.api.keys import KeyConfigError
     from trustmesh.api.security import AuthConfigurationError
+    from trustmesh.api.ui import UIBundleMissingError
+    from trustmesh.config import get_settings
     from trustmesh.store import SchemaOutOfDateError
 
     if dev and host not in {"127.0.0.1", "localhost", "::1"}:
@@ -715,13 +777,20 @@ def serve(
             param_hint="--host",
         )
     try:
-        application = create_app(dev=dev)
-    except (SchemaOutOfDateError, AuthConfigurationError, KeyConfigError) as exc:
+        application = create_app(dev=dev, ui=True if ui else None)
+    except (
+        SchemaOutOfDateError,
+        AuthConfigurationError,
+        KeyConfigError,
+        UIBundleMissingError,
+    ) as exc:
         console.print(f"[red]error:[/red] {exc}")
         raise typer.Exit(code=1) from exc
     except ValidationError as exc:
         console.print(f"[red]error:[/red] invalid TRUSTMESH_* configuration: {exc}")
         raise typer.Exit(code=1) from exc
+    if ui or get_settings().ui:
+        console.print(f"web console: http://{host}:{port}/ui/")
     uvicorn.run(application, host=host, port=port)
 
 

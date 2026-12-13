@@ -40,6 +40,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from trustmesh.api.keys import KeyRing, load_keyring
 from trustmesh.api.ratelimit import MemoryRateLimiter, RateLimiter, RedisRateLimiter
+from trustmesh.api.ui import is_public_ui_path
 from trustmesh.config import Settings, get_settings
 from trustmesh.obs.logging import get_logger
 from trustmesh.obs.metrics import AUTH_FAILURES, BODY_TOO_LARGE, RATE_LIMITED
@@ -191,7 +192,11 @@ class AuthRateLimitMiddleware:
         state = scope.setdefault("state", {})
         state["tenant"] = DEFAULT_TENANT
         state["key_id"] = None
-        if scope["method"] == "OPTIONS" or scope["path"] in EXEMPT_PATHS:
+        if (
+            scope["method"] == "OPTIONS"
+            or scope["path"] in EXEMPT_PATHS
+            or is_public_ui_path(scope["method"], scope["path"])
+        ):
             await self.app(scope, receive, send)
             return
 

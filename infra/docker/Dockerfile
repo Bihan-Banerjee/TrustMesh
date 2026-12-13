@@ -4,9 +4,11 @@
 # (`trustmesh worker`) from one image.
 #
 # Stages:
-#   core   compiles the Rust core into a wheel (toolchain stays in this stage)
-#   wheels builds the trustmesh wheel and downloads every dependency as a wheel
-#   runtime installs wheels only: no compilers, no package caches, no pip
+#   core    compiles the Rust core into a wheel (toolchain stays in this stage)
+#   console builds the web console (Node stays in this stage)
+#   wheels  builds the trustmesh wheel, with the console bundled, and downloads
+#           every dependency as a wheel
+#   runtime installs wheels only: no compilers, no Node, no package caches, no pip
 #
 # Base images are pinned by digest (Dependabot proposes updates), and the runtime
 # stage applies pending Debian security updates on every build.
@@ -21,16 +23,25 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends python3 python3-venv \
     && rm -rf /var/lib/apt/lists/*
 RUN python3 -m venv /opt/maturin \
-    && /opt/maturin/bin/pip install --no-cache-dir "maturin>=1.5,<2.0"
+    && /opt/maturin/bin/pip install --no-cache-dir "maturin>=1.9,<2.0"
 WORKDIR /build/core
 COPY packages/core/ ./
 RUN /opt/maturin/bin/maturin build --release --locked --interpreter python3 --out /wheels
+
+FROM node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS console
+WORKDIR /build/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/ ./
+RUN npm run build
 
 FROM python:3.11-slim-bookworm@sha256:ef56ae98435cc40d8a27020b0b32a9941515acd5840f0fba34858bb34dd362d1 AS wheels
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /src
 COPY pyproject.toml README.md LICENSE ./
 COPY packages/trustmesh/ packages/trustmesh/
+# The console served by `trustmesh serve --ui` / TRUSTMESH_UI=true.
+COPY --from=console /build/frontend/dist/ packages/trustmesh/trustmesh/ui_static/
 # Only binary wheels for dependencies: a dependency that would need a compiler
 # fails the build here instead of quietly pulling one into the image.
 RUN pip wheel --wheel-dir /wheels --only-binary=:all: --no-binary=trustmesh \

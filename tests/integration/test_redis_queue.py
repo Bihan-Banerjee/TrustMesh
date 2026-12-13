@@ -91,9 +91,11 @@ def test_reclaim_and_retry_on_a_real_server(
     queue.enqueue("r1", "starter-org", "analyze")
     queue.read("dead-worker", count=1, block_ms=0)
     claim_run(db, "r1", "dead-worker")
-    time.sleep(0.05)
+    # Idle past the visibility timeout, which stays long enough that this worker's
+    # own in-flight attempt is never reclaimed on a slow or busy machine.
+    time.sleep(1.2)
 
-    summary = Worker(db, queue, _config(visibility_timeout=0.01)).run(
+    summary = Worker(db, queue, _config(visibility_timeout=1.0)).run(
         burst=True, install_signal_handlers=False
     )
     run = get_run(db, "r1")

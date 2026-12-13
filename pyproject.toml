@@ -1,16 +1,45 @@
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
 name = "trustmesh"
 dynamic = ["version"]
-description = "Graph-based cloud IAM privilege-escalation analyzer"
+description = "Graph-based multi-cloud IAM privilege-escalation analyzer"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { file = "LICENSE" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "Bihan Banerjee" }]
-keywords = ["iam", "aws", "security", "privilege-escalation", "graph"]
+keywords = [
+    "iam",
+    "aws",
+    "azure",
+    "gcp",
+    "cloud-security",
+    "privilege-escalation",
+    "attack-path",
+    "graph",
+    "sarif",
+]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Environment :: Web Environment",
+    "Framework :: FastAPI",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Information Technology",
+    "Intended Audience :: System Administrators",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security",
+    "Topic :: System :: Systems Administration",
+    "Typing :: Typed",
+]
 dependencies = [
     "pydantic>=2.6",
     "pydantic-settings>=2.2",
@@ -18,7 +47,17 @@ dependencies = [
     "rich>=13.7",
 ]
 
+[project.urls]
+Homepage = "https://github.com/Bihan-Banerjee/TrustMesh"
+Documentation = "https://github.com/Bihan-Banerjee/TrustMesh#readme"
+Changelog = "https://github.com/Bihan-Banerjee/TrustMesh/blob/main/CHANGELOG.md"
+Issues = "https://github.com/Bihan-Banerjee/TrustMesh/issues"
+Source = "https://github.com/Bihan-Banerjee/TrustMesh"
+Security = "https://github.com/Bihan-Banerjee/TrustMesh/blob/main/SECURITY.md"
+
 [project.optional-dependencies]
+# The native (Rust) matcher. TrustMesh falls back to pure Python without it.
+native = ["trustmesh-core>=1.4.0,<3"]
 graph = ["networkx>=3.2"]
 api = [
     "fastapi>=0.110",
@@ -51,6 +90,8 @@ prod = [
     "asyncpg>=0.29",
     "psycopg[binary]>=3.1",
 ]
+# Everything a user might want, except development and benchmark tooling.
+all = ["trustmesh[native,graph,api,aws,azure,gcp,redis,otel,prod,llm]"]
 bench = ["matplotlib>=3.8"]
 # Optional: enables the LLM-assisted stakeholder report (trustmesh report --llm).
 # Without it, the report falls back to the deterministic template.
@@ -74,10 +115,36 @@ trustmesh = "trustmesh.cli.main:app"
 [tool.hatch.version]
 path = "packages/trustmesh/trustmesh/__init__.py"
 
+[tool.hatch.build]
+# The bundled web console is built at release time (scripts/bundle_ui.py) and is
+# git-ignored, so it must be listed as an artifact to be packaged.
+artifacts = ["packages/trustmesh/trustmesh/ui_static/**"]
+
 [tool.hatch.build.targets.wheel]
-# Includes every subpackage and package data (trustmesh/data/actions.json) recursively.
-# Do not add a force-include for data/: current hatchling rejects the duplicate path.
+# Includes every subpackage and package data (trustmesh/data/actions.json, the
+# migrations, py.typed, the bundled UI) recursively. Do not add a force-include for
+# data/: current hatchling rejects the duplicate path.
 packages = ["packages/trustmesh/trustmesh"]
+exclude = ["__pycache__", "*.pyc"]
+
+[tool.hatch.build.targets.sdist]
+# Only what is needed to build the wheel and read about it. Tests, scenarios,
+# the frontend sources, and infrastructure live in the repository.
+# Leading slashes anchor each pattern at the repository root.
+include = [
+    "/packages/trustmesh/trustmesh",
+    "/README.md",
+    "/LICENSE",
+    "/CHANGELOG.md",
+    "/SECURITY.md",
+    "/pyproject.toml",
+]
+exclude = ["__pycache__", "*.pyc", "*.db", "*.db-*", "*.zip"]
+
+[tool.check-wheel-contents]
+# W004: Alembic loads migration scripts (0001_initial.py, ...) by path; their
+# names are not meant to be importable.
+ignore = ["W004"]
 
 [tool.ruff]
 line-length = 90

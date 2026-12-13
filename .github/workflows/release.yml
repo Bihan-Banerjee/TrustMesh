@@ -1,11 +1,26 @@
 name: release
 
-# Builds every distributable from a version tag and creates the GitHub Release.
-# 1.x releases are GitHub-only; PyPI publishing is added for 2.0.0 (see CHANGELOG).
+# Builds every distributable from a version tag, tests the built artifacts on each
+# platform, and creates the GitHub Release with build-provenance attestations.
+#
+# Publishing to package indexes uses trusted publishing (OIDC, no stored tokens)
+# and PEP 740 attestations, through protected environments:
+# - TestPyPI ("testpypi" environment): pre-release tags (1.4.0rc1, 2.0.0b2, ...),
+#   or a manual dry run of any release tag:
+#     gh workflow run release.yml --ref v1.4.0 -f publish=testpypi
+# - PyPI ("pypi" environment, needs approval): final tags from 2.0.0 on.
+#   1.x releases are GitHub-only.
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish the distributions of this tag to"
+        type: choice
+        options: [none, testpypi]
+        default: none
 
 permissions:
   contents: read
@@ -20,6 +35,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      testpypi: ${{ steps.targets.outputs.testpypi }}
+      pypi: ${{ steps.targets.outputs.pypi }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,6 +45,12 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
+
+      - name: Must run on a tag
+        if: github.ref_type != 'tag'
+        run: |
+          echo "::error::Run the release workflow on a v* tag (gh workflow run release.yml --ref vX.Y.Z)."
+          exit 1
 
       - name: Tag must match trustmesh.__version__
         id: version
@@ -40,6 +63,25 @@ jobs:
 
       - name: Changelog must have notes for this version
         run: python scripts/changelog_section.py "${GITHUB_REF_NAME}" -o release-notes.md
+
+      - name: Decide where to publish
+        id: targets
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          EVENT: ${{ github.event_name }}
+          REQUESTED: ${{ inputs.publish }}
+        run: |
+          prerelease=false
+          if echo "$VERSION" | grep -Eq '(a|b|rc|\.dev)[0-9]+'; then prerelease=true; fi
+          major="${VERSION%%.*}"
+          testpypi=false
+          pypi=false
+          if [ "$EVENT" = "push" ] && [ "$prerelease" = true ]; then testpypi=true; fi
+          if [ "$EVENT" = "workflow_dispatch" ] && [ "$REQUESTED" = testpypi ]; then testpypi=true; fi
+          if [ "$EVENT" = "push" ] && [ "$prerelease" = false ] && [ "$major" -ge 2 ]; then pypi=true; fi
+          echo "prerelease=$prerelease testpypi=$testpypi pypi=$pypi"
+          echo "testpypi=$testpypi" >> "$GITHUB_OUTPUT"
+          echo "pypi=$pypi" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -63,7 +105,7 @@ jobs:
       - run: pytest
 
   python-dist:
-    name: sdist and pure-Python wheel
+    name: trustmesh sdist and wheel (with the web console)
     needs: test
     runs-on: ubuntu-latest
     steps:
@@ -73,62 +115,59 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
-      - name: Build
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Bundle the web console into the package
+        run: python scripts/bundle_ui.py
+      - name: Build and check
         run: |
-          python -m pip install build twine
+          python -m pip install build twine check-wheel-contents
           python -m build --outdir dist
           twine check --strict dist/*
-      - name: Smoke-test the wheel in a clean venv
-        run: |
-          python -m venv /tmp/smoke
-          /tmp/smoke/bin/pip install dist/*.whl
-          /tmp/smoke/bin/trustmesh version
-          /tmp/smoke/bin/trustmesh scenarios list
+          check-wheel-contents dist/*.whl
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist-python
           path: dist/*
 
   core-wheels:
-    name: native core wheel (${{ matrix.os }} ${{ matrix.target }})
+    name: trustmesh-core wheel (${{ matrix.platform }})
     needs: test
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
-            target: x86_64
-          - os: windows-latest
-            target: x64
-          - os: macos-14
-            target: x86_64
-          - os: macos-14
-            target: aarch64
+          - { os: ubuntu-latest, platform: manylinux-x86_64, target: x86_64, manylinux: auto }
+          - { os: ubuntu-latest, platform: manylinux-aarch64, target: aarch64, manylinux: auto }
+          - { os: ubuntu-latest, platform: musllinux-x86_64, target: x86_64, manylinux: musllinux_1_2 }
+          - { os: macos-14, platform: macos-x86_64, target: x86_64, manylinux: "" }
+          - { os: macos-14, platform: macos-arm64, target: aarch64, manylinux: "" }
+          - { os: windows-latest, platform: windows-x64, target: x64, manylinux: "" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: |
-            3.11
-            3.12
-            3.13
-      - name: Build wheels
+          python-version: "3.11"
+      - name: Build the abi3 wheel (CPython 3.11 and later)
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
           working-directory: packages/core
           target: ${{ matrix.target }}
+          manylinux: ${{ matrix.manylinux }}
           args: --release --locked --out dist --find-interpreter
-          manylinux: auto
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: dist-core-${{ matrix.os }}-${{ matrix.target }}
-          path: packages/core/dist/*
+          name: dist-core-${{ matrix.platform }}
+          path: packages/core/dist/*.whl
 
   core-sdist:
-    name: native core sdist
+    name: trustmesh-core sdist
     needs: test
     runs-on: ubuntu-latest
     steps:
@@ -143,7 +182,31 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist-core-sdist
-          path: packages/core/dist/*
+          path: packages/core/dist/*.tar.gz
+
+  install-test:
+    name: install and run on ${{ matrix.os }} (python ${{ matrix.python-version }})
+    needs: [python-dist, core-wheels]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-14]
+        python-version: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - name: Clean-virtualenv install, CLI, doctor, and serve --ui
+        run: python scripts/wheel_smoke.py --dist dist --expect-native --expect-ui
 
   frontend:
     name: frontend bundle
@@ -166,7 +229,7 @@ jobs:
           zip -r "../../trustmesh-frontend-${GITHUB_REF_NAME}.zip" .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: dist-frontend
+          name: bundle-frontend
           path: trustmesh-frontend-*.zip
 
   sbom:
@@ -185,15 +248,18 @@ jobs:
           cyclonedx-py environment -o "trustmesh-${GITHUB_REF_NAME}-sbom.cdx.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: dist-sbom
+          name: bundle-sbom
           path: trustmesh-*-sbom.cdx.json
 
   github-release:
     name: create GitHub Release
-    needs: [verify, python-dist, core-wheels, core-sdist, frontend, sbom]
+    if: github.event_name == 'push'
+    needs: [verify, install-test, core-sdist, frontend, sbom]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -205,14 +271,62 @@ jobs:
           find artifacts -type f \( -name '*.whl' -o -name '*.tar.gz' -o -name '*.zip' -o -name '*.cdx.json' \) -exec cp {} release/ \;
           cd release && sha256sum -- * > SHA256SUMS.txt && ls -l
 
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/*
+
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           prerelease=""
-          case "${GITHUB_REF_NAME}" in *rc*|*a*|*b*|*dev*) prerelease="--prerelease";; esac
+          case "${GITHUB_REF_NAME}" in *rc*|*a[0-9]*|*b[0-9]*|*dev*) prerelease="--prerelease";; esac
           gh release create "${GITHUB_REF_NAME}" release/* \
             --repo "${GITHUB_REPOSITORY}" \
             --title "TrustMesh ${GITHUB_REF_NAME}" \
             --notes-file artifacts/release-notes/release-notes.md \
             --verify-tag ${prerelease}
+
+  publish-testpypi:
+    name: publish to TestPyPI
+    if: needs.verify.outputs.testpypi == 'true'
+    needs: [verify, install-test, core-sdist]
+    runs-on: ubuntu-latest
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/project/trustmesh/${{ needs.verify.outputs.version }}/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - run: ls -l dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          attestations: true
+
+  publish-pypi:
+    name: publish to PyPI
+    if: needs.verify.outputs.pypi == 'true'
+    needs: [verify, install-test, core-sdist, github-release]
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/trustmesh/${{ needs.verify.outputs.version }}/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - run: ls -l dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          attestations: true

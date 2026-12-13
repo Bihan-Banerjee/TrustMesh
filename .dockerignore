@@ -1,10 +1,15 @@
-# Allowlist: the image build only needs the Python package and the native core.
+# Allowlist: the image needs the Python package, the native core, and the web
+# console sources (built into the package in the image).
 *
 !pyproject.toml
 !README.md
 !LICENSE
 !packages/trustmesh/
 !packages/core/
+!frontend/
 packages/core/target/
+packages/trustmesh/trustmesh/ui_static/
+frontend/node_modules/
+frontend/dist/
 **/__pycache__/
 **/*.pyc
