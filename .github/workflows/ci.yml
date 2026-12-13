@@ -133,7 +133,7 @@ jobs:
           # The abi3 wheel is built against 3.11 and loaded by every later version.
           - os: windows-latest
             python-version: "3.11"
-          - os: macos-14
+          - os: macos-latest
             python-version: "3.13"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -18,6 +18,14 @@ Every pull request that changes `packages/` must add an entry under
 
 ## [Unreleased]
 
+## [1.4.2] - 2026-12-13
+
+### Fixed
+
+- The macOS wheel builds and install tests never started, because GitHub retired
+  the `macos-14` runner image. CI and the release workflow now use
+  `macos-latest`.
+
 ## [1.4.1] - 2026-12-13
 
 ### Fixed
@@ -639,7 +647,8 @@ First tagged release. It captures everything built up to this point.
 - 1.0.0 is intended for local use or behind an authenticating gateway that
   terminates TLS. See `SECURITY.md` for the supported deployment posture.
 
-[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.4.1...HEAD
+[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.4.2...HEAD
+[1.4.2]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.4.1...v1.4.2
 [1.4.1]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.2.0...v1.3.0

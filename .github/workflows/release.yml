@@ -144,8 +144,8 @@ jobs:
           - { os: ubuntu-latest, platform: manylinux-x86_64, target: x86_64, manylinux: auto }
           - { os: ubuntu-latest, platform: manylinux-aarch64, target: aarch64, manylinux: auto }
           - { os: ubuntu-latest, platform: musllinux-x86_64, target: x86_64, manylinux: musllinux_1_2 }
-          - { os: macos-14, platform: macos-x86_64, target: x86_64, manylinux: "" }
-          - { os: macos-14, platform: macos-arm64, target: aarch64, manylinux: "" }
+          - { os: macos-latest, platform: macos-x86_64, target: x86_64, manylinux: "" }
+          - { os: macos-latest, platform: macos-arm64, target: aarch64, manylinux: "" }
           - { os: windows-latest, platform: windows-x64, target: x64, manylinux: "" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -191,7 +191,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-14]
+        os: [ubuntu-latest, windows-latest, macos-latest]
         python-version: ["3.11", "3.13"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
