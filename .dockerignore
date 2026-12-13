@@ -1,0 +1,10 @@
+# Allowlist: the image build only needs the Python package and the native core.
+*
+!pyproject.toml
+!README.md
+!LICENSE
+!packages/trustmesh/
+!packages/core/
+packages/core/target/
+**/__pycache__/
+**/*.pyc

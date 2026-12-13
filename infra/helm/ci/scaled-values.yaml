@@ -1,0 +1,42 @@
+# Lint and test values: Postgres, the bundled Redis, workers, and every optional
+# object (ingress, autoscaling, disruption budgets, monitoring, network policy).
+auth:
+  apiKeys:
+    - sha256:63bf08655f3a91b9d2cef96bf98ac3e4341da2c21c31bbe60ac9a9f9969bff1b:team-a
+    - sha256:35509b6a05cdd2fa55c5c927ebfb515bfbaf24f53a41f9c970562758efbfce29:team-b
+database:
+  url: postgresql+psycopg://trustmesh:ci-only@postgres:5432/trustmesh
+queue:
+  backend: redis
+redis:
+  enabled: true
+  password: ci-only-redis-password
+api:
+  replicaCount: 3
+  forwardedAllowIps: 10.0.0.0/8
+  autoscaling:
+    enabled: true
+worker:
+  replicaCount: 2
+  autoscaling:
+    enabled: true
+ingress:
+  enabled: true
+  className: nginx
+  hosts:
+    - host: trustmesh.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: trustmesh-tls
+      hosts:
+        - trustmesh.example.com
+serviceMonitor:
+  enabled: true
+networkPolicy:
+  enabled: true
+  apiFrom:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: ingress-nginx

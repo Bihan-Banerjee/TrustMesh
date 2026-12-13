@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link } from "react-router";
 import { Logo } from "../components/Logo";
 import { Icon } from "../lib/icons";
 import type { IconName } from "../lib/icons";

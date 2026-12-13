@@ -1,52 +1,129 @@
-# Local development stack: the API plus Postgres and Prometheus.
-# The app also runs standalone with SQLite (no compose needed).
+# TrustMesh production-shaped stack for local use:
+#   postgres + redis + migrate (one-shot) + api + worker + prometheus + grafana
+#
+# First, create an API key. Keep the printed key; save the last line
+# (TRUSTMESH_API_KEYS=...) as infra/docker/.env, which git ignores:
+#   trustmesh keys generate --tenant local
+# Then, from the repository root:
+#   docker compose -f infra/docker/docker-compose.yml up -d --build --wait
+# See README "Deploying".
+#
+# Everything binds to 127.0.0.1 only. The passwords below and anonymous Grafana
+# are for a local machine; never expose this stack as is.
+
+x-trustmesh: &trustmesh
+  image: trustmesh:${TRUSTMESH_TAG:-local}
+  build:
+    context: ../..
+    dockerfile: infra/docker/Dockerfile
+  environment: &trustmesh-env
+    TRUSTMESH_DATABASE_URL: postgresql+psycopg://trustmesh:${POSTGRES_PASSWORD:-trustmesh-local}@postgres:5432/trustmesh
+    TRUSTMESH_REDIS_URL: redis://redis:6379/0
+    TRUSTMESH_QUEUE_BACKEND: redis
+    TRUSTMESH_RATE_LIMIT_BACKEND: redis
+    TRUSTMESH_REQUIRE_AUTH: "true"
+    TRUSTMESH_API_KEYS: ${TRUSTMESH_API_KEYS:?set TRUSTMESH_API_KEYS to the hashed entry from 'trustmesh keys generate'}
+  # The same hardening the Helm chart applies.
+  read_only: true
+  tmpfs:
+    - /tmp:size=64m,mode=1777
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
     environment:
       POSTGRES_USER: trustmesh
-      POSTGRES_PASSWORD: trustmesh
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-trustmesh-local}
       POSTGRES_DB: trustmesh
+    volumes:
+      - pgdata:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U trustmesh"]
+      test: ["CMD-SHELL", "pg_isready -U trustmesh -d trustmesh"]
       interval: 5s
       timeout: 3s
-      retries: 10
+      retries: 20
 
-  api:
-    build:
-      context: ../..
-      dockerfile: infra/docker/Dockerfile
-    environment:
-      TRUSTMESH_DATABASE_URL: postgresql+psycopg://trustmesh:trustmesh@postgres:5432/trustmesh
-    ports:
-      - "8000:8000"
+  redis:
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    # Append-only persistence: queued jobs survive a Redis restart.
+    command: ["redis-server", "--appendonly", "yes", "--save", ""]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    <<: *trustmesh
+    command: ["trustmesh", "db", "upgrade"]
+    restart: "no"
+    healthcheck:
+      disable: true
     depends_on:
       postgres:
         condition: service_healthy
 
+  api:
+    <<: *trustmesh
+    ports:
+      - "127.0.0.1:${TRUSTMESH_PORT:-8000}:8000"
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  worker:
+    <<: *trustmesh
+    command: ["trustmesh", "worker", "--metrics-port", "9100"]
+    restart: unless-stopped
+    # Longer than TRUSTMESH_WORKER_SHUTDOWN_GRACE (25 s) so running jobs can finish.
+    stop_grace_period: 40s
+    stop_signal: SIGTERM
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9100/metrics', timeout=2)"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996
     volumes:
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
     depends_on:
       - api
+      - worker
 
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:12.1.1@sha256:a1701c2180249361737a99a01bc770db39381640e4d631825d38ff4535efa47d
     environment:
-      GF_SECURITY_ADMIN_PASSWORD: trustmesh
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-trustmesh-local}
+      # Anonymous read-only access is convenient on a laptop; turn it off anywhere else.
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
     volumes:
       - ../grafana/provisioning:/etc/grafana/provisioning:ro
       - ../grafana/dashboards:/var/lib/grafana/dashboards:ro
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       - prometheus
+
+volumes:
+  pgdata:
+  redisdata:

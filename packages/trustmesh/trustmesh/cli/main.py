@@ -15,6 +15,7 @@ from rich.console import Console
 from rich.table import Table
 
 from trustmesh import __version__
+from trustmesh.cli.db import db_app
 from trustmesh.cli.keys import keys_app
 from trustmesh.cli.worker import queue_app
 from trustmesh.cli.worker import worker as worker_command
@@ -36,6 +37,7 @@ ingest_app = typer.Typer(help="Read live cloud configuration into an environment
 app.add_typer(ingest_app, name="ingest")
 app.add_typer(keys_app, name="keys")
 app.add_typer(queue_app, name="queue")
+app.add_typer(db_app, name="db")
 app.command("worker")(worker_command)
 
 console = Console()

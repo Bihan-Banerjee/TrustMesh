@@ -1,0 +1,22 @@
+{{- include "trustmesh.legacyValues" . }}
+{{- range $component := list "api" "worker" }}
+{{- $values := index $.Values $component }}
+{{- $enabled := or (eq $component "api") (include "trustmesh.workerEnabled" $) }}
+{{- $several := or $values.autoscaling.enabled (gt (int $values.replicaCount) 1) }}
+{{- if and $enabled $values.podDisruptionBudget.enabled $several }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "trustmesh.fullname" $ }}{{ if eq $component "worker" }}-worker{{ end }}
+  labels:
+    {{- include "trustmesh.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+spec:
+  minAvailable: {{ $values.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "trustmesh.selectorLabels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $component }}
+{{- end }}
+{{- end }}

@@ -101,6 +101,8 @@ strict = true
 warn_unused_ignores = true
 warn_redundant_casts = true
 files = ["packages/trustmesh/trustmesh"]
+# Alembic loads migration scripts by path; their file names are not module names.
+exclude = ["trustmesh/migrations/"]
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]

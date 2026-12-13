@@ -1,26 +1,221 @@
+# TrustMesh Helm chart values. See README "Container and Kubernetes".
+#
+# Two shapes:
+#   * Small (default): one API pod, SQLite on a PVC, jobs run inside the API.
+#   * Scaled: Postgres (database.url or database.existingSecret), the Redis job
+#     queue (queue.backend=redis with redis.enabled or an external Redis), several
+#     API replicas, and worker pods.
+# The chart refuses combinations that cannot work (for example SQLite with more
+# than one API replica) with a message saying what to change.
+
+nameOverride: ""
+fullnameOverride: ""
+
 image:
-  repository: trustmesh
-  tag: latest
+  # Published from 2.0.0. Until then, build it: docker build -f infra/docker/Dockerfile .
+  repository: ghcr.io/bihan-banerjee/trustmesh
+  # Defaults to the chart's appVersion.
+  tag: ""
+  # sha256:... pins the exact image and takes precedence over the tag.
+  digest: ""
   pullPolicy: IfNotPresent
+imagePullSecrets: []
 
-replicaCount: 1
+auth:
+  # Refuse to start without API keys. Keep this on outside throwaway clusters.
+  requireAuth: true
+  # Hashed entries only (sha256:<64 hex>:<tenant>), from `trustmesh keys generate`.
+  # A tenant may hold several entries, which allows key rotation.
+  apiKeys: []
+  # Or a Secret you manage, holding the comma-separated entries.
+  existingSecret: ""
+  existingSecretKey: TRUSTMESH_API_KEYS
 
-service:
-  type: ClusterIP
-  port: 8000
+database:
+  # Empty: SQLite on the persistence volume (single API replica, in-process jobs).
+  # Otherwise a SQLAlchemy URL, e.g. postgresql+psycopg://user:pass@host:5432/db.
+  # It is stored in the chart's Secret.
+  url: ""
+  # Or a Secret you manage that holds the URL.
+  existingSecret: ""
+  existingSecretKey: TRUSTMESH_DATABASE_URL
 
-resources:
-  requests:
-    cpu: 250m
-    memory: 256Mi
-  limits:
-    cpu: "1"
-    memory: 1Gi
+# SQLite only: where the database file lives.
+persistence:
+  enabled: true
+  size: 1Gi
+  storageClass: ""
+  accessModes:
+    - ReadWriteOnce
+  existingClaim: ""
+  # Keep the claim (and the data) when the release is uninstalled.
+  keepOnUninstall: true
 
-env:
-  # Set to a Postgres URL to use Postgres instead of the bundled SQLite.
-  TRUSTMESH_DATABASE_URL: ""
+migrations:
+  # Run `trustmesh db upgrade` as an init container of every API and worker pod.
+  # Concurrent pods are safe: on Postgres an advisory lock serializes them.
+  enabled: true
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+
+queue:
+  # inprocess: jobs run on a thread pool inside the API pod.
+  # redis: jobs go to a durable Redis queue served by worker pods.
+  backend: inprocess
+  # An external Redis (redis:// or rediss://). Stored in the chart's Secret.
+  redisUrl: ""
+  existingSecret: ""
+  existingSecretKey: TRUSTMESH_REDIS_URL
+  prefix: trustmesh
+
+# A single-node Redis with append-only persistence, for small installs. Prefer a
+# managed, replicated Redis in production.
+redis:
+  enabled: false
+  image:
+    repository: redis
+    tag: 7-alpine
+    digest: sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    pullPolicy: IfNotPresent
+  # Generated and kept across upgrades when empty.
+  password: ""
+  persistence:
+    enabled: true
+    size: 1Gi
+    storageClass: ""
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+jobs:
+  timeout: 900
+  maxAttempts: 3
+  retryBackoff: 10
+  visibilityTimeout: 60
+  # Runs with no progress for this long are failed as abandoned (must exceed timeout).
+  staleAfter: 21600
+
+# Extra non-secret settings, as TRUSTMESH_* environment variables.
+config:
+  TRUSTMESH_LOG_LEVEL: INFO
+# Extra environment for every TrustMesh container (list of EnvVar).
+extraEnv: []
+# Extra envFrom sources (list of EnvFromSource), e.g. a Secret with OTEL settings.
+extraEnvFrom: []
+
+api:
+  replicaCount: 1
+  # Client IPs come from X-Forwarded-For only for these proxies (uvicorn
+  # --forwarded-allow-ips), e.g. your ingress controller's pod CIDR. Per-IP
+  # throttling of failed logins needs it behind an ingress. Empty: trust none.
+  forwardedAllowIps: ""
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+  podAnnotations: {}
+  podLabels: {}
+  terminationGracePeriodSeconds: 30
+  service:
+    type: ClusterIP
+    port: 8000
+    annotations: {}
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 70
+  podDisruptionBudget:
+    # Rendered only when more than one replica can run.
+    enabled: true
+    minAvailable: 1
+
+worker:
+  # Runs only with queue.backend=redis.
+  replicaCount: 1
+  concurrency: 2
+  # process: each job in a child process killed at the job timeout.
+  isolation: process
+  shutdownGrace: 25
+  # Prometheus metrics and the liveness probe. 0 disables both.
+  metricsPort: 9100
+  # Must exceed shutdownGrace so running jobs can finish on rollout.
+  terminationGracePeriodSeconds: 45
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+  podAnnotations: {}
+  podLabels: {}
+  autoscaling:
+    enabled: false
+    minReplicas: 1
+    maxReplicas: 4
+    targetCPUUtilizationPercentage: 70
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  capabilities:
+    drop:
+      - ALL
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  hosts:
+    - host: trustmesh.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
 
 serviceMonitor:
-  # Set true if the Prometheus Operator is installed.
+  # Requires the Prometheus Operator CRDs.
   enabled: false
+  interval: 30s
+  scrapeTimeout: 10s
+  labels: {}
+
+networkPolicy:
+  # Ingress rules for the API, worker metrics, and Redis. Egress is not limited.
+  enabled: false
+  # NetworkPolicyPeer list allowed to reach the API. Empty: any source.
+  apiFrom: []
+  # Peers allowed to scrape worker metrics. Empty: any source.
+  metricsFrom: []
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+topologySpreadConstraints: []

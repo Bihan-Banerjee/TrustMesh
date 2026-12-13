@@ -1,0 +1,28 @@
+{{- include "trustmesh.legacyValues" . }}
+{{- include "trustmesh.validate" . -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "trustmesh.fullname" . }}
+  labels:
+    {{- include "trustmesh.labels" . | nindent 4 }}
+data:
+  TRUSTMESH_REQUIRE_AUTH: {{ .Values.auth.requireAuth | quote }}
+  TRUSTMESH_QUEUE_BACKEND: {{ .Values.queue.backend | quote }}
+  TRUSTMESH_QUEUE_PREFIX: {{ .Values.queue.prefix | quote }}
+  {{- /* With Redis available, rate limits are shared across replicas. */}}
+  TRUSTMESH_RATE_LIMIT_BACKEND: {{ ternary "redis" "memory" (not (empty (include "trustmesh.redisAvailable" .))) | quote }}
+  TRUSTMESH_JOB_TIMEOUT: {{ .Values.jobs.timeout | quote }}
+  TRUSTMESH_JOB_MAX_ATTEMPTS: {{ .Values.jobs.maxAttempts | quote }}
+  TRUSTMESH_JOB_RETRY_BACKOFF: {{ .Values.jobs.retryBackoff | quote }}
+  TRUSTMESH_QUEUE_VISIBILITY_TIMEOUT: {{ .Values.jobs.visibilityTimeout | quote }}
+  TRUSTMESH_RUN_STALE_AFTER: {{ .Values.jobs.staleAfter | quote }}
+  TRUSTMESH_WORKER_CONCURRENCY: {{ .Values.worker.concurrency | quote }}
+  TRUSTMESH_WORKER_ISOLATION: {{ .Values.worker.isolation | quote }}
+  TRUSTMESH_WORKER_SHUTDOWN_GRACE: {{ .Values.worker.shutdownGrace | quote }}
+  {{- if not (include "trustmesh.externalDatabase" .) }}
+  TRUSTMESH_DATABASE_URL: "sqlite:////data/trustmesh.db"
+  {{- end }}
+  {{- range $key, $value := .Values.config }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}

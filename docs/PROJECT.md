@@ -493,8 +493,11 @@ request id; ``/healthz``, ``/readyz`` (which checks the database) and ``/version
 (build info and matcher backend) cover orchestration probes; the job pool is drained
 on a graceful shutdown; and OpenTelemetry tracing (``obs/tracing.py``, the ``otel``
 extra) exports OTLP when enabled. The database schema is managed with Alembic
-migrations (``migrations/``), and persistence is SQLite or Postgres via
-``TRUSTMESH_DATABASE_URL``.
+migrations shipped inside the package (``trustmesh/migrations/``), and persistence
+is SQLite or Postgres via ``TRUSTMESH_DATABASE_URL``. ``trustmesh db upgrade``
+(``store/migrate.py``) applies them. It also adopts a database the service created
+without migrations, by stamping the baseline revision first. On Postgres it holds an
+advisory lock for the whole upgrade, so every pod can run it as an init container.
 
 Ingestion can be real for all three clouds: ``trustmesh ingest aws`` reads a live
 account's IAM read-only over boto3 (the ``aws`` extra, tested end to end against
@@ -507,9 +510,33 @@ it through the same console views via ``POST /clouds/{cloud}/report``. Expensive
 graph and report builds run off the request path via ``POST /environments/{id}/jobs``.
 
 Operators get a Grafana dashboard over the Prometheus metrics (``infra/grafana/``,
-provisioned with the datasource and dashboard), which comes up alongside Prometheus
-and Postgres with ``docker compose up``; a config-as-code test keeps the dashboard's
-queries in sync with the metrics the service actually exports.
+provisioned with the datasource and dashboard). It comes up with the compose stack
+(``infra/docker``), which runs the production shape on one machine:
+
+- Postgres and Redis;
+- a one-shot migration;
+- the API and a worker;
+- Prometheus and Grafana.
+
+A config-as-code test keeps the dashboard's queries in sync with the metrics the
+service actually exports.
+
+The container image (``infra/docker/Dockerfile``) is built from wheels in separate
+stages. The runtime stage holds no compilers or installers, runs as UID 10001, and
+works with a read-only root filesystem.
+
+The Helm chart (``infra/helm``) deploys either a single API pod on SQLite or a scaled
+shape (Postgres, the Redis queue, workers). The scaled shape can also have:
+
+- an Ingress;
+- autoscaling;
+- disruption budgets;
+- a ServiceMonitor;
+- network policies.
+
+The chart refuses values that cannot work and validates the rest against a schema.
+``scripts/compose_smoke.py`` and ``scripts/helm_smoke.py`` exercise both
+deployments end to end in CI (the chart in a kind cluster).
 
 The tool also ships into a pipeline: ``trustmesh check`` is a CI policy gate that
 fails on new or high-severity escalation paths and emits SARIF

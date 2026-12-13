@@ -14,9 +14,8 @@ venv/
 htmlcov/
 coverage.xml
 
-# Rust
+# Rust (Cargo.lock is committed: the core is a binary extension, built reproducibly)
 packages/core/target/
-Cargo.lock
 
 # Node
 frontend/node_modules/
@@ -27,7 +26,7 @@ frontend/.vite/
 infra/terraform/.terraform/
 infra/terraform/*.tfstate
 infra/terraform/*.tfstate.*
-infra/terraform/.terraform.lock.hcl
+# .terraform.lock.hcl is committed: it pins provider versions and checksums.
 *.tfplan
 
 # Editor / OS

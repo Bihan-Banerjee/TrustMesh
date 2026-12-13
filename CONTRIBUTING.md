@@ -5,8 +5,9 @@ change must pass, and how releases and the changelog work.
 
 ## Development setup
 
-Requirements: Python 3.11+, Node 20+, and Rust (stable) for the optional native
-core. Terraform and Helm are only needed for infrastructure changes.
+Requirements: Python 3.11+, Node 22.12+ (CI uses 24), and Rust (stable) for the
+optional native core. Docker, Helm, and Terraform are only needed for
+infrastructure changes.
 
 ```bash
 python -m venv .venv
@@ -32,9 +33,13 @@ Every change must pass all of these before it is merged. CI runs the same set.
 | Python lint and format | `ruff check .` and `ruff format --check .` |
 | Python types | `mypy` (strict) |
 | Python tests | `pytest --cov` (coverage may not drop below the configured floor) |
-| Rust core (`packages/core`) | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` |
-| Frontend (`frontend`) | `npm run typecheck` and `npm run build` |
-| Terraform (`infra/terraform`) | `terraform fmt -check -recursive`, `terraform init -backend=false`, `terraform validate` |
+| Python dependencies | `pip-audit --skip-editable` (no known vulnerabilities allowed) |
+| Rust core (`packages/core`) | `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked`, `cargo audit` |
+| Frontend (`frontend`) | `npm audit --audit-level=high`, `npm run typecheck`, `npm test`, `npm run build` |
+| Terraform (`infra/terraform`) | `terraform fmt -check -recursive`, `terraform init -backend=false -lockfile=readonly`, `terraform validate` |
+| Container (`infra/docker`) | hadolint, `docker build -f infra/docker/Dockerfile -t trustmesh:local .`, Trivy (no fixable HIGH/CRITICAL), `python scripts/compose_smoke.py --no-build` |
+| Helm (`infra/helm`) | `helm lint --strict` with each `ci/*.yaml`, kubeconform, `pytest tests/infra/test_helm_chart.py`, `python scripts/helm_smoke.py --context <kind-or-k3d> --shape small` and `--shape scaled` |
+| Workflows | actionlint; every action pinned to a commit SHA |
 | Performance | `python benchmarks/run.py --quick` then `python benchmarks/compare.py` |
 
 **Golden scenarios.** `scenarios/*/expected-*.json` pin the exact paths and findings

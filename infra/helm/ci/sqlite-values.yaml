@@ -1,0 +1,4 @@
+# Lint and test values: the small shape (SQLite on a PVC, in-process jobs).
+auth:
+  apiKeys:
+    - sha256:63bf08655f3a91b9d2cef96bf98ac3e4341da2c21c31bbe60ac9a9f9969bff1b:ci

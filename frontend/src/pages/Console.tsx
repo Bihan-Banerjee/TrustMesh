@@ -7,7 +7,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router";
 import { currentEnv, isApiMode, loadReport } from "../api";
 import type { Finding, GraphEdge, Report } from "../types";
 import { edgeSignature, shortName } from "../types";

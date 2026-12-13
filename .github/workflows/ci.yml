@@ -1,40 +1,53 @@
 name: ci
 
+# Every action is pinned to a full commit SHA (the comment names the release);
+# Dependabot proposes updates. Jobs get read-only access unless they say otherwise.
+
 on:
   push:
     branches: [main, master]
   pull_request:
     branches: [main, master]
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
 jobs:
   python:
-    name: python lint, type, test
+    name: python lint, type, test, audit
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
           cache: pip
 
       - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
       - name: Install package
         run: |
+          # The toolcache Python ships an old setuptools that pip-audit flags.
+          python -m pip install --upgrade pip setuptools
           python -m pip install maturin
-          python -m pip install -e ".[dev,graph,api,bench,aws]"
+          python -m pip install -e ".[dev,graph,api,bench,aws,prod]"
 
       - name: Build native core
         run: |
           cd packages/core
-          maturin build --release --out dist
+          maturin build --release --locked --out dist
           python -m pip install --force-reinstall --no-index --find-links dist trustmesh-core
 
       - name: Ruff format check
@@ -49,19 +62,19 @@ jobs:
       - name: Pytest
         run: pytest --cov --cov-report=term-missing
 
-      - name: Dependency audit
+      - name: Dependency audit (fails on any known vulnerability)
         run: |
           python -m pip install pip-audit
-          pip-audit --progress-spinner off || true
+          pip-audit --progress-spinner off --skip-editable
 
       - name: Generate SBOM (CycloneDX)
         run: |
           python -m pip install cyclonedx-bom
-          cyclonedx-py environment -o sbom.json || true
+          cyclonedx-py environment -o sbom.json
 
       - name: Upload SBOM
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sbom
           path: sbom.json
@@ -74,7 +87,7 @@ jobs:
 
       - name: Upload SARIF report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: trustmesh-sarif
           path: trustmesh.sarif
@@ -87,7 +100,7 @@ jobs:
 
       - name: Upload benchmark charts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: benchmarks
           path: |
@@ -95,12 +108,12 @@ jobs:
             benchmarks/*.png
           if-no-files-found: warn
 
-  queue-integration:
-    name: job queue against real Redis
+  integration:
+    name: queue and migrations against real Redis and Postgres
     runs-on: ubuntu-latest
     services:
       redis:
-        image: redis:7-alpine
+        image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
         ports:
           - 6379:6379
         options: >-
@@ -108,34 +121,162 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
+      postgres:
+        image: postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
+        env:
+          POSTGRES_USER: trustmesh
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: trustmesh
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U trustmesh -d trustmesh"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     env:
       TRUSTMESH_TEST_REDIS_URL: redis://localhost:6379/0
+      TRUSTMESH_TEST_POSTGRES_URL: postgresql+psycopg://trustmesh:ci-only@localhost:5432/trustmesh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
           cache: pip
 
       - name: Install package
-        run: python -m pip install -e ".[dev,api]"
+        run: python -m pip install -e ".[dev,api,prod]"
 
-      - name: Queue integration tests (real Redis)
+      - name: Integration tests (real Redis and Postgres)
         run: pytest -o addopts="" -q tests/integration
 
       - name: End to end (serve + worker processes, crash and graceful stop)
         run: python scripts/queue_e2e.py
 
-  rust:
-    name: rust core build and test
+  container:
+    name: image build, scan, compose and kind smoke
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint the Dockerfile (hadolint)
+        run: |
+          docker run --rm -i \
+            hadolint/hadolint:v2.12.0@sha256:30a8fd2e785ab6176eed53f74769e04f125afb2f74a6c52aef7d463583b6d45e \
+            hadolint --failure-threshold warning - < infra/docker/Dockerfile
+
+      - name: Build the image
+        run: |
+          docker build -f infra/docker/Dockerfile \
+            --build-arg VERSION="${GITHUB_REF_NAME}" \
+            --build-arg REVISION="${GITHUB_SHA}" \
+            -t trustmesh:local .
+
+      - name: Scan the image (fails on fixable HIGH or CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: trustmesh:local
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+
+      - name: Scan report for code scanning
+        if: always()
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: trustmesh:local
+          scanners: vuln
+          ignore-unfixed: true
+          format: sarif
+          output: trivy.sarif
+          skip-setup-trivy: true
+
+      - name: Upload image scan to code scanning
+        if: always() && github.event_name == 'push'
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: trivy.sarif
+          category: container-image
+
+      - name: Compose stack end to end
+        run: python3 scripts/compose_smoke.py --no-build
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.17.0
+
+      - name: Create a kind cluster
+        uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          version: v0.33.0
+          cluster_name: chart-testing
+
+      - name: Helm chart end to end in kind (small and scaled shapes)
+        run: |
+          kind load docker-image trustmesh:local --name chart-testing
+          python3 scripts/helm_smoke.py --context kind-chart-testing --image trustmesh:local --shape small
+          python3 scripts/helm_smoke.py --context kind-chart-testing --image trustmesh:local --shape scaled --check-network-policy
+
+  helm:
+    name: helm chart lint, schema, and unit tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.17.0
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Lint every CI values file
+        run: |
+          for values in infra/helm/ci/*.yaml; do
+            helm lint --strict infra/helm -f "$values"
+          done
+
+      - name: Validate rendered manifests (kubeconform, Kubernetes 1.30)
+        run: |
+          for values in infra/helm/ci/*.yaml; do
+            helm template tm infra/helm -f "$values" | docker run --rm -i \
+              ghcr.io/yannh/kubeconform:v0.7.0@sha256:85dbef6b4b312b99133decc9c6fc9495e9fc5f92293d4ff3b7e1b30f5611823c \
+              -strict -summary -kubernetes-version 1.30.0 \
+              -schema-location default \
+              -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' -
+          done
+
+      - name: Chart unit tests
+        run: |
+          python -m pip install pytest pyyaml
+          pytest -o addopts="" -q tests/infra/test_helm_chart.py
+
+  rust:
+    name: rust core build, test, audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: clippy, rustfmt
 
@@ -145,28 +286,43 @@ jobs:
 
       - name: Cargo clippy
         working-directory: packages/core
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: Cargo test
         working-directory: packages/core
-        run: cargo test
+        run: cargo test --locked
+
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-audit
+
+      - name: Cargo audit (RustSec advisories)
+        working-directory: packages/core
+        run: cargo audit --deny warnings
 
   frontend:
-    name: frontend typecheck and build
+    name: frontend typecheck, test, build, audit
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "20"
+          node-version: "24"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install
         working-directory: frontend
         run: npm ci
+
+      - name: Dependency audit
+        working-directory: frontend
+        run: npm audit --audit-level=high
 
       - name: Typecheck
         working-directory: frontend
@@ -184,33 +340,51 @@ jobs:
     name: terraform validate
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Terraform
-        uses: hashicorp/setup-terraform@v3
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
 
       - name: Terraform fmt check
         working-directory: infra/terraform
         run: terraform fmt -check -recursive
 
-      - name: Terraform init (no backend)
+      - name: Terraform init (no backend, locked providers)
         working-directory: infra/terraform
-        run: terraform init -backend=false
+        run: terraform init -backend=false -lockfile=readonly
 
       - name: Terraform validate
         working-directory: infra/terraform
         run: terraform validate
 
+  workflows:
+    name: workflow lint (actionlint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: actionlint
+        run: |
+          docker run --rm -v "$PWD:/repo" -w /repo \
+            rhysd/actionlint:1.7.7@sha256:887a259a5a534f3c4f36cb02dca341673c6089431057242cdc931e9f133147e9 \
+            -color
+
   accessibility:
     name: axe accessibility
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "20"
+          node-version: "24"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
@@ -233,12 +407,14 @@ jobs:
     name: lighthouse budget
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "20"
+          node-version: "24"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
@@ -255,7 +431,7 @@ jobs:
 
       - name: Upload Lighthouse report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lighthouse
           path: .lighthouseci

@@ -77,7 +77,8 @@ and remediable privilege-escalation findings.
   security headers; errors are RFC 7807 problem+json; `/healthz`, `/readyz` (database
   check) and `/version` serve orchestration; the job pool drains on graceful
   shutdown; `obs/tracing.py` exports OpenTelemetry OTLP when enabled; and the schema
-  is managed with Alembic migrations (`migrations/`).
+  is managed with Alembic migrations shipped in the package
+  (`trustmesh/migrations/`, applied with `trustmesh db upgrade`).
 
 ## Why a Rust core with a Python fallback
 

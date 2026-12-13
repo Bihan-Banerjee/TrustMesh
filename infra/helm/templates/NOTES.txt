@@ -1,0 +1,28 @@
+{{- include "trustmesh.legacyValues" . }}
+TrustMesh {{ .Chart.AppVersion }} is installed as {{ include "trustmesh.fullname" . }}.
+
+Shape:
+  database: {{ if include "trustmesh.externalDatabase" . }}external (from the Secret){{ else }}SQLite on {{ if .Values.persistence.enabled }}a persistent volume{{ else }}an emptyDir (data is lost when the pod goes){{ end }}{{ end }}
+  jobs:     {{ if include "trustmesh.workerEnabled" . }}Redis queue, {{ .Values.worker.replicaCount }} worker pod(s){{ else }}in-process (inside the API pod){{ end }}
+  auth:     {{ if .Values.auth.requireAuth }}API keys required{{ else }}OPEN: anyone who can reach the service can use it{{ end }}
+
+Reach the API:
+{{- if .Values.ingress.enabled }}
+{{- range .Values.ingress.hosts }}
+  http{{ if $.Values.ingress.tls }}s{{ end }}://{{ .host }}
+{{- end }}
+{{- else }}
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "trustmesh.fullname" . }} 8000:{{ .Values.api.service.port }}
+  curl -H "X-API-Key: <your key>" http://127.0.0.1:8000/environments
+{{- end }}
+
+Check readiness (database{{ if include "trustmesh.workerEnabled" . }} and queue{{ end }}):
+  kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/instance={{ .Release.Name }}
+{{- if include "trustmesh.workerEnabled" . }}
+  kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "trustmesh.fullname" . }}-worker -- trustmesh queue status
+{{- end }}
+{{- with include "trustmesh.legacyKeysInUse" . }}
+
+DEPRECATED values in use ({{ . }}): they still work in 1.x and are removed in 2.0.
+Move them to api.replicaCount, api.service, api.resources, and database.url.
+{{- end }}

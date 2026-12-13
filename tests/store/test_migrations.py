@@ -24,8 +24,9 @@ TABLES = {
 
 
 def _config(url: str) -> Config:
+    """The repository's alembic.ini, which points at the packaged migrations."""
+
     cfg = Config(str(ROOT / "alembic.ini"))
-    cfg.set_main_option("script_location", str(ROOT / "migrations"))
     cfg.set_main_option("sqlalchemy.url", url)
     return cfg
 

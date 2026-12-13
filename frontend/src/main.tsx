@@ -1,6 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { HashRouter, Route, Routes } from "react-router-dom";
+import { HashRouter, Route, Routes } from "react-router";
 import { Landing } from "./pages/Landing";
 import { Console } from "./pages/Console";
 import { ErrorBoundary } from "./components/ErrorBoundary";

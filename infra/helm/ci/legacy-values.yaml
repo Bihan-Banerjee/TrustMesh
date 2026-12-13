@@ -1,0 +1,13 @@
+# Lint and test values: a values file written for the 1.2 chart still renders.
+replicaCount: 1
+service:
+  type: NodePort
+  port: 8080
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+env:
+  TRUSTMESH_DATABASE_URL: ""
+auth:
+  requireAuth: false

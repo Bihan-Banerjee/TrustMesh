@@ -1,0 +1,23 @@
+{{- include "trustmesh.legacyValues" . }}
+{{- if and (include "trustmesh.sqliteVolume" .) (not .Values.persistence.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "trustmesh.fullname" . }}-data
+  labels:
+    {{- include "trustmesh.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+  {{- if .Values.persistence.keepOnUninstall }}
+  annotations:
+    helm.sh/resource-policy: keep
+  {{- end }}
+spec:
+  accessModes:
+    {{- toYaml .Values.persistence.accessModes | nindent 4 }}
+  {{- with .Values.persistence.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.persistence.size }}
+{{- end }}

@@ -106,8 +106,8 @@ The console also has a command palette (`Ctrl`/`Cmd`+K), group-by-source/techniq
 clustering in the findings view, a step-by-step replay of any attack path in 3D,
 a cloud export uploader (pick Azure or GCP, upload an export, and render it through
 the same views via the API), and light/dark themes. A Grafana dashboard over the
-Prometheus metrics ships in `infra/grafana/` and comes up with `docker compose up`
-(Grafana on `:3000`, Prometheus on `:9090`).
+Prometheus metrics ships in `infra/grafana/` and comes up with the compose stack
+(Grafana on `:3000`, Prometheus on `:9090`; see "Deploying").
 
 ## Quick start
 
@@ -173,6 +173,7 @@ trustmesh keys generate --tenant <name>     # new API key + its hashed config en
 trustmesh keys hash --tenant <name> < key   # hashed entry for an existing key
 trustmesh worker [--concurrency N] [--burst] # run queued jobs (needs TRUSTMESH_REDIS_URL)
 trustmesh queue status | dead | requeue-dead # inspect and manage the job queue
+trustmesh db upgrade | status [--check]      # migrate or inspect the database schema
 ```
 
 ## HTTP API
@@ -291,8 +292,120 @@ variables (`trustmesh/config.py`):
 | `TRUSTMESH_MAX_ENTITIES` | the largest environment accepted |
 | `TRUSTMESH_OTEL_ENABLED` | tracing, with the standard `OTEL_EXPORTER_OTLP_ENDPOINT` |
 
-The production schema is managed with Alembic (`alembic upgrade head`). The
-service refuses to start against an outdated schema rather than failing requests.
+Run `trustmesh db upgrade` after installing a new version. It works on a fresh
+database, on one at an older revision, and on one the service created on its own
+(which it adopts). Several processes may run it at once: on Postgres an advisory
+lock serializes them. The service refuses to start against an outdated schema
+rather than failing requests.
+
+## Deploying
+
+### Container image
+
+One image runs the API (the default command) and the worker (`trustmesh worker`):
+
+```
+docker build -f infra/docker/Dockerfile -t trustmesh:local .
+```
+
+- **Built from wheels only.** Rust and pip stay in the build stages. The runtime
+  has no compilers or package installers, and it applies pending Debian security
+  updates.
+- **Locked down.** It runs as UID 10001 and works with a read-only root
+  filesystem (give it a writable `/tmp`), with every capability dropped.
+- **Pinned and scanned.** Base images are pinned by digest. CI fails the build on
+  any fixable HIGH or CRITICAL vulnerability (Trivy).
+
+### Docker Compose
+
+`infra/docker/docker-compose.yml` runs the production shape on one machine:
+Postgres, Redis, a one-shot migration, the API, a worker, Prometheus, and Grafana.
+Every container gets the same hardening as in Kubernetes, and every port binds to
+127.0.0.1.
+
+1. Create an API key with `trustmesh keys generate --tenant local`. Keep the
+   printed key.
+2. Save the last line of the output (`TRUSTMESH_API_KEYS=...`) as
+   `infra/docker/.env`, which git ignores.
+3. Start the stack:
+
+   ```
+   docker compose -f infra/docker/docker-compose.yml up -d --build --wait
+   ```
+
+4. Call the API with `X-API-Key: <key>` on `http://127.0.0.1:8000`. Grafana is on
+   `:3000` and Prometheus on `:9090`.
+
+`python scripts/compose_smoke.py` runs the whole stack through an end-to-end check
+and removes it afterwards.
+
+### Kubernetes (Helm)
+
+The chart in `infra/helm` has two shapes.
+
+**Small (the default).** One API pod, SQLite on a persistent volume, and jobs run
+inside the API pod:
+
+```
+helm install trustmesh infra/helm \
+  --set "auth.apiKeys[0]=sha256:<hex>:team-a"
+```
+
+**Scaled.** Postgres, the Redis job queue, several API replicas, and worker pods:
+
+```
+helm install trustmesh infra/helm \
+  --set "auth.apiKeys[0]=sha256:<hex>:team-a" \
+  --set database.url=postgresql+psycopg://user:pass@postgres:5432/trustmesh \
+  --set queue.backend=redis --set redis.enabled=true \
+  --set api.replicaCount=3 --set worker.replicaCount=2
+```
+
+Use a managed Redis instead with `queue.redisUrl`. Keep credentials out of values
+files with `auth.existingSecret`, `database.existingSecret`, and
+`queue.existingSecret`.
+
+What the chart does for you:
+
+- **Hardened pods.** Pods run non-root on a read-only root filesystem, with all
+  capabilities dropped, the RuntimeDefault seccomp profile, and no service-account
+  token.
+- **Migrations.** Every API and worker pod runs `trustmesh db upgrade` in an init
+  container. Concurrent pods are safe.
+- **Probes.** Readiness uses `/readyz` (database and queue), liveness uses
+  `/healthz`, and the worker's liveness uses its metrics endpoint. Workers get time
+  to finish running jobs before Kubernetes stops them.
+- **Secrets.** API keys, database URL, and Redis URL live in a Secret. Only hashed
+  API keys are accepted. A generated Redis password is kept across upgrades.
+- **Optional objects:**
+  - an Ingress with TLS;
+  - HorizontalPodAutoscalers and PodDisruptionBudgets;
+  - a ServiceMonitor for the Prometheus Operator;
+  - NetworkPolicies (only the release's own pods may reach Redis).
+- **Refusals.** It refuses combinations that cannot work, and says what to change:
+  - SQLite with several API replicas, or with workers;
+  - the Redis queue without a Redis;
+  - plaintext API keys;
+  - required auth with no keys.
+
+  A values schema also catches mistyped keys.
+- **Client IPs behind an ingress.** Set `api.forwardedAllowIps` to your ingress
+  controller's address range. Without it, every request seems to come from the
+  ingress, and per-IP throttling of failed logins cannot tell clients apart.
+
+`python scripts/helm_smoke.py --context <kind-or-k3d-context> --shape small|scaled`
+installs the chart in a disposable cluster and checks it end to end. It refuses
+any other context.
+
+**Upgrading from the 1.2 chart:**
+
+1. The Deployment's selector changed, and Kubernetes cannot change a selector in
+   place. Run `kubectl delete deployment <release-name>` once, then `helm upgrade`.
+2. The 1.2 values `replicaCount`, `service`, `resources`, and
+   `env.TRUSTMESH_DATABASE_URL` still work but are deprecated. Move them to
+   `api.replicaCount`, `api.service`, `api.resources`, and `database.url`.
+3. API keys are now required (`auth.apiKeys`). For a throwaway cluster only, set
+   `auth.requireAuth=false` instead.
 
 ## Layout
 
@@ -312,9 +425,9 @@ packages/trustmesh   Python package
   formats/           SARIF output
   snapshots/         temporal drift and the attack-surface timeline
   api/ worker/ store/ obs/   FastAPI (middleware, problem+json), async jobs, tenant-scoped persistence, metrics/logs/tracing
-migrations           Alembic database migrations
+  migrations/        Alembic database migrations (shipped in the package; `trustmesh db upgrade`)
 frontend             React + Vite + Sigma.js + react-three-fiber
-infra                Terraform vulnerable org, Docker, Helm, Grafana dashboard
+infra                Terraform vulnerable org, container image and compose stack, Helm chart, Grafana dashboard
 scenarios            CTF scenarios with golden verified paths
 benchmarks           scale, matcher, and what-if benchmarks
 docs                 architecture and evaluation-logic notes

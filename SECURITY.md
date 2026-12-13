@@ -37,7 +37,8 @@ We aim to:
   patches, and pull-request artifacts for a human to review and apply.
 - **The HTTP API is designed to sit behind a gateway.** Terminate TLS (ideally
   mutual TLS) at a reverse proxy. Run uvicorn with `--proxy-headers` and
-  `--forwarded-allow-ips` so per-IP limits see real client addresses.
+  `--forwarded-allow-ips` so per-IP limits see real client addresses. With the Helm
+  chart, set `api.forwardedAllowIps`.
 - **Always configure API keys.**
   - Generate keys with `trustmesh keys generate`. Configure only their hashed
     `sha256:` entries in `TRUSTMESH_API_KEYS`.
@@ -68,6 +69,33 @@ We aim to:
 - **LLM reports are opt-in.** `trustmesh report --llm` sends the deterministic
   findings summary to the configured model provider. Without `--llm`, nothing
   leaves the machine.
+- **Run the published deployment artifacts as shipped (1.3.0 and later).**
+  - **The container image** runs as a non-root user (UID 10001) and works with a
+    read-only root filesystem and every capability dropped. It contains no
+    compilers or package installers.
+  - **The Helm chart** applies those settings to every pod, along with the
+    RuntimeDefault seccomp profile and no service-account token. It accepts only
+    hashed API keys and keeps credentials in Secrets. Optional NetworkPolicies
+    limit who can reach the API, worker metrics, and Redis.
+  - **The compose stack** binds every port to 127.0.0.1 and uses local-only
+    passwords. It is for a single machine, not for exposure.
+  - **`/metrics`, `/healthz`, `/readyz`, and `/version` need no key**, so
+    orchestrators and Prometheus can reach them. Expose them only on the internal
+    network; the chart's NetworkPolicy can restrict the API port.
+
+## Supply chain
+
+- **Dependencies are audited in CI, and any known vulnerability fails the build:**
+  - Python (`pip-audit`);
+  - Rust (`cargo audit`);
+  - the web console (`npm audit`, high and above);
+  - the container image (Trivy, fixable HIGH and CRITICAL).
+- **Builds are reproducible:**
+  - lockfiles are committed for Rust, npm, and Terraform providers;
+  - base images and every GitHub Action are pinned to digests or commit SHAs;
+  - Dependabot proposes updates weekly.
+- **CodeQL** analyzes the Python package, the web console, and the workflows. A
+  CycloneDX SBOM is attached to every release.
 
 ## Scope
 

@@ -1,0 +1,4 @@
+# Lint and CI value files are not part of the packaged chart.
+ci/
+*.tgz
+.DS_Store

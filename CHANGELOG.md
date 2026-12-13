@@ -18,6 +18,153 @@ Every pull request that changes `packages/` must add an entry under
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-13
+
+Deployment and supply chain: a hardened container image, a production Helm chart,
+a production-shaped compose stack, packaged migrations, and a CI that fails on known
+vulnerabilities. Application behavior is unchanged. Helm users upgrading from the
+1.2 chart need one step first; see "Upgrading" below.
+
+### Added
+
+- **`trustmesh db upgrade`** and **`trustmesh db status [--check] [--json]`.**
+  - **Upgrade** migrates the schema from any state: empty, at an older revision,
+    or created by the service on its own. It adopts the last of these by stamping
+    the baseline revision first.
+  - **Concurrent runs are safe:** on Postgres an advisory lock lets one process
+    migrate while the others wait and find nothing to do.
+  - **Status** reports the current and latest revisions; `--check` exits 1 when
+    the schema is behind.
+- **A production Helm chart** with two shapes:
+  - small (default): one API pod, SQLite on a PVC;
+  - scaled: Postgres, the Redis queue, API replicas, and workers.
+
+  What it includes:
+  - **Workloads:** an API Deployment, a worker Deployment, and an optional
+    single-node Redis with append-only persistence.
+  - **Migrations:** every API and worker pod runs `trustmesh db upgrade` in an
+    init container.
+  - **Probes:** startup and liveness on `/healthz`, readiness on `/readyz`
+    (database and queue), and the worker's liveness on its metrics endpoint.
+  - **Hardened pods:** non-root, read-only root filesystem, all capabilities
+    dropped, RuntimeDefault seccomp, and no service-account token.
+  - **Secrets:** API keys, database URL, and Redis URL live in a Secret, or in
+    Secrets you manage (`existingSecret`). Only hashed API keys are accepted, and
+    a generated Redis password is kept across upgrades.
+  - **Optional objects:** an Ingress with TLS, HorizontalPodAutoscalers,
+    PodDisruptionBudgets, a ServiceMonitor (the existing `serviceMonitor.enabled`
+    value now renders one), and NetworkPolicies.
+  - **Behind an ingress:** `api.forwardedAllowIps` makes per-IP throttling see
+    real client addresses.
+  - **Rollouts:** pods roll on config or secret changes, and the SQLite PVC is
+    kept on uninstall.
+  - **A values schema** catches mistyped keys.
+  - **Render-time refusals,** each saying what to change:
+    - SQLite with several replicas or with workers;
+    - the Redis queue without Redis;
+    - plaintext keys;
+    - required auth without keys;
+    - a stale-run limit at or below the job timeout;
+    - a worker termination grace period that would cut off running jobs.
+- **A compose stack** (`infra/docker/docker-compose.yml`): Postgres, Redis with
+  append-only persistence, a one-shot `migrate` service, the API, a worker,
+  Prometheus (which now also scrapes worker metrics), and Grafana.
+  - The API and worker run hardened, as in Kubernetes.
+  - Every port binds to 127.0.0.1.
+  - API keys are required, read from `infra/docker/.env`.
+- **End-to-end deployment checks in CI:**
+  - `scripts/compose_smoke.py` brings the compose stack up and checks the
+    migration, readiness, auth, all three job kinds through the worker, UID 10001
+    and a read-only root filesystem, worker metrics, and a graceful stop.
+  - `scripts/helm_smoke.py` installs the chart in a kind cluster in both shapes,
+    and checks the migration, the jobs, and an upgrade that keeps the Redis
+    password. In the scaled shape it also checks that a pod outside the release
+    cannot reach Redis. It refuses any context that is not a disposable `kind-*`
+    or `k3d-trustmesh*` cluster.
+- **Supply-chain CI:**
+  - Container: hadolint, and a Trivy image scan that fails on fixable HIGH or
+    CRITICAL findings and reports to code scanning.
+  - Helm: `helm lint --strict`, kubeconform against Kubernetes 1.30, and chart
+    unit tests.
+  - Rust: `cargo audit`.
+  - Workflows: actionlint.
+  - Also new: a Postgres service in the integration job, CodeQL (Python,
+    TypeScript, and workflows), and Dependabot for pip, npm, cargo, GitHub
+    Actions, Docker, compose, and Terraform.
+
+### Changed
+
+- **The container image is rebuilt from scratch:**
+  - The Rust core and every dependency are built as wheels in separate stages.
+    The runtime installs wheels only, with no compilers, rustup, pip, or
+    setuptools, and it applies pending Debian security updates.
+  - Base images are pinned by digest.
+  - It runs as UID 10001 under tini, so signals reach the worker's job
+    processes.
+  - It works with a read-only root filesystem, with data in `/data`.
+  - It includes the `redis`, `otel`, and Postgres extras.
+- **Migrations ship inside the package** (`trustmesh/migrations`), so
+  `trustmesh db upgrade` works from a wheel or the image. `alembic.ini` points at
+  them (`script_location = trustmesh:migrations`), so `alembic` still works from
+  a checkout.
+- **Every GitHub Action is pinned** to a full commit SHA. Checkouts no longer
+  persist credentials, and workflows default to read-only permissions.
+- **CI runs Node 24**; Node 20 reached end of life in April 2026. The web console
+  declares its engine range (`^20.19.0 || >=22.12.0`).
+- **Locked builds:**
+  - `packages/core/Cargo.lock` and `infra/terraform/.terraform.lock.hcl` are now
+    committed, with provider checksums for Linux, macOS, and Windows.
+  - Rust builds use `--locked`, and Terraform init uses `-lockfile=readonly`.
+- **Web console dependencies:**
+  - Vite 5 to 8 (Rolldown);
+  - `@vitejs/plugin-react` 4 to 6;
+  - React Router 6 to 7 (now the `react-router` package).
+
+  The routes and deep links behave as before.
+
+### Deprecated
+
+- **Helm values from the 1.2 chart** still work but are deprecated (removed in
+  2.0); the install notes list any that are in use. Move them as follows:
+  - `replicaCount` to `api.replicaCount`;
+  - `service` to `api.service`;
+  - `resources` to `api.resources`;
+  - `env.TRUSTMESH_DATABASE_URL` to `database.url`.
+
+### Fixed
+
+- **The default Helm chart deployed a pod that could not start:** it set an
+  empty `TRUSTMESH_DATABASE_URL`. Its readiness probe also used `/healthz`, so a
+  pod with a broken database still received traffic.
+- **Dependency audits were advisory:** `pip-audit` and SBOM generation ended in
+  `|| true`, so a vulnerable dependency never failed CI.
+- **The old Dockerfile compiled the core in an unused stage** and shipped a full
+  Rust toolchain and build-essential in the runtime image.
+
+### Security
+
+- **PyO3 0.22 to 0.30** in the native core. This fixes RUSTSEC-2025-0020 (a buffer
+  overflow in `PyString::from_object`) and RUSTSEC-2026-0177 (a missing `Sync`
+  bound on closures). TrustMesh did not call either API, but every build pulled
+  in the vulnerable versions.
+- **Web console advisories cleared:** two high-severity (Vite dev-server file-access
+  bypasses and a React Router open redirect) and two moderate (esbuild and
+  `react-router-dom`). `npm audit` now reports none.
+- **The container image has no fixable HIGH or CRITICAL vulnerabilities** at
+  release time.
+
+### Upgrading
+
+- **Helm, from the 1.2 chart:**
+  1. Run `kubectl delete deployment <release-name>` once before `helm upgrade`.
+     The Deployment's label selector changed, and Kubernetes cannot change a
+     selector in place. The Service keeps its name.
+  2. Add hashed API keys (`auth.apiKeys`), or set `auth.requireAuth=false` on a
+     throwaway cluster.
+- **Databases:** no migration is needed. If you manage the schema yourself, run
+  `trustmesh db upgrade`. It adopts databases that earlier versions created
+  without Alembic.
+
 ## [1.2.0] - 2026-12-13
 
 A durable job queue. The default (in-process jobs) is unchanged; the Redis queue
@@ -391,7 +538,8 @@ First tagged release. It captures everything built up to this point.
 - 1.0.0 is intended for local use or behind an authenticating gateway that
   terminates TLS. See `SECURITY.md` for the supported deployment posture.
 
-[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Bihan-Banerjee/TrustMesh/releases/tag/v1.0.0
