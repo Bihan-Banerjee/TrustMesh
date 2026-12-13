@@ -18,6 +18,14 @@ Every pull request that changes `packages/` must add an entry under
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-13
+
+### Fixed
+
+- A Helm chart test matched one Helm version's exact wording of a schema error
+  and failed with the Helm in CI. It now accepts either wording. The chart is
+  unchanged.
+
 ## [1.4.0] - 2026-12-13
 
 Ready for PyPI: complete package metadata, a native core with one wheel per
@@ -631,7 +639,8 @@ First tagged release. It captures everything built up to this point.
 - 1.0.0 is intended for local use or behind an authenticating gateway that
   terminates TLS. See `SECURITY.md` for the supported deployment posture.
 
-[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.4.1...HEAD
+[1.4.1]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.1.0...v1.2.0

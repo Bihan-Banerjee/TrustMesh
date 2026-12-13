@@ -256,10 +256,10 @@ def test_web_console_is_opt_in(small: list[dict[str, Any]]) -> None:
     assert one(small, "ConfigMap", "tm-trustmesh")["data"]["TRUSTMESH_UI"] == "false"
     enabled = render("--set", "api.ui.enabled=true", values="sqlite-values.yaml")
     assert one(enabled, "ConfigMap", "tm-trustmesh")["data"]["TRUSTMESH_UI"] == "true"
-    assert (
-        "additional property port is not allowed"
-        in refused("--set", "api.ui.port=1").lower()
-    )
+    # Helm versions word this differently ("additional property port is not
+    # allowed" or "additional properties 'port' not allowed").
+    error = refused("--set", "api.ui.port=1").lower()
+    assert "port" in error and "not allowed" in error, error
 
 
 def test_config_or_secret_change_rolls_the_pods() -> None:
