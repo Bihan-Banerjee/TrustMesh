@@ -29,7 +29,7 @@ class SdkAzureReader:
             from azure.mgmt.authorization import AuthorizationManagementClient
         except ImportError as exc:  # pragma: no cover - needs the azure extra
             raise ImportError(
-                "live Azure ingestion needs the 'azure' extra: pip install -e '.[azure]'"
+                "live Azure ingestion needs the 'azure' extra: pip install 'trustmesh[azure]'"
             ) from exc
         self._scope = f"/subscriptions/{subscription_id}"
         self._client = AuthorizationManagementClient(

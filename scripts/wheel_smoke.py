@@ -139,6 +139,33 @@ def main(argv: list[str] | None = None) -> int:
                     "trustmesh-core",
                 ]
             )
+        # First a base install, with no extras: the CLI must work on its own.
+        run([*pip, "install", str(wheel)])
+        run([str(trustmesh), "version"], cwd=cwd, env=env)
+        run([str(trustmesh), "doctor"], cwd=cwd, env=env)
+        run(
+            [str(trustmesh), "analyze", str(SCENARIO), "-o", str(work / "base.json")],
+            cwd=cwd,
+            env=env,
+        )
+        serve = subprocess.run(
+            [str(trustmesh), "serve", "--dev"],
+            cwd=cwd,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+            timeout=120,
+        )
+        if serve.returncode == 0 or "trustmesh[api]" not in serve.stdout + serve.stderr:
+            fail(
+                f"serve without the api extra should name it:\n{serve.stdout}{serve.stderr}"
+            )
+        ok(
+            "base install (no extras): version, doctor, and analyze run; serve names the api extra"
+        )
+
         run([*pip, "install", f"{wheel}[api]"])
         ok(f"installed {wheel.name}[api] into a clean virtualenv")
 

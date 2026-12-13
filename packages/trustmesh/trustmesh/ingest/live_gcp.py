@@ -33,7 +33,7 @@ class SdkGcpReader:
             from google.cloud import resourcemanager_v3
         except ImportError as exc:  # pragma: no cover - needs the gcp extra
             raise ImportError(
-                "live GCP ingestion needs the 'gcp' extra: pip install -e '.[gcp]'"
+                "live GCP ingestion needs the 'gcp' extra: pip install 'trustmesh[gcp]'"
             ) from exc
         self._project_id = project_id
         self._projects = resourcemanager_v3.ProjectsClient()

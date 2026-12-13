@@ -761,7 +761,7 @@ def serve(
         import uvicorn
     except ImportError as exc:  # pragma: no cover
         raise typer.BadParameter(
-            "the API server needs the 'api' extra: pip install -e '.[api]'"
+            "the API server needs the 'api' extra: pip install 'trustmesh[api]'"
         ) from exc
 
     from trustmesh.api import create_app
@@ -910,7 +910,7 @@ def ingest_aws(
         from trustmesh.ingest.live_aws import ingest_live_aws
     except ImportError as exc:
         raise typer.BadParameter(
-            "live AWS ingestion needs the 'aws' extra: pip install -e '.[aws]'"
+            "live AWS ingestion needs the 'aws' extra: pip install 'trustmesh[aws]'"
         ) from exc
 
     try:

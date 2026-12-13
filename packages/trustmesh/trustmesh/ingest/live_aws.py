@@ -37,7 +37,7 @@ def _require_boto3() -> Any:
         import boto3
     except ImportError as exc:  # pragma: no cover - exercised only without the extra
         raise ImportError(
-            "live AWS ingestion needs the 'aws' extra: pip install -e '.[aws]'"
+            "live AWS ingestion needs the 'aws' extra: pip install 'trustmesh[aws]'"
         ) from exc
     return boto3
 

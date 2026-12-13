@@ -18,6 +18,20 @@ Every pull request that changes `packages/` must add an entry under
 
 ## [Unreleased]
 
+## [1.4.4] - 2026-12-13
+
+### Fixed
+
+- **The CLI works on a base install.** Before, `pip install trustmesh` without the
+  `api` extra gave a CLI that crashed on startup (`No module named 'fastapi'`):
+  importing `trustmesh.api` loaded the FastAPI app eagerly. The app now loads only
+  when it is created. `version`, `doctor`, `analyze`, `keys`, and the other
+  offline commands need no extras.
+- **Missing-extra messages show the PyPI command**, for example
+  `pip install 'trustmesh[api]'`, instead of the source-checkout
+  `pip install -e '.[api]'`.
+- **The release install test now also checks a base install** with no extras.
+
 ## [1.4.3] - 2026-12-13
 
 ### Fixed
@@ -658,7 +672,8 @@ First tagged release. It captures everything built up to this point.
 - 1.0.0 is intended for local use or behind an authenticating gateway that
   terminates TLS. See `SECURITY.md` for the supported deployment posture.
 
-[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.4.3...HEAD
+[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.4.4...HEAD
+[1.4.4]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.4.3...v1.4.4
 [1.4.3]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.4.2...v1.4.3
 [1.4.2]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.4.1...v1.4.2
 [1.4.1]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.4.0...v1.4.1
