@@ -103,7 +103,8 @@ We aim to:
 - **CodeQL** analyzes the Python package, the web console, and the workflows. A
   CycloneDX SBOM is attached to every release.
 - **Release assets are attested (1.4.0 and later).** Every wheel, sdist, and bundle
-  on a GitHub Release has a signed build-provenance attestation. Verify a download
+  on a GitHub Release has a signed build-provenance attestation (GitHub stores these
+  while the repository is public). Verify a download
   with `gh attestation verify <file> --repo Bihan-Banerjee/TrustMesh`. PyPI uploads
   (from 2.0) use trusted publishing, with no stored tokens, and carry PEP 740
   attestations.

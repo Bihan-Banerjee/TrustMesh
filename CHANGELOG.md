@@ -18,6 +18,17 @@ Every pull request that changes `packages/` must add an entry under
 
 ## [Unreleased]
 
+## [1.4.3] - 2026-12-13
+
+### Fixed
+
+- **The GitHub Release is created from a private repository.** GitHub stores
+  build-provenance attestations only for public repositories, so the release job
+  failed while the repository is private. It now skips the attestation step there,
+  and attests again once the repository is public.
+- **The TestPyPI dry run can be repeated.** Files already uploaded are skipped
+  instead of failing the upload.
+
 ## [1.4.2] - 2026-12-13
 
 ### Fixed
@@ -647,7 +658,8 @@ First tagged release. It captures everything built up to this point.
 - 1.0.0 is intended for local use or behind an authenticating gateway that
   terminates TLS. See `SECURITY.md` for the supported deployment posture.
 
-[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.4.2...HEAD
+[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.4.3...HEAD
+[1.4.3]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.4.2...v1.4.3
 [1.4.2]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.4.1...v1.4.2
 [1.4.1]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.3.0...v1.4.0
