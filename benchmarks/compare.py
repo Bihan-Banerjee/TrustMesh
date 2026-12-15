@@ -67,6 +67,17 @@ def collect(
         if bm.get(key) and cm.get(key):
             checks.append(Check(f"matcher.{key}", bm[key], cm[key], True))
 
+    br, cr = baseline.get("render", {}), current.get("render", {})
+    for key in ("braille_fps", "halfblock_fps", "kitty_fps"):
+        if br.get(key) and cr.get(key):
+            checks.append(Check(f"render.{key}", br[key], cr[key], True))
+    if br.get("layout_seconds") and cr.get("layout_seconds"):
+        checks.append(
+            Check(
+                "render.layout_seconds", br["layout_seconds"], cr["layout_seconds"], False
+            )
+        )
+
     for section, timing_keys in (
         ("scale", ("python_seconds", "native_seconds")),
         ("whatif", ("full_seconds", "incremental_seconds")),

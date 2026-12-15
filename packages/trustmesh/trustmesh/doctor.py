@@ -408,15 +408,19 @@ def check_terminal(env: dict[str, str] | None = None, console: Any = None) -> li
             else (console.color_system or "none"),
         ),
     ]
-    unicode_ok = "utf" in (console.encoding or "").lower()
-    if env.get("KITTY_WINDOW_ID") or env.get("TERM") == "xterm-kitty":
-        graphics = "kitty graphics protocol likely"
-    elif env.get("TERM_PROGRAM") in {"iTerm.app", "WezTerm"}:
-        graphics = f"inline images likely ({env['TERM_PROGRAM']})"
-    elif unicode_ok:
-        graphics = "character cells (braille and half-block)"
+    try:
+        from trustmesh.render3d.detect import detect
+    except ImportError:
+        graphics = "3D rendering needs numpy (pip install 'trustmesh[tui]')"
     else:
-        graphics = "ASCII only (the terminal encoding is not UTF-8)"
+        # No active probe here: doctor output may be piped or logged.
+        from types import SimpleNamespace
+
+        stream = SimpleNamespace(
+            isatty=lambda: bool(console.is_terminal), encoding=console.encoding
+        )
+        caps = detect(env=env, stream=stream, probe=False)  # type: ignore[arg-type]
+        graphics = f"graph render would use {caps.renderer} ({caps.reason})"
     hints = [
         f"{name}={env[name]}"
         for name in ("TERM", "COLORTERM", "TERM_PROGRAM", "WT_SESSION")

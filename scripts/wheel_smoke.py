@@ -162,12 +162,47 @@ def main(argv: list[str] | None = None) -> int:
             fail(
                 f"serve without the api extra should name it:\n{serve.stdout}{serve.stderr}"
             )
+        render = subprocess.run(
+            [str(trustmesh), "graph", "render", str(SCENARIO)],
+            cwd=cwd,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+            timeout=120,
+        )
+        if (
+            render.returncode == 0
+            or "trustmesh[tui]" not in render.stdout + render.stderr
+        ):
+            fail(
+                f"graph render without the tui extra should name it:\n{render.stdout}{render.stderr}"
+            )
         ok(
-            "base install (no extras): version, doctor, and analyze run; serve names the api extra"
+            "base install (no extras): version, doctor, and analyze run; "
+            "serve and graph render name their extras"
         )
 
-        run([*pip, "install", f"{wheel}[api]"])
-        ok(f"installed {wheel.name}[api] into a clean virtualenv")
+        run([*pip, "install", f"{wheel}[api,tui]"])
+        ok(f"installed {wheel.name}[api,tui] into a clean virtualenv")
+        frame = work / "frame.txt"
+        run(
+            [
+                str(trustmesh),
+                "graph",
+                "render",
+                str(SCENARIO),
+                "--out",
+                str(frame),
+                "--no-cache",
+            ],
+            cwd=cwd,
+            env=env,
+        )
+        if "admin" not in frame.read_text(encoding="utf-8"):
+            fail("graph render wrote a frame without the admin label")
+        ok("graph render draws the starter scenario")
 
         version = run([str(trustmesh), "version"], cwd=cwd, env=env).stdout
         if args.expect_native and "native trustmesh_core" not in version:

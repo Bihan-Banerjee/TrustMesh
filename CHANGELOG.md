@@ -18,6 +18,51 @@ Every pull request that changes `packages/` must add an entry under
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-15
+
+### Added
+
+- **`trustmesh graph render`: the identity graph in 3D, in the terminal.** Attack
+  paths are drawn bright, with a pulse that runs from the starting principal to the
+  admin it reaches; the rest of the graph is dimmed. Edge colors say what an edge
+  lets an attacker do (assume, run as, pass a role, mint a credential, rewrite a
+  policy, read data, membership), and a legend under the frame names them.
+  - `--path tm-...` highlights one finding; `--spin` rotates the graph (stop with
+    Ctrl+C, or `--frames N`); `--yaw`, `--pitch`, and `--zoom` aim the camera;
+    `--labels path|all|none` picks which nodes are named.
+  - `--out frame.png` writes an image (`--size 1280x800`) and `--out frame.txt` a
+    text frame, for docs, tickets, and CI artifacts.
+  - Graphs above `--max-nodes` (600 by default) are collapsed into grouped
+    super-nodes, keeping every node on a highlighted path.
+- **Six renderers, picked automatically** (`--renderer auto`, or name one):
+  - pixel images over the kitty graphics protocol (kitty, WezTerm, Ghostty),
+    iTerm2 inline images (iTerm2, WezTerm), and DEC Sixel (foot, mlterm, recent
+    Windows Terminal);
+  - text cells that work anywhere: braille (2x4 dots per cell), half blocks (two
+    colored pixels per cell), and plain ASCII.
+  - Detection reads environment hints, then asks the terminal (a kitty graphics
+    query and a DA1 request, 150 ms at most). It honors `NO_COLOR`, uses
+    truecolor, 256 colors, or none to match the terminal, and writes plain ASCII
+    with no color when output is not a terminal. Windows consoles are not probed.
+- **A rendering engine in `trustmesh.render3d`**, built on numpy alone:
+  - a seeded 3D force-directed layout, exact up to 1,500 nodes and grid-approximated
+    above, cached on disk by graph structure (`TRUSTMESH_CACHE_DIR`, or the user
+    cache directory; `--no-cache` skips it);
+  - an orbit camera with perspective, zoom, pan, focus, and fit;
+  - a rasterizer with a depth buffer, anti-aliased edges (dashed when a grant is
+    conditional), shaded node discs, distance fog, and labels;
+  - its own PNG, kitty, iTerm2, and Sixel encoders (no image library).
+- **The `tui` extra** (`pip install 'trustmesh[tui]'`), which adds numpy. `all`
+  includes it. Without it, `graph render` says which extra to install and every
+  other command works as before.
+- **`trustmesh doctor` names the renderer** `graph render` would pick here, and why.
+- **A rendering benchmark**: `benchmarks/run.py` times layout and frames for 500
+  identities at 160x50 cells, and `benchmarks/compare.py` checks it against the
+  baseline. On the reference machine: braille 43 fps, half blocks 70 fps, kitty
+  25 fps, layout 2.0 s (cached afterwards).
+- **The release install test** checks that a base install names the `tui` extra
+  and that `[api,tui]` renders the starter scenario.
+
 ## [1.4.4] - 2026-12-13
 
 ### Fixed
@@ -672,7 +717,8 @@ First tagged release. It captures everything built up to this point.
 - 1.0.0 is intended for local use or behind an authenticating gateway that
   terminates TLS. See `SECURITY.md` for the supported deployment posture.
 
-[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.4.4...HEAD
+[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.4.4...v1.5.0
 [1.4.4]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.4.3...v1.4.4
 [1.4.3]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.4.2...v1.4.3
 [1.4.2]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.4.1...v1.4.2

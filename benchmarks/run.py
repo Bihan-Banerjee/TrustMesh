@@ -165,6 +165,47 @@ def bench_whatif(sizes: list[int]) -> list[dict[str, Any]]:
     return rows
 
 
+def bench_render(identities: int = 500, frames: int = 30) -> dict[str, Any] | None:
+    """Terminal 3D rendering: layout time and frames per second at 160x50 cells.
+
+    The Phase 5 target is 30 fps or better for about 500 nodes in braille. Skipped
+    when numpy (the ``tui`` extra) is not installed.
+    """
+
+    try:
+        from trustmesh.render3d.layout import layout_scene
+        from trustmesh.render3d.scene import build_scene, highlight_paths
+        from trustmesh.render3d.view import View
+    except ImportError:
+        return None
+    from trustmesh.graph import build_graph, to_graphology
+    from trustmesh.reach.analyzer import analyze_graph
+
+    env = generate_environment(identities, seed=0)
+    graph = build_graph(env)
+    scene = build_scene(to_graphology(graph), highlight_paths(analyze_graph(env, graph)))
+    start = time.perf_counter()
+    positions = layout_scene(scene, cache=None)
+    layout_seconds = time.perf_counter() - start
+    view = View(scene, positions)
+    view.camera = view.framing()
+    result: dict[str, Any] = {
+        "nodes": scene.node_count,
+        "edges": scene.edge_count,
+        "layout_seconds": round(layout_seconds, 3),
+    }
+    for renderer in ("braille", "halfblock", "kitty"):
+        times = []
+        for i in range(frames):
+            view.camera = view.camera.orbit(0.03)
+            t = time.perf_counter()
+            view.frame(renderer, 160, 50, time=i / 24)
+            times.append(time.perf_counter() - t)
+        median = sorted(times)[len(times) // 2]
+        result[f"{renderer}_fps"] = round(1.0 / median, 1)
+    return result
+
+
 def _maybe_chart_matcher(result: dict[str, Any]) -> None:
     try:
         import matplotlib
@@ -284,11 +325,17 @@ def main() -> None:
     print("benchmarking what-if (full vs incremental)...")
     whatif_rows = bench_whatif(sizes)
 
-    results = {
+    print("benchmarking terminal rendering (500 identities, 160x50 cells)...")
+    render_result = bench_render()
+    print(f"  {render_result or 'skipped: numpy is not installed'}")
+
+    results: dict[str, Any] = {
         "matcher": matcher_result,
         "scale": scale_rows,
         "whatif": whatif_rows,
     }
+    if render_result is not None:
+        results["render"] = render_result
     (HERE / "results.json").write_text(json.dumps(results, indent=2), encoding="utf-8")
     _maybe_chart_matcher(matcher_result)
     _maybe_chart_scale(scale_rows)

@@ -38,5 +38,13 @@
       "incremental_seconds": 0.1579,
       "speedup": 3.14
     }
-  ]
+  ],
+  "render": {
+    "nodes": 502,
+    "edges": 578,
+    "layout_seconds": 1.971,
+    "braille_fps": 42.6,
+    "halfblock_fps": 69.9,
+    "kitty_fps": 24.9
+  }
 }

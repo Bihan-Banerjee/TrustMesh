@@ -12,7 +12,7 @@ infrastructure changes.
 ```bash
 python -m venv .venv
 # Windows: .\.venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
-pip install -e ".[dev,graph,api,aws,bench]"
+pip install -e ".[dev,graph,api,aws,bench,tui]"
 
 # Optional: build the native matcher (falls back to pure Python without it)
 pip install maturin

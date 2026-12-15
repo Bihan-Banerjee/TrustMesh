@@ -557,7 +557,22 @@ because the fonts are bundled.
 - the version, matcher backend, and installed extras;
 - the settings and the database schema;
 - Redis, API keys, and tracing;
-- what the terminal can display.
+- what the terminal can display, and which renderer `graph render` would use.
+
+``trustmesh graph render`` (the ``tui`` extra) draws the graph in 3D in the terminal.
+``trustmesh.render3d`` is a small software renderer on numpy:
+
+- a seeded 3D force-directed layout, cached by graph structure, with a grid
+  approximation for repulsion above 1,500 nodes;
+- an orbit camera and a rasterizer with a depth buffer, anti-aliased edges colored
+  by edge verb, shaded discs, and a pulse along attack paths;
+- encoders for braille, half-block, and ASCII text cells, and for kitty, iTerm2,
+  and Sixel images.
+
+Detection reads environment hints, then asks the terminal: a kitty graphics query,
+a cell-size query, and DA1, within 150 ms. Text output is the fallback everywhere,
+and plain ASCII is used when output is not a terminal. For 500 identities at 160x50
+cells, braille renders at about 43 frames per second.
 
 Releases are tested from the built artifacts on Linux, Windows, and macOS before
 they are published. Each GitHub Release asset carries a build-provenance

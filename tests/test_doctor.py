@@ -274,11 +274,15 @@ def _console(encoding: str = "utf-8", terminal: bool = True) -> SimpleNamespace:
 @pytest.mark.parametrize(
     ("env", "encoding", "expected"),
     [
-        ({"KITTY_WINDOW_ID": "1"}, "utf-8", "kitty graphics protocol"),
-        ({"TERM_PROGRAM": "iTerm.app"}, "utf-8", "inline images likely (iTerm.app)"),
-        ({"TERM_PROGRAM": "WezTerm"}, "utf-8", "inline images likely (WezTerm)"),
-        ({"WT_SESSION": "x"}, "utf-8", "character cells (braille and half-block)"),
-        ({}, "cp1252", "ASCII only"),
+        ({"KITTY_WINDOW_ID": "1"}, "utf-8", "would use kitty (environment hint)"),
+        (
+            {"TERM_PROGRAM": "iTerm.app"},
+            "utf-8",
+            "would use iterm (TERM_PROGRAM=iTerm.app)",
+        ),
+        ({"TERM_PROGRAM": "WezTerm"}, "utf-8", "would use iterm (TERM_PROGRAM=WezTerm)"),
+        ({"WT_SESSION": "x"}, "utf-8", "would use braille (unicode text cells)"),
+        ({}, "cp1252", "would use ascii (the encoding is not UTF-8)"),
     ],
 )
 def test_terminal_graphics_hints(
@@ -288,6 +292,14 @@ def test_terminal_graphics_hints(
     assert expected in checks["graphics"].detail
     assert checks["output"].detail.startswith("interactive terminal, 120x40")
     assert checks["color"].detail == "truecolor"
+
+
+def test_terminal_graphics_without_numpy(monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+
+    monkeypatch.setitem(sys.modules, "trustmesh.render3d.detect", None)
+    checks = {c.name: c for c in check_terminal({}, _console())}
+    assert "pip install 'trustmesh[tui]'" in checks["graphics"].detail
 
 
 def test_terminal_respects_no_color() -> None:

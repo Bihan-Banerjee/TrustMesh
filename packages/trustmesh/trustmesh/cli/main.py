@@ -858,6 +858,15 @@ def remediate(
             console.print(f"wrote {pr / filename}")
 
 
+def _register_render() -> None:
+    from trustmesh.cli.render import render_command
+
+    graph_app.command("render")(render_command)
+
+
+_register_render()
+
+
 @graph_app.command("build")
 def graph_build(
     environment: Path = typer.Argument(

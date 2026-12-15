@@ -91,7 +91,9 @@ prod = [
     "psycopg[binary]>=3.1",
 ]
 # Everything a user might want, except development and benchmark tooling.
-all = ["trustmesh[native,graph,api,aws,azure,gcp,redis,otel,prod,llm]"]
+# Terminal 3D graph rendering (trustmesh graph render).
+tui = ["numpy>=1.26"]
+all = ["trustmesh[native,graph,api,aws,azure,gcp,redis,otel,prod,llm,tui]"]
 bench = ["matplotlib>=3.8"]
 # Optional: enables the LLM-assisted stakeholder report (trustmesh report --llm).
 # Without it, the report falls back to the deterministic template.

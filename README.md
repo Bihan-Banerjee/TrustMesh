@@ -132,6 +132,7 @@ pure-Python implementation. Pick only the extras you need:
 | `redis`, `prod` | the durable job queue, shared rate limits, Postgres drivers |
 | `otel` | OpenTelemetry tracing |
 | `llm` | the LLM-assisted stakeholder report |
+| `tui` | `trustmesh graph render`, the 3D graph in the terminal (numpy) |
 | `all` | all of the above |
 
 ## Quick start (from source)
@@ -202,6 +203,8 @@ trustmesh ingest gcp   --project <id>      [--analyze] [--sarif out] -o export.j
 trustmesh timeline <scenario>               # attack-surface drift over time
 trustmesh report   <env.json> [--llm]       # plain-language stakeholder report
 trustmesh graph build <env.json> -o g.json
+trustmesh graph render <env.json> [--path ID] [--spin] [--out frame.png|frame.txt]
+                                            # the graph in 3D, in the terminal (tui extra)
 trustmesh serve [--dev] [--ui]              # the HTTP API (--dev: local, no keys; --ui: web console)
 trustmesh doctor [--json] [--strict]        # what is installed, configured, and reachable
 trustmesh keys generate --tenant <name>     # new API key + its hashed config entry
@@ -210,6 +213,24 @@ trustmesh worker [--concurrency N] [--burst] # run queued jobs (needs TRUSTMESH_
 trustmesh queue status | dead | requeue-dead # inspect and manage the job queue
 trustmesh db upgrade | status [--check]      # migrate or inspect the database schema
 ```
+
+### The graph in the terminal
+
+`trustmesh graph render` draws the identity graph in 3D, with attack paths lit and
+a pulse running along each one toward the admin it reaches:
+
+```bash
+pip install "trustmesh[tui]"
+trustmesh graph render scenarios/starter-org/environment.json          # one frame
+trustmesh graph render env.json --path tm-3cbebcdd71 --spin             # one finding, rotating
+trustmesh graph render env.json --out graph.png --size 1600x1000        # an image
+```
+
+It picks the best output the terminal supports: real pixels over the kitty
+graphics protocol, iTerm2 inline images, or Sixel; otherwise braille, half-block,
+or plain ASCII text cells, in truecolor, 256 colors, or none. Piped or logged
+output is plain ASCII. `trustmesh doctor` shows the choice, and `--renderer`
+overrides it.
 
 ## HTTP API
 
@@ -460,6 +481,7 @@ packages/trustmesh   Python package
   validate/          Access Analyzer reconciliation, last-accessed analysis
   monitor/           attack-surface drift detection and notifiers
   formats/           SARIF output
+  render3d/          terminal 3D rendering: layout, camera, rasterizer, text and pixel encoders
   snapshots/         temporal drift and the attack-surface timeline
   api/ worker/ store/ obs/   FastAPI (middleware, problem+json), async jobs, tenant-scoped persistence, metrics/logs/tracing
   migrations/        Alembic database migrations (shipped in the package; `trustmesh db upgrade`)
