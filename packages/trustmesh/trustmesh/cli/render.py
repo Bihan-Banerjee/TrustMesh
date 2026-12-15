@@ -29,6 +29,8 @@ LABELS = ("path", "all", "none")
 ALT_SCREEN_ON = "\x1b[?1049h\x1b[?25l\x1b[2J"
 ALT_SCREEN_OFF = "\x1b[?25h\x1b[?1049l"
 HOME = "\x1b[H"
+CLEAR_LINE = "\x1b[K"
+CLEAR_BELOW = "\x1b[J"
 
 
 def _choice(value: str, options: tuple[str, ...], name: str) -> str:
@@ -110,6 +112,9 @@ def render_command(
         raise typer.BadParameter("use at least 10", param_hint="--max-nodes")
     if fps <= 0:
         raise typer.BadParameter("must be positive", param_hint="--fps")
+    for value, hint in ((cols, "--cols"), (rows, "--rows")):
+        if value is not None and not 4 <= value <= 2000:
+            raise typer.BadParameter("use between 4 and 2000 cells", param_hint=hint)
     if out is not None and out.suffix.lower() not in (".png", ".txt"):
         raise typer.BadParameter(
             "write a .png image or a .txt text frame", param_hint="--out"
@@ -240,9 +245,10 @@ def _spin(
         while frames is None or count < frames:
             began = time.monotonic()
             frame = view.frame(renderer, cols, rows, color=mode, time=began - start)
-            out.write(
-                (HOME if interactive else "") + frame + ("" if interactive else "\n")
-            )
+            if interactive and renderer in ("braille", "halfblock", "ascii"):
+                # Clear what the previous frame left past each line's end, and below.
+                frame = frame.replace("\n", CLEAR_LINE + "\n") + CLEAR_LINE + CLEAR_BELOW
+            out.write(HOME + frame if interactive else frame + "\n")
             out.flush()
             view.camera = view.camera.orbit(step)
             count += 1

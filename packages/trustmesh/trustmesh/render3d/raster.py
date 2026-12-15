@@ -109,6 +109,12 @@ class _Samples:
             self.alpha.append(alpha[keep])
 
 
+def line_width_for(width: int, height: int) -> int:
+    """Edge thickness that reads well at an image size: 1 pixel per ~360 pixels."""
+
+    return max(1, round(min(width, height) / 360))
+
+
 def render_frame(
     scene: Scene,
     positions: npt.ArrayLike,
@@ -119,11 +125,13 @@ def render_frame(
     time: float = 0.0,
     labels: LabelMode = "path",
     focus: int | None = None,
+    line_width: int = 1,
 ) -> FrameBuffer:
     """Draw ``scene`` at ``positions`` as seen by ``camera``.
 
     ``time`` (seconds) moves the pulse along highlighted paths. ``focus`` is a node
-    index to label and brighten (the TUI's selected node).
+    index to label and brighten (the TUI's selected node). ``line_width`` is the
+    edge thickness in pixels (see :func:`line_width_for`).
     """
 
     fb = FrameBuffer.empty(width, height)
@@ -134,7 +142,9 @@ def render_frame(
     if visible_depths.size == 0:
         return fb
     near, far = float(visible_depths.min()), float(visible_depths.max())
-    span = max(far - near, 1e-6)
+    # Fog over the depth range, but never steeper than over 60% of the viewing
+    # distance: in a small graph the farther node is not much farther away.
+    span = max(far - near, 0.6 * camera.distance, 1e-6)
 
     def shade(depth: FloatArray) -> FloatArray:
         fog = np.clip((depth - near) / span, 0.0, 1.0)
@@ -154,6 +164,7 @@ def render_frame(
         dimmed,
         shade,
         samples,
+        max(1, int(line_width)),
     )
     _nodes(scene, proj, width, height, dimmed, focus, shade, samples)
     _resolve(fb, samples)
@@ -172,6 +183,7 @@ def _edges(
     dimmed: bool,
     shade: Shade,
     samples: _Samples,
+    line_width: int = 1,
 ) -> None:
     if scene.edge_count == 0:
         return
@@ -227,14 +239,20 @@ def _edges(
         color = color + (255.0 - color) * (0.75 * pulse)[:, None].astype(np.float32)
 
     # Wu anti-aliasing: the major axis steps by whole pixels; the minor coordinate
-    # is shared by the two pixels it falls between.
+    # is shared by the two pixels it falls between. A wider line adds fully
+    # covered pixels between those two.
     steep = steep[edge_of]
     major = np.where(steep, y, x)
-    minor = np.where(steep, x, y)
+    minor = np.where(steep, x, y) - (line_width - 1) / 2.0
     major_i = np.rint(major).astype(np.int64)
     minor_lo = np.floor(minor).astype(np.int64)
     frac = (minor - minor_lo).astype(np.float32)
-    for offset, weight in ((0, 1.0 - frac), (1, frac)):
+    weights = [(0, 1.0 - frac)]
+    if line_width > 1:
+        full = np.ones_like(frac)
+        weights += [(k, full) for k in range(1, line_width)]
+    weights += [(line_width, frac)]
+    for offset, weight in weights:
         mi = minor_lo + offset
         px = np.where(steep, mi, major_i)
         py = np.where(steep, major_i, mi)

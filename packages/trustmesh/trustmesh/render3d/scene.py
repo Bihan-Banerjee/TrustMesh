@@ -135,6 +135,46 @@ def _node_radius(attrs: dict[str, Any]) -> float:
     return RADIUS_RESOURCE if kind == "resource" else RADIUS_IDENTITY
 
 
+def _keep(
+    graphology: dict[str, Any], paths: Sequence[HighlightPath], budget: int
+) -> set[str]:
+    """Which nodes to show when the graph is over budget.
+
+    First every node on a highlighted path, then the graph around them in
+    breadth-first order, then the best-connected remaining nodes, until the budget
+    is used. Everything else collapses into grouped super-nodes.
+    """
+
+    keys = sorted(str(n["key"]) for n in graphology["nodes"])
+    adjacency: dict[str, set[str]] = {k: set() for k in keys}
+    for edge in graphology["edges"]:
+        src, dst = str(edge["source"]), str(edge["target"])
+        if src in adjacency and dst in adjacency:
+            adjacency[src].add(dst)
+            adjacency[dst].add(src)
+    order: list[str] = []
+    seen: set[str] = set()
+    seeds = sorted(
+        {k for p in paths for s in p.steps for k in (s.src, s.dst)}
+        | {k for p in paths for k in (p.source, p.target)}
+    )
+    queue = [k for k in seeds if k in adjacency]
+    seen.update(queue)
+    while queue and len(order) < budget:
+        key = queue.pop(0)
+        order.append(key)
+        for neighbor in sorted(adjacency[key]):
+            if neighbor not in seen:
+                seen.add(neighbor)
+                queue.append(neighbor)
+    if len(order) < budget:
+        rest = sorted(
+            (k for k in keys if k not in seen), key=lambda k: (-len(adjacency[k]), k)
+        )
+        order.extend(rest[: budget - len(order)])
+    return set(order[:budget])
+
+
 def build_scene(
     graphology: dict[str, Any],
     paths: Sequence[HighlightPath] = (),
@@ -151,9 +191,9 @@ def build_scene(
     if max_nodes is not None and len(graphology["nodes"]) > max_nodes:
         from trustmesh.graph.tiling import tile_graph
 
-        priority = {k for p in paths for s in p.steps for k in (s.src, s.dst)}
-        priority |= {k for p in paths for k in (p.source, p.target)}
-        graphology = tile_graph(graphology, limit=max_nodes, priority=priority)
+        graphology = tile_graph(
+            graphology, limit=max_nodes, priority=_keep(graphology, paths, max_nodes)
+        )
         meta = dict(graphology.get("meta", {}))
 
     nodes = sorted(graphology["nodes"], key=lambda n: str(n["key"]))

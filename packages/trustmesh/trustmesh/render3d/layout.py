@@ -29,6 +29,8 @@ FloatArray = npt.NDArray[np.float64]
 Positions = npt.NDArray[np.float32]
 
 EXACT_LIMIT = 1500
+# Part of the cache key: bump it when the layout algorithm changes.
+LAYOUT_VERSION = 2
 # Pull toward the origin. Two components of n nodes settle about sqrt(2n / GRAVITY)
 # apart, so separate pieces of a small graph stay a few units from each other.
 GRAVITY = 0.35
@@ -73,7 +75,7 @@ def layout_scene(
 
     n = scene.node_count
     iterations = default_iterations(n) if iterations is None else iterations
-    key = f"{scene.structure_key()}-s{seed}-i{iterations}"
+    key = f"{scene.structure_key()}-s{seed}-i{iterations}-v{LAYOUT_VERSION}"
     hit = _MEMORY.get(key)
     if hit is not None:
         return hit.copy()
@@ -143,7 +145,29 @@ def force_layout(
         pos += disp / np.maximum(length, 1e-9) * np.minimum(length, temperature)
 
     pos -= pos.mean(axis=0)
-    return pos.astype(np.float32)
+    return _principal_axes(pos).astype(np.float32)
+
+
+def _principal_axes(pos: FloatArray) -> FloatArray:
+    """Rotate so the widest spread runs along x, the next along y, the least along z.
+
+    The default camera looks mostly down the z axis, so a graph is seen from its
+    broad side: a chain or a flat cluster is never viewed end-on. Each axis is
+    signed so the farthest point lies on its positive side, which keeps the result
+    deterministic.
+    """
+
+    if len(pos) < 2:
+        return pos
+    _, _, vt = np.linalg.svd(pos, full_matrices=False)
+    rotated: FloatArray = pos @ vt.T
+    if rotated.shape[1] < 3:
+        rotated = np.pad(rotated, ((0, 0), (0, 3 - rotated.shape[1])))
+    for axis in range(3):
+        column = rotated[:, axis]
+        if abs(column.min()) > abs(column.max()):
+            rotated[:, axis] = -column
+    return rotated
 
 
 def _unique_pairs(edges: npt.NDArray[np.int32] | None) -> npt.NDArray[np.int64]:

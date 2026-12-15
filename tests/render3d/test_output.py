@@ -504,3 +504,55 @@ def test_cli_render_without_numpy_names_the_extra(
     result = CliRunner().invoke(app, ["graph", "render", str(STARTER)])
     assert result.exit_code != 0
     assert "trustmesh[tui]" in " ".join(result.output.split())
+
+
+# --- audit regressions (1.5.1) --------------------------------------------------------
+
+
+def test_spin_clears_what_the_last_frame_left(monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+
+    from trustmesh.cli import render as render_cli
+
+    out = io.StringIO()
+    monkeypatch.setattr(sys, "stdout", out)
+    render_cli._spin(_demo_view(), "braille", "none", 30, 8, 1000.0, 2, True)
+    text = out.getvalue().split(render_cli.ALT_SCREEN_OFF)[0]
+    frames = text.split(render_cli.HOME)[1:]
+    assert len(frames) == 2
+    for frame in frames:
+        lines = frame.split("\n")
+        assert all(line.endswith(render_cli.CLEAR_LINE) for line in lines[:-1])
+        assert render_cli.CLEAR_BELOW in lines[-1]
+
+
+def test_wide_images_get_thicker_edges() -> None:
+    from trustmesh.render3d.raster import line_width_for
+
+    scene = scene_from_points([("a", RED), ("b", BLUE)], [(0, 1, BLUE)], radius=0.01)
+    positions = np.array([[-1.0, 0.0, 0.0], [1.0, 0.0, 0.0]], dtype=np.float32)
+    camera = Camera(yaw=0.0, pitch=0.0).fit(positions)
+    thin = render_frame(scene, positions, camera, 400, 300, line_width=1)
+    thick = render_frame(scene, positions, camera, 400, 300, line_width=3)
+    assert (thick.coverage > 0.5).sum() > 2 * (thin.coverage > 0.5).sum()
+    assert line_width_for(320, 200) == 1
+    assert line_width_for(1600, 1000) == 3
+
+
+def test_fog_does_not_darken_the_far_node_of_a_small_graph() -> None:
+    scene = scene_from_points([("near", BLUE), ("far", RED)], radius=0.2)
+    camera = Camera(yaw=0.0, pitch=0.0, distance=4.0)
+    _, _, forward = camera.basis()
+    positions = np.stack([-forward * 0.4 + [0.6, 0, 0], forward * 0.4 - [0.6, 0, 0]])
+    fb = render_frame(
+        scene, positions.astype(np.float32), camera, 200, 200, labels="none"
+    )
+    brightest_red = fb.rgb[..., 0][fb.coverage > 0.9].max()
+    assert brightest_red > 0.8 * RED[0]
+
+
+@pytest.mark.parametrize("bad", ["0", "-3", "5000"])
+def test_cli_render_rejects_bad_cell_counts(bad: str) -> None:
+    result = CliRunner().invoke(app, ["graph", "render", str(STARTER), "--rows", bad])
+    assert result.exit_code != 0
+    assert "between 4 and 2000 cells" in " ".join(result.output.split())

@@ -18,6 +18,36 @@ Every pull request that changes `packages/` must add an entry under
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-15
+
+### Fixed
+
+Found in an audit of `trustmesh graph render` frames across every scenario and
+generated graphs of 100 to 1,000 identities.
+
+- **The whole graph stays in view.** With attack paths highlighted, the camera
+  zoomed onto the paths and could leave 90% of the graph outside the frame. It now
+  fits the whole graph, always including path nodes, and leaves out only isolated
+  nodes far from everything else, which would otherwise shrink the rest to a speck.
+- **Small graphs are seen from the side.** Layouts are now rotated so their widest
+  spread faces the camera. Before, a two-node path could be viewed end-on, with
+  one node hiding the other and the edge invisible.
+- **Large graphs use the node budget.** A graph over `--max-nodes` kept only the
+  attack paths' immediate neighbors (16 of 1,000 identities, with a 600 budget).
+  It now keeps the paths, then the graph around them, then the best-connected
+  remaining nodes, up to the budget, and groups the rest.
+- **`--spin` no longer leaves stray characters** from the previous frame where the
+  next one is blank.
+- **The far node of a small graph is not darkened.** Distance fog was scaled to
+  the graph's own depth, so in a two-node graph the farther node always got the
+  full fade. It is now scaled to the viewing distance.
+- **Edges in images are thicker at larger sizes** (`--out frame.png`): about one
+  pixel per 360, so lines no longer turn into hairlines at 1600x1000.
+- **`--cols` and `--rows` are checked** (4 to 2000 cells). A negative value
+  crashed with a traceback, and 0 was silently replaced by the terminal size.
+
+Layouts cached by 1.5.0 are recomputed once, because the layout changed.
+
 ## [1.5.0] - 2026-12-15
 
 ### Added
@@ -717,7 +747,8 @@ First tagged release. It captures everything built up to this point.
 - 1.0.0 is intended for local use or behind an authenticating gateway that
   terminates TLS. See `SECURITY.md` for the supported deployment posture.
 
-[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.5.1...HEAD
+[1.5.1]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.4.4...v1.5.0
 [1.4.4]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.4.3...v1.4.4
 [1.4.3]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.4.2...v1.4.3

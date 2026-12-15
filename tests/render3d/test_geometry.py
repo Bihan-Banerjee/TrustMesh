@@ -256,3 +256,46 @@ def test_large_graphs_are_tiled(starter: tuple[dict[str, Any], Any]) -> None:
         for step in path.steps:
             scene.index_of(step.src)
             scene.index_of(step.dst)
+
+
+# --- audit regressions (1.5.1) --------------------------------------------------------
+
+
+def test_layout_lies_along_its_principal_axes() -> None:
+    # A chain is long along x, so the default camera never looks down its length.
+    edges = np.array([[i, i + 1] for i in range(7)], dtype=np.int32)
+    pos = force_layout(8, edges, seed=3, iterations=120)
+    spread = pos.std(axis=0)
+    assert spread[0] >= spread[1] >= spread[2]
+    two = force_layout(2, np.array([[0, 1]], dtype=np.int32), seed=1, iterations=40)
+    assert np.allclose(two[:, 1:], 0, atol=1e-4)
+
+
+@pytest.mark.parametrize("identities", [100, 300])
+def test_framing_keeps_the_graph_in_view(identities: int) -> None:
+    from trustmesh.ingest.generator import generate_environment
+    from trustmesh.render3d.view import View
+
+    env = generate_environment(identities, seed=1)
+    graph = build_graph(env)
+    scene = build_scene(to_graphology(graph), highlight_paths(analyze_graph(env, graph)))
+    view = View.of(scene, cache=None)
+    proj = view.camera.project(view.positions, 320, 200)
+    xy = proj.xy[proj.visible]
+    inside = (xy[:, 0] >= 0) & (xy[:, 0] < 320) & (xy[:, 1] >= 0) & (xy[:, 1] < 200)
+    assert inside.mean() > 0.9
+    # Every node on a highlighted path is in view.
+    fxy = proj.xy[scene.focus]
+    assert ((fxy >= 0) & (fxy <= [320, 200])).all()
+
+
+def test_large_graphs_fill_the_node_budget() -> None:
+    from trustmesh.ingest.generator import generate_environment
+
+    env = generate_environment(300, seed=1)
+    graph = build_graph(env)
+    paths = highlight_paths(analyze_graph(env, graph))
+    scene = build_scene(to_graphology(graph), paths, max_nodes=120)
+    real = [k for k in scene.keys if not k.startswith("summary:")]
+    assert len(real) == 120
+    assert scene.meta["collapsed"] == graph.node_count - 120

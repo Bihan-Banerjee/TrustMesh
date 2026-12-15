@@ -6,7 +6,7 @@ ask it for frames sized in terminal cells.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -15,10 +15,11 @@ from trustmesh.render3d import backends
 from trustmesh.render3d.backends import ColorMode
 from trustmesh.render3d.camera import Camera
 from trustmesh.render3d.layout import Positions, layout_scene
-from trustmesh.render3d.raster import FrameBuffer, LabelMode, render_frame
+from trustmesh.render3d.raster import FrameBuffer, LabelMode, line_width_for, render_frame
 from trustmesh.render3d.scene import Scene
 
 SCALED_MAX_PIXELS = 640 * 400
+OUTLIER_FACTOR = 2.5
 
 
 @dataclass
@@ -47,18 +48,27 @@ class View:
         return view
 
     def framing(self, camera: Camera | None = None) -> Camera:
-        """A camera that fits the highlighted paths, or the whole graph."""
+        """A camera that shows the whole graph, highlighted paths included.
+
+        A few nodes far from everything else (an isolated role pushed out by the
+        layout) would shrink the rest to a speck, so nodes beyond
+        :data:`OUTLIER_FACTOR` times the typical distance from the center are left
+        out of the fit. Nodes on a highlighted path always count.
+        """
 
         camera = camera or self.camera
-        if len(self.positions) == 0:
+        positions = np.asarray(self.positions, dtype=np.float64)
+        if len(positions) == 0:
             return camera
-        if self.scene.focus.size:
-            # Frame the paths, with some of the graph around them.
-            focus = self.positions[self.scene.focus]
-            fitted = camera.fit(focus, margin=1.35)
-            whole = camera.fit(self.positions)
-            return replace(fitted, distance=min(whole.distance, fitted.distance * 1.4))
-        return camera.fit(self.positions)
+        keep = np.ones(len(positions), dtype=np.bool_)
+        if len(positions) >= 12:
+            center = np.median(positions, axis=0)
+            distance = np.linalg.norm(positions - center, axis=1)
+            typical = float(np.percentile(distance, 75))
+            if typical > 0:
+                keep = distance <= OUTLIER_FACTOR * typical
+        keep[self.scene.focus] = True
+        return camera.fit(positions[keep])
 
     def pixel_size(self, renderer: str, cols: int, rows: int) -> tuple[int, int]:
         """The frame size in pixels for ``cols`` by ``rows`` cells.
@@ -120,5 +130,6 @@ class View:
             time=time,
             labels="none",
             focus=self.focus,
+            line_width=line_width_for(width, height),
         )
         return fb.composite()
