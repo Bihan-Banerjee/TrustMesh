@@ -64,6 +64,16 @@ def _demo_view(labels: str = "all") -> View:
     return view
 
 
+def _plain(output: str) -> str:
+    """CLI output without color codes, on one line.
+
+    Typer colors its error panels when it sees GITHUB_ACTIONS or FORCE_COLOR, and
+    the codes can split a message (an option name is highlighted).
+    """
+
+    return " ".join(re.sub(r"\x1b\[[0-9;]*m", "", output).split())
+
+
 def _check_golden(name: str, text: str) -> None:
     path = GOLDENS / name
     if UPDATE:
@@ -464,7 +474,7 @@ def test_cli_render_spin_frames() -> None:
         ],
     )
     assert result.exit_code == 0, result.output
-    assert "2 frames" in result.output
+    assert "2 frames" in _plain(result.output)
 
 
 @pytest.mark.parametrize(
@@ -490,7 +500,7 @@ def test_cli_render_errors(args: list[str], message: str, tmp_path: Path) -> Non
         app, ["graph", "render", str(STARTER), "--no-cache", *args]
     )
     assert result.exit_code != 0
-    assert message in " ".join(result.output.split())
+    assert message in _plain(result.output)
 
 
 def test_cli_render_without_numpy_names_the_extra(
@@ -503,7 +513,7 @@ def test_cli_render_without_numpy_names_the_extra(
     monkeypatch.setitem(sys.modules, "numpy", None)
     result = CliRunner().invoke(app, ["graph", "render", str(STARTER)])
     assert result.exit_code != 0
-    assert "trustmesh[tui]" in " ".join(result.output.split())
+    assert "trustmesh[tui]" in _plain(result.output)
 
 
 # --- audit regressions (1.5.1) --------------------------------------------------------
@@ -555,4 +565,4 @@ def test_fog_does_not_darken_the_far_node_of_a_small_graph() -> None:
 def test_cli_render_rejects_bad_cell_counts(bad: str) -> None:
     result = CliRunner().invoke(app, ["graph", "render", str(STARTER), "--rows", bad])
     assert result.exit_code != 0
-    assert "between 4 and 2000 cells" in " ".join(result.output.split())
+    assert "between 4 and 2000 cells" in _plain(result.output)

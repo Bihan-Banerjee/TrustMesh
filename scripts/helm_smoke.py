@@ -91,16 +91,19 @@ spec:
 
 class Cluster:
     def __init__(self, kubeconfig: str | None, context: str | None) -> None:
-        self.base: list[str] = []
+        # kubectl and helm name the context flag differently.
+        self.base: dict[str, list[str]] = {"kubectl": [], "helm": []}
         if kubeconfig:
-            self.base += ["--kubeconfig", kubeconfig]
+            for flags in self.base.values():
+                flags += ["--kubeconfig", kubeconfig]
         if context:
-            self.base += ["--context", context]
+            self.base["kubectl"] += ["--context", context]
+            self.base["helm"] += ["--kube-context", context]
 
     def run(
         self, tool: str, *args: str, stdin: str | None = None, check: bool = True
     ) -> str:
-        cmd = [tool, *self.base, *args]
+        cmd = [tool, *self.base[tool], *args]
         result = subprocess.run(
             cmd,
             input=stdin,

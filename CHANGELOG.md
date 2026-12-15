@@ -18,6 +18,24 @@ Every pull request that changes `packages/` must add an entry under
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-12-15
+
+The 1.5.1 release run failed its tests, so 1.5.1 has no GitHub Release or PyPI
+upload. 1.5.2 contains all of 1.5.1's fixes plus these.
+
+### Fixed
+
+- **A `graph render` test failed in CI.** Typer colors its error panels on GitHub
+  Actions, and the color codes split the expected message. The CLI tests now
+  compare text with color codes removed.
+- **The Helm end-to-end smoke test passed the wrong flag to helm.** With
+  `--context`, `scripts/helm_smoke.py` gave helm kubectl's `--context` flag;
+  helm's is `--kube-context`. CI's kind test always uses `--context`, so it failed
+  before installing anything.
+- **A schema test failed on Windows runners.** The error names the database path,
+  which is long there, and Rich wrapped the message in the middle of the expected
+  text. The test now ignores line breaks.
+
 ## [1.5.1] - 2026-12-15
 
 ### Fixed
@@ -747,7 +765,8 @@ First tagged release. It captures everything built up to this point.
 - 1.0.0 is intended for local use or behind an authenticating gateway that
   terminates TLS. See `SECURITY.md` for the supported deployment posture.
 
-[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.5.1...HEAD
+[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.5.2...HEAD
+[1.5.2]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.5.1...v1.5.2
 [1.5.1]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.4.4...v1.5.0
 [1.4.4]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.4.3...v1.4.4

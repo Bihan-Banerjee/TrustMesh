@@ -52,4 +52,5 @@ def test_serve_exits_cleanly_on_outdated_schema(
     monkeypatch.setenv("TRUSTMESH_DATABASE_URL", _legacy_db(tmp_path / "legacy.db"))
     result = CliRunner().invoke(cli, ["serve"])
     assert result.exit_code == 1
-    assert "outdated schema" in result.output
+    # Rich wraps the message around the (long, on Windows) database path.
+    assert "outdated schema" in " ".join(result.output.split())
