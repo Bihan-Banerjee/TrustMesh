@@ -18,6 +18,24 @@ Every pull request that changes `packages/` must add an entry under
 
 ## [Unreleased]
 
+## [1.5.3] - 2026-12-15
+
+### Fixed
+
+- **The Helm end-to-end smoke test reaches the API again.** 1.5.2 gave kubectl and
+  helm separate flag lists, but the port-forward still spread the old single list,
+  so it ran a broken command, exited at once, and the test timed out with
+  "connection refused". A port-forward that exits now fails the test with its
+  error instead of a timeout.
+
+### Security
+
+- **`scripts/helm_smoke.py` checks the context it will actually use.** Its
+  disposable-cluster guard read `kubectl config current-context`, which ignores
+  `--context`, so `--context <production>` passed the guard whenever the
+  kubeconfig's default context was a disposable one. An explicit context is now
+  checked itself. (A test script; not part of the package.)
+
 ## [1.5.2] - 2026-12-15
 
 The 1.5.1 release run failed its tests, so 1.5.1 has no GitHub Release or PyPI
@@ -765,7 +783,8 @@ First tagged release. It captures everything built up to this point.
 - 1.0.0 is intended for local use or behind an authenticating gateway that
   terminates TLS. See `SECURITY.md` for the supported deployment posture.
 
-[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.5.2...HEAD
+[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.5.3...HEAD
+[1.5.3]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.5.2...v1.5.3
 [1.5.2]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.5.1...v1.5.2
 [1.5.1]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.4.4...v1.5.0

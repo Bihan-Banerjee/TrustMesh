@@ -187,25 +187,46 @@ def install(
     )
 
 
+def target_context(cluster: Cluster, context: str | None) -> str:
+    """The context every command will use.
+
+    ``kubectl config current-context`` ignores ``--context`` and names the
+    kubeconfig's default, so an explicit context must be checked itself, or
+    ``--context <production>`` would pass whenever the default is disposable.
+    """
+
+    if context:
+        return context
+    return cluster.kubectl("config", "current-context").strip()
+
+
+def port_forward_command(cluster: Cluster, port: int) -> list[str]:
+    return [
+        "kubectl",
+        *cluster.base["kubectl"],
+        "-n",
+        NAMESPACE,
+        "port-forward",
+        f"svc/{RELEASE}-trustmesh",
+        f"{port}:8000",
+    ]
+
+
 def exercise(cluster: Cluster, key: str, queue: str) -> None:
     port = free_port()
     forward = subprocess.Popen(
-        [
-            "kubectl",
-            *cluster.base,
-            "-n",
-            NAMESPACE,
-            "port-forward",
-            f"svc/{RELEASE}-trustmesh",
-            f"{port}:8000",
-        ],
+        port_forward_command(cluster, port),
         stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
     )
     base = f"http://127.0.0.1:{port}"
     try:
         deadline = time.time() + 30
         while time.time() < deadline:
+            if forward.poll() is not None:
+                error = forward.stderr.read() if forward.stderr else ""
+                raise SystemExit(f"FAIL: kubectl port-forward exited: {error.strip()}")
             try:
                 if call(base, "GET", "/healthz")[0] == 200:
                     break
@@ -252,7 +273,7 @@ def main() -> int:
         parser.error("pass --kubeconfig or --context; the current context is never used")
 
     cluster = Cluster(args.kubeconfig, args.context)
-    context = cluster.kubectl("config", "current-context").strip()
+    context = target_context(cluster, args.context)
     if not context.startswith(SAFE_PREFIXES):
         print(f"refusing to run against context {context!r}: not a disposable cluster")
         return 2
