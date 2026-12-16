@@ -13,6 +13,9 @@ the ``ForAllValues:`` / ``ForAnyValue:`` set qualifiers are handled generically.
 Aggregation across a statement's conditions is logical AND: any definitively
 false condition blocks the statement; unproven or unsupported conditions leave
 the statement conditionally applicable and are recorded for explanation.
+
+An unproven condition on a key that no service in the action catalog defines
+is marked "unknown condition key" in its explanation: it stays unproven.
 """
 
 from __future__ import annotations
@@ -223,7 +226,18 @@ def evaluate_conditions(
 
 def _describe(condition: Condition, outcome: ConditionOutcome) -> str:
     values = ", ".join(condition.values)
-    return f"{condition.operator} {condition.key} in [{values}] ({outcome.value})"
+    note = outcome.value
+    if outcome is ConditionOutcome.UNPROVEN and not _key_is_known(condition.key):
+        # Still unproven, never asserted: the catalog may lag a brand-new key. But
+        # a key no service defines is most often a typo, so say so.
+        note += ", unknown condition key"
+    return f"{condition.operator} {condition.key} in [{values}] ({note})"
+
+
+def _key_is_known(key: str) -> bool:
+    from trustmesh.policy.catalog import load_catalog
+
+    return load_catalog().knows_condition_key(key)
 
 
 def is_supported_operator(operator: str) -> bool:

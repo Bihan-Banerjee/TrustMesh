@@ -244,6 +244,22 @@ or plain ASCII text cells, in truecolor, 256 colors, or none. Piped or logged
 output is plain ASCII. `trustmesh doctor` shows the choice, and `--renderer`
 overrides it.
 
+### The AWS action catalog
+
+TrustMesh ships the full AWS action catalog (24k actions across 477 services,
+with access levels, resource types, and condition keys), generated from AWS's
+Service Authorization Reference.
+
+```bash
+trustmesh catalog info                       # which catalog is loaded, and its size
+trustmesh catalog show "iam:Pass*"           # access level, resources, condition keys
+trustmesh catalog update -o actions.json     # refresh from AWS, then:
+TRUSTMESH_CATALOG=actions.json trustmesh analyze env.json
+```
+
+A condition on a key no service defines, such as the typo `aws:SorceIp`, is
+reported as an "unknown condition key".
+
 ### A whole AWS Organization
 
 `trustmesh ingest aws-org` runs with credentials in the management account (or a

@@ -58,7 +58,8 @@ trusts the relevant compute service principal.
 | `Action` scalar or list | supported |
 | `NotAction` | supported (complement over the action catalog) |
 | Wildcards `*` and `?` in actions | supported (Rust core + Python fallback) |
-| Service action catalog expansion (`s3:*`, `s3:Get*`) | supported (curated catalog) |
+| Service action catalog expansion (`s3:*`, `s3:Get*`) | supported (full AWS catalog, 24k actions) |
+| Condition keys no service defines | stay unproven, flagged "unknown condition key" |
 | `Resource` and `NotResource` ARN matching | supported (case-sensitive glob) |
 | ARN policy variables (`${aws:username}`) | not yet, treated as a literal |
 
@@ -115,7 +116,7 @@ it. Findings flow through the same reachability, scoring, and narrative as AWS.
 GCP is evaluated with its own semantics (`trustmesh.gcp`). Permissions come from
 roles, so a binding's role is expanded to its permission set: predefined roles over
 a curated catalog of the escalation-relevant permissions (the same honest-subset
-approach as the AWS action catalog), custom roles from their `includedPermissions`,
+approach as the AWS escalation annotations), custom roles from their `includedPermissions`,
 and `roles/owner` as grant-all. Bindings inherit down the resource hierarchy, so a
 project-level grant covers every service account in the project, while a binding
 scoped to a single service account applies only to it. The documented escalation
@@ -134,3 +135,22 @@ service account through any of these edges is an escalation, and the chains comp
 (impersonate a service account that can itself set the IAM policy, and so on).
 Findings flow through the same reachability, scoring, and narrative as AWS, and both
 Azure and GCP findings carry technique ids.
+
+## The action catalog
+
+`trustmesh/data/actions.json` is generated from AWS's Service Authorization
+Reference (`scripts/build_catalog.py`, or `trustmesh catalog update -o file` with
+`TRUSTMESH_CATALOG=file`). It lists every action with its access level, resource
+types, and condition keys, and a weekly workflow opens a pull request when AWS
+publishes changes.
+
+Which actions matter for escalation is curated separately in
+`trustmesh/data/escalation_annotations.json`, and a test checks that each of them,
+and every action the engine names, exists in the catalog. A catalog refresh
+therefore widens `NotAction` and wildcard expansion and the set of known condition
+keys, but never changes technique matching by itself.
+
+Condition keys are never asserted from the catalog. An unproven condition on a key
+that no service defines stays unproven; its explanation says
+"unknown condition key", because that is usually a typo that makes the statement
+never apply in AWS.

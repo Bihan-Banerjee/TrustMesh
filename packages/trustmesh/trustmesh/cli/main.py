@@ -16,6 +16,7 @@ from rich.console import Console
 from rich.table import Table
 
 from trustmesh import __version__
+from trustmesh.cli.catalog import catalog_app
 from trustmesh.cli.db import db_app
 from trustmesh.cli.keys import keys_app
 from trustmesh.cli.query import query_app
@@ -44,6 +45,7 @@ app.add_typer(keys_app, name="keys")
 app.add_typer(queue_app, name="queue")
 app.add_typer(db_app, name="db")
 app.add_typer(query_app, name="query")
+app.add_typer(catalog_app, name="catalog")
 app.command("worker")(worker_command)
 
 console = Console()

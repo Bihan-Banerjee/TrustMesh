@@ -46,5 +46,11 @@
     "braille_fps": 42.6,
     "halfblock_fps": 69.9,
     "kitty_fps": 24.9
+  },
+  "catalog": {
+    "actions": 24003,
+    "load_seconds": 0.3259,
+    "not_action_python_seconds": 0.1418,
+    "not_action_native_seconds": 0.049
   }
 }

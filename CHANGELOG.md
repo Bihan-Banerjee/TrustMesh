@@ -18,6 +18,34 @@ Every pull request that changes `packages/` must add an entry under
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-16
+
+### Added
+
+- **The full AWS action catalog.** `trustmesh/data/actions.json` is now generated
+  from AWS's Service Authorization Reference. It has 24,003 actions across 477
+  services, each with its access level, resource types, and condition keys. The
+  file format is version 2; the loader still reads version 1.
+- `trustmesh catalog info|show|update`. `update -o FILE` fetches the reference.
+  `TRUSTMESH_CATALOG=FILE` points TrustMesh at a catalog you refreshed.
+- `scripts/build_catalog.py` (with `--check`), and a weekly `catalog refresh`
+  workflow that opens a pull request with the catalog diff for review.
+- An unproven condition on a key that no service defines is explained as
+  "unknown condition key". It stays unproven, never asserted.
+- A catalog benchmark: loading, and `NotAction` expansion over the whole catalog.
+
+### Changed
+
+- The curated escalation-relevant actions moved to
+  `trustmesh/data/escalation_annotations.json`, so refreshing the catalog never
+  changes technique matching by itself. A test checks that every curated action,
+  and every action the engine names, exists in the catalog. All 161 do, with
+  exact casing.
+- `NotAction` and wildcard expansion now run over the full catalog instead of 161
+  actions. The engine's results do not depend on this: the scenario goldens are
+  unchanged.
+- `ActionCatalog.knows()` is now a dictionary lookup instead of a scan.
+
 ## [1.8.0] - 2026-12-16
 
 ### Added
@@ -870,7 +898,8 @@ First tagged release. It captures everything built up to this point.
 - 1.0.0 is intended for local use or behind an authenticating gateway that
   terminates TLS. See `SECURITY.md` for the supported deployment posture.
 
-[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.5.3...v1.6.0

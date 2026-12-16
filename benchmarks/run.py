@@ -165,6 +165,39 @@ def bench_whatif(sizes: list[int]) -> list[dict[str, Any]]:
     return rows
 
 
+def bench_catalog(repeats: int = 5) -> dict[str, Any]:
+    """Load the full action catalog and expand NotAction over all of it."""
+
+    from trustmesh.policy import catalog as catalog_module
+
+    catalog_module.load_catalog.cache_clear()
+    start = time.perf_counter()
+    catalog = catalog_module.load_catalog()
+    load_seconds = time.perf_counter() - start
+    patterns = ["iam:*", "s3:Get*", "ec2:Describe*", "kms:*"]
+
+    def expand() -> float:
+        best = float("inf")
+        for _ in range(repeats):
+            t0 = time.perf_counter()
+            catalog.expand_not_action(patterns)
+            best = min(best, time.perf_counter() - t0)
+        return best
+
+    result: dict[str, Any] = {
+        "actions": len(catalog.all_actions),
+        "load_seconds": round(load_seconds, 4),
+    }
+    saved = _force_python_matcher()
+    try:
+        result["not_action_python_seconds"] = round(expand(), 4)
+    finally:
+        _restore_matcher(saved)
+    if matching.backend_name().startswith("native"):
+        result["not_action_native_seconds"] = round(expand(), 4)
+    return result
+
+
 def bench_render(identities: int = 500, frames: int = 30) -> dict[str, Any] | None:
     """Terminal 3D rendering: layout time and frames per second at 160x50 cells.
 
@@ -325,6 +358,10 @@ def main() -> None:
     print("benchmarking what-if (full vs incremental)...")
     whatif_rows = bench_whatif(sizes)
 
+    print("benchmarking the full action catalog...")
+    catalog_result = bench_catalog()
+    print(f"  {catalog_result}")
+
     print("benchmarking terminal rendering (500 identities, 160x50 cells)...")
     render_result = bench_render()
     print(f"  {render_result or 'skipped: numpy is not installed'}")
@@ -333,6 +370,7 @@ def main() -> None:
         "matcher": matcher_result,
         "scale": scale_rows,
         "whatif": whatif_rows,
+        "catalog": catalog_result,
     }
     if render_result is not None:
         results["render"] = render_result

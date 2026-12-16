@@ -67,6 +67,11 @@ def collect(
         if bm.get(key) and cm.get(key):
             checks.append(Check(f"matcher.{key}", bm[key], cm[key], True))
 
+    bc, cc = baseline.get("catalog", {}), current.get("catalog", {})
+    for key in ("load_seconds", "not_action_python_seconds", "not_action_native_seconds"):
+        if bc.get(key) and cc.get(key):
+            checks.append(Check(f"catalog.{key}", bc[key], cc[key], False))
+
     br, cr = baseline.get("render", {}), current.get("render", {})
     for key in ("braille_fps", "halfblock_fps", "kitty_fps"):
         if br.get(key) and cr.get(key):

@@ -1,0 +1,209 @@
+{
+  "version": 1,
+  "_comment": "Curated: the IAM actions TrustMesh's escalation reasoning depends on (techniques, graph edges, remediation). Kept apart from the generated catalog in actions.json, so a catalog refresh never changes technique matching. tests/policy/test_catalog.py checks that every action here exists in the catalog.",
+  "escalation_actions": {
+    "cloudformation": [
+      "CreateChangeSet",
+      "CreateStack",
+      "ExecuteChangeSet",
+      "SetStackPolicy",
+      "UpdateStack"
+    ],
+    "codebuild": [
+      "CreateProject",
+      "StartBuild",
+      "StartBuildBatch",
+      "UpdateProject"
+    ],
+    "cognito-idp": [
+      "AdminAddUserToGroup",
+      "AdminCreateUser",
+      "AdminSetUserPassword",
+      "CreateUserPoolClient"
+    ],
+    "datapipeline": [
+      "ActivatePipeline",
+      "CreatePipeline",
+      "PutPipelineDefinition"
+    ],
+    "dynamodb": [
+      "BatchGetItem",
+      "BatchWriteItem",
+      "DeleteItem",
+      "GetItem",
+      "PutItem",
+      "Query",
+      "Scan",
+      "UpdateItem"
+    ],
+    "ec2": [
+      "CreateImage",
+      "CreateKeyPair",
+      "CreateLaunchTemplate",
+      "CreateLaunchTemplateVersion",
+      "CreateSnapshot",
+      "DescribeInstances",
+      "ModifyInstanceAttribute",
+      "RunInstances",
+      "TerminateInstances"
+    ],
+    "ecs": [
+      "CreateService",
+      "RegisterTaskDefinition",
+      "RunTask",
+      "StartTask",
+      "UpdateService"
+    ],
+    "eks": [
+      "CreateCluster",
+      "CreateNodegroup",
+      "UpdateClusterConfig"
+    ],
+    "glue": [
+      "CreateDevEndpoint",
+      "CreateJob",
+      "UpdateDevEndpoint",
+      "UpdateJob"
+    ],
+    "iam": [
+      "AddRoleToInstanceProfile",
+      "AddUserToGroup",
+      "AttachGroupPolicy",
+      "AttachRolePolicy",
+      "AttachUserPolicy",
+      "CreateAccessKey",
+      "CreateInstanceProfile",
+      "CreateLoginProfile",
+      "CreatePolicy",
+      "CreatePolicyVersion",
+      "CreateRole",
+      "CreateServiceLinkedRole",
+      "CreateUser",
+      "DeleteGroupPolicy",
+      "DeleteLoginProfile",
+      "DeletePolicyVersion",
+      "DeleteRolePermissionsBoundary",
+      "DeleteRolePolicy",
+      "DeleteUserPermissionsBoundary",
+      "DeleteUserPolicy",
+      "DetachGroupPolicy",
+      "DetachRolePolicy",
+      "DetachUserPolicy",
+      "GetPolicy",
+      "GetPolicyVersion",
+      "GetRole",
+      "GetUser",
+      "ListAttachedRolePolicies",
+      "ListAttachedUserPolicies",
+      "ListPolicies",
+      "ListRoles",
+      "ListUsers",
+      "PassRole",
+      "PutGroupPolicy",
+      "PutRolePermissionsBoundary",
+      "PutRolePolicy",
+      "PutUserPermissionsBoundary",
+      "PutUserPolicy",
+      "RemoveRoleFromInstanceProfile",
+      "RemoveUserFromGroup",
+      "SetDefaultPolicyVersion",
+      "TagRole",
+      "TagUser",
+      "UpdateAccessKey",
+      "UpdateAssumeRolePolicy",
+      "UpdateLoginProfile",
+      "UpdateRole"
+    ],
+    "kms": [
+      "CreateGrant",
+      "Decrypt",
+      "DescribeKey",
+      "Encrypt",
+      "GenerateDataKey",
+      "PutKeyPolicy",
+      "RetireGrant",
+      "ScheduleKeyDeletion"
+    ],
+    "lambda": [
+      "AddLayerVersionPermission",
+      "AddPermission",
+      "CreateFunction",
+      "CreateFunctionUrlConfig",
+      "GetFunction",
+      "InvokeFunction",
+      "PublishLayerVersion",
+      "RemovePermission",
+      "UpdateFunctionCode",
+      "UpdateFunctionConfiguration"
+    ],
+    "organizations": [
+      "AttachPolicy",
+      "CreateAccount",
+      "CreatePolicy",
+      "DetachPolicy",
+      "InviteAccountToOrganization",
+      "LeaveOrganization",
+      "UpdatePolicy"
+    ],
+    "s3": [
+      "DeleteObject",
+      "GetBucketAcl",
+      "GetBucketPolicy",
+      "GetObject",
+      "GetObjectAcl",
+      "GetObjectVersion",
+      "ListBucket",
+      "PutBucketAcl",
+      "PutBucketPolicy",
+      "PutObject",
+      "PutObjectAcl"
+    ],
+    "sagemaker": [
+      "CreateHyperParameterTuningJob",
+      "CreateNotebookInstance",
+      "CreatePresignedNotebookInstanceUrl",
+      "CreateProcessingJob",
+      "CreateTrainingJob"
+    ],
+    "secretsmanager": [
+      "DeleteSecret",
+      "DescribeSecret",
+      "GetSecretValue",
+      "PutSecretValue",
+      "UpdateSecret"
+    ],
+    "sns": [
+      "CreateTopic",
+      "Publish",
+      "Subscribe"
+    ],
+    "sqs": [
+      "CreateQueue",
+      "ReceiveMessage",
+      "SendMessage"
+    ],
+    "ssm": [
+      "GetParameter",
+      "GetParameters",
+      "PutParameter",
+      "ResumeSession",
+      "SendCommand",
+      "StartSession"
+    ],
+    "sso": [
+      "AttachManagedPolicyToPermissionSet",
+      "CreateAccountAssignment",
+      "ProvisionPermissionSet",
+      "PutInlinePolicyToPermissionSet"
+    ],
+    "sts": [
+      "AssumeRole",
+      "AssumeRoleWithSAML",
+      "AssumeRoleWithWebIdentity",
+      "GetCallerIdentity",
+      "GetFederationToken",
+      "GetSessionToken",
+      "TagSession"
+    ]
+  }
+}

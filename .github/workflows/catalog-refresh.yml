@@ -1,0 +1,73 @@
+name: catalog refresh
+
+# Weekly: regenerate the AWS action catalog from the Service Authorization
+# Reference and open a pull request with the diff for review. Nothing merges
+# on its own. The repository setting "Allow GitHub Actions to create and approve
+# pull requests" must be on for the last step.
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catalog-refresh
+  cancel-in-progress: true
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+      - name: Regenerate
+        id: build
+        run: |
+          python scripts/build_catalog.py | tee catalog-summary.txt
+          if git diff --quiet -- packages/trustmesh/trustmesh/data/actions.json; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Test against the new catalog
+        if: steps.build.outputs.changed == 'true'
+        run: python -m pytest -q tests/policy tests/reach --no-cov
+      - name: Open the pull request
+        if: steps.build.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="catalog/refresh-$(date -u +%Y-%m-%d)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add packages/trustmesh/trustmesh/data/actions.json
+          git commit -m "Refresh the AWS action catalog"
+          git push --force origin "$branch"
+          {
+            echo "Weekly refresh from the AWS Service Authorization Reference."
+            echo
+            echo '```'
+            cat catalog-summary.txt
+            echo '```'
+            echo
+            echo "Escalation annotations are curated separately and unchanged. Review removed actions before merging; add a CHANGELOG line if any matter."
+          } > body.md
+          gh pr create --title "Refresh the AWS action catalog" --body-file body.md \
+            --base "${{ github.event.repository.default_branch }}" --head "$branch" \
+            || gh pr edit "$branch" --body-file body.md
+          # A data refresh needs no changelog line; the changelog check honors this label.
+          gh pr edit "$branch" --add-label no-changelog || echo "label no-changelog not found"

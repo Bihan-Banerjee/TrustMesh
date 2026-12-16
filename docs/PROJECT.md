@@ -117,9 +117,11 @@ What is intentionally out of scope (today):
 
 - It is a static analyzer, not a runtime monitor. It reasons about what the
   policies allow, not about live API calls or CloudTrail logs.
-- It models a documented subset of each cloud's actions/permissions and condition
-  keys. Anything it does not understand is surfaced as "unproven" or left out of the
-  curated catalog, never silently asserted.
+- On AWS it knows the full action catalog (every action, its access level, resource
+  types, and condition keys, generated from AWS's Service Authorization Reference),
+  but its escalation reasoning covers a curated set of those actions. On Azure and
+  GCP it models a documented subset. Anything it does not understand is surfaced as
+  "unproven", never silently asserted.
 - Azure data-plane actions and deny assignments, and GCP conditional bindings and
   organization-policy constraints, are not yet modeled; coverage focuses on the
   control plane and the primary escalation vectors of each cloud.
@@ -356,8 +358,9 @@ consumes exactly the `/report` and `/timelines` payloads documented in
   activity. It will flag a path that is allowed even if no one has ever used it
   (which is usually what you want), and it cannot see controls enforced only at
   runtime.
-- Partial per-cloud coverage. The AWS action catalogue and condition operators, the
-  Azure action set, and the GCP role-to-permission catalog are documented subsets.
+- Partial per-cloud coverage. The AWS action catalogue is complete, but the
+  escalation techniques, the condition operators, the Azure action set, and the GCP
+  role-to-permission catalog are documented subsets.
   Anything unsupported is surfaced as unproven or left out of the catalog, so you are
   never misled, but you may need to extend a catalog for full coverage of a specific
   service.
