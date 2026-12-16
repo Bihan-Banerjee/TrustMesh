@@ -18,6 +18,16 @@ Every pull request that changes `packages/` must add an entry under
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-16
+
+### Fixed
+
+- Type checking with mypy 2.5 and numpy 2.4, as CI installs them, which stopped
+  the 1.9.0 release run before it built anything. Three annotations were fixed
+  (the catalog loader and two terminal-renderer helpers); behavior is unchanged.
+- A suppressions CLI test failed on CI's narrow terminals, where Rich wraps the
+  error box through the message. The test now ignores box-drawing characters.
+
 ## [1.9.0] - 2026-12-16
 
 ### Added
@@ -898,7 +908,8 @@ First tagged release. It captures everything built up to this point.
 - 1.0.0 is intended for local use or behind an authenticating gateway that
   terminates TLS. See `SECURITY.md` for the supported deployment posture.
 
-[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.9.1...HEAD
+[1.9.1]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.6.0...v1.7.0

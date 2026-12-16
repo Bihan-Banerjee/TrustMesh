@@ -50,7 +50,11 @@ class Camera:
         offset = np.array(
             [cp * math.sin(self.yaw), math.sin(self.pitch), cp * math.cos(self.yaw)]
         )
-        return np.asarray(self.target, dtype=np.float64) + offset * self.distance
+        eye: npt.NDArray[np.float64] = np.asarray(
+            np.asarray(self.target, dtype=np.float64) + offset * self.distance,
+            dtype=np.float64,
+        )
+        return eye
 
     def basis(
         self,

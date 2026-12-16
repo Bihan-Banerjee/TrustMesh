@@ -238,7 +238,9 @@ def ascii_grid(fb: FrameBuffer) -> Grid:
     cov = fb.coverage[: rows * 4, : cols * 2]
     rgb = fb.rgb[: rows * 4, : cols * 2]
     luminance = (rgb @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)) / 255.0
-    weight = _blocks(cov * (0.45 + 0.55 * luminance), rows, cols, 2, 4)
+    weight = _blocks(
+        np.asarray(cov * (0.45 + 0.55 * luminance), dtype=np.float32), rows, cols, 2, 4
+    )
     # Mean and peak together: a thin line still shows; a filled disc gets the
     # densest characters.
     value = 0.55 * weight.mean(axis=(1, 3)) + 0.45 * weight.max(axis=(1, 3))

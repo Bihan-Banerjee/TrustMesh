@@ -251,6 +251,11 @@ async def test_animation_advances_only_on_the_path_view(
 ) -> None:
     app = make_app(starter_view, tmp_path, pulse=True)
     async with app.run_test(size=SIZE) as pilot:
+        # Under load the screens may still be mounting: wait for the canvas.
+        for _ in range(50):
+            if app.query("#path-canvas"):
+                break
+            await pilot.pause(0.05)
         canvas = app.query_one("#path-canvas", GraphCanvas)
         app._tick()
         assert canvas.frame_time == 0.0

@@ -36,6 +36,7 @@ ALICE = "arn:aws:iam::111122223333:user/alice"
 LAKE = "arn:aws:s3:::acme-data-lake"
 ROOTX = "arn:aws:iam::999988887777:root"
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
+BOX = re.compile("[\u2500-\u257f]")
 
 
 @pytest.fixture(scope="module")
@@ -147,7 +148,10 @@ def test_resolve_node(starter: Any) -> None:
 
 
 def _plain(text: str) -> str:
-    return " ".join(ANSI.sub("", text).split())
+    # Drop colour codes and the error box Rich draws (it wraps on narrow CI
+    # terminals, so its borders can land inside a sentence).
+    text = BOX.sub(" ", ANSI.sub("", text))
+    return " ".join(text.split())
 
 
 def test_cli_queries() -> None:

@@ -28,10 +28,14 @@ ROOT = Path(__file__).resolve().parents[2]
 STARTER = ROOT / "scenarios" / "starter-org" / "environment.json"
 TODAY = dt.date(2026, 12, 16)
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
+BOX = re.compile("[\u2500-\u257f]")
 
 
 def _plain(text: str) -> str:
-    return " ".join(ANSI.sub("", text).split())
+    # Drop colour codes and the error box Rich draws (it wraps on narrow CI
+    # terminals, so its borders can land inside a sentence).
+    text = BOX.sub(" ", ANSI.sub("", text))
+    return " ".join(text.split())
 
 
 def _rule(**kw: object) -> dict[str, object]:

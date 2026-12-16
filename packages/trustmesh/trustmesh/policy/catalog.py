@@ -28,6 +28,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import lru_cache
 from importlib import resources
@@ -133,7 +134,7 @@ class ActionCatalog:
             prefix = service.lower()
             names: list[str] = []
             # v1: a list of names; v2: name -> details.
-            items = (
+            items: Iterable[tuple[str, Any]] = (
                 actions.items()
                 if isinstance(actions, dict)
                 else ((a, {}) for a in actions)
