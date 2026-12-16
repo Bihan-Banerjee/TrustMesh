@@ -149,7 +149,10 @@ class TrustMeshApp(App[None]):
             self.set_interval(1 / ANIMATION_FPS, self._tick)
 
     def _tick(self) -> None:
-        # Pulse the attack path only while its view is on screen.
+        # Pulse the attack path only while its view is on screen. The timer can
+        # fire while the screen is still mounting or already shutting down.
+        if not self.query(TabbedContent):
+            return
         if self.current() == "path3d":
             canvas = self.query_one("#path-canvas", GraphCanvas)
             canvas.frame_time = (canvas.frame_time + 1 / ANIMATION_FPS) % 60.0

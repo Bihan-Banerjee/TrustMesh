@@ -45,12 +45,16 @@ def findings_to_sarif(
     *,
     information_uri: str = _DEFAULT_URI,
     suppressed: dict[str, Any] | None = None,
+    locations: dict[str, tuple[str, int]] | None = None,
 ) -> dict[str, Any]:
     """Build a SARIF 2.1.0 log from scored findings.
 
     ``suppressed`` maps a fingerprint to its :class:`~trustmesh.suppress.Suppression`;
     those results carry a SARIF ``suppressions`` entry, so code scanning shows them
     as accepted (with the justification) instead of open.
+
+    ``locations`` maps a fingerprint to ``(file, line)``: the source line that
+    grants the path (IaC scans). Code scanning then annotates that line.
     """
 
     rule_ids: dict[str, None] = {}
@@ -87,12 +91,13 @@ def findings_to_sarif(
                 **_suppression(item.path.fingerprint(), suppressed),
                 "locations": [
                     {
+                        **_physical(item.path.fingerprint(), locations),
                         "logicalLocations": [
                             {
                                 "fullyQualifiedName": item.path.target_id,
                                 "kind": "resource",
                             }
-                        ]
+                        ],
                     }
                 ],
             }
@@ -113,4 +118,18 @@ def findings_to_sarif(
                 "results": results,
             }
         ],
+    }
+
+
+def _physical(
+    fingerprint: str, locations: dict[str, tuple[str, int]] | None
+) -> dict[str, Any]:
+    if not locations or fingerprint not in locations:
+        return {}
+    uri, line = locations[fingerprint]
+    return {
+        "physicalLocation": {
+            "artifactLocation": {"uri": uri.replace("\\", "/")},
+            "region": {"startLine": max(1, line)},
+        }
     }

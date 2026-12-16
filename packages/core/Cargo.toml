@@ -1,6 +1,6 @@
 [package]
 name = "trustmesh_core"
-version = "1.9.1"
+version = "1.10.0"
 edition = "2021"
 description = "Performance-critical core for TrustMesh: IAM action matching and graph reachability"
 license = "MIT"

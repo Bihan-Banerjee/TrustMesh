@@ -18,11 +18,15 @@ from rich.table import Table
 from trustmesh import __version__
 from trustmesh.cli.catalog import catalog_app
 from trustmesh.cli.db import db_app
+from trustmesh.cli.iac import iac_app
 from trustmesh.cli.keys import keys_app
 from trustmesh.cli.query import query_app
 from trustmesh.cli.worker import queue_app
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from trustmesh.risk.model import ScoredPath
     from trustmesh.suppress import Suppressions
 from trustmesh.cli.worker import worker as worker_command
 from trustmesh.ingest.fixture import dump_environment
@@ -46,6 +50,7 @@ app.add_typer(queue_app, name="queue")
 app.add_typer(db_app, name="db")
 app.add_typer(query_app, name="query")
 app.add_typer(catalog_app, name="catalog")
+app.add_typer(iac_app, name="iac")
 app.command("worker")(worker_command)
 
 console = Console()
@@ -327,6 +332,31 @@ def check(
     gate; expired suppressions stop applying and are reported.
     """
 
+    suppressions = _suppressions(suppressions_file, no_suppressions)
+    env = load_environment(environment)
+    base_env = load_environment(baseline) if baseline is not None else None
+    run_gate(
+        env,
+        base_env=base_env,
+        base_label=baseline.name if baseline is not None else "",
+        fail_on=fail_on,
+        sarif=sarif,
+        suppressions=suppressions,
+    )
+
+
+def run_gate(
+    env: Environment,
+    *,
+    base_env: Environment | None,
+    base_label: str,
+    fail_on: str,
+    sarif: Path | None,
+    suppressions: Suppressions | None,
+    locations: Callable[[ScoredPath], tuple[str, int] | None] | None = None,
+) -> None:
+    """The policy gate shared by ``check`` and ``iac``: print, write SARIF, exit 1 on failure."""
+
     import json
 
     from trustmesh.formats import findings_to_sarif
@@ -338,21 +368,25 @@ def check(
     if fail_on not in {*_SEVERITY_RANK, "none"}:
         raise typer.BadParameter("--fail-on must be critical|high|medium|low|none")
 
-    suppressions = _suppressions(suppressions_file, no_suppressions)
-    env = load_environment(environment)
     _, all_scored = score_environment(env)
     applied = apply_suppressions(all_scored, suppressions)
     scored = applied.kept
 
     new_findings = []
-    if baseline is not None:
-        base_env = load_environment(baseline)
+    if base_env is not None:
         _, base_scored = score_environment(base_env)
         base_fps = {s.path.fingerprint() for s in base_scored}
         new_findings = [s for s in scored if s.path.fingerprint() not in base_fps]
 
     threshold = _SEVERITY_RANK.get(fail_on, 99) if fail_on != "none" else 99
     over_threshold = [s for s in scored if _SEVERITY_RANK[s.severity.value] >= threshold]
+
+    located: dict[str, tuple[str, int]] = {}
+    if locations is not None:
+        for item in all_scored:
+            where = locations(item)
+            if where is not None:
+                located[item.path.fingerprint()] = where
 
     if sarif is not None:
         sarif.write_text(
@@ -361,6 +395,7 @@ def check(
                     env.environment_id,
                     all_scored,
                     suppressed={s.path.fingerprint(): r for s, r in applied.suppressed},
+                    locations=located or None,
                 ),
                 indent=2,
             ),
@@ -376,14 +411,24 @@ def check(
         console.print(
             f"[dim]{line}[/dim]" if line.startswith("  ") else f"[yellow]{line}[/yellow]"
         )
-    if baseline is not None:
-        console.print(f"{len(new_findings)} new since baseline {baseline.name}.")
+    if base_env is not None:
+        console.print(f"{len(new_findings)} new since baseline {base_label}.")
         for item in new_findings:
+            where = located.get(item.path.fingerprint())
+            at = f" at {where[0]}:{where[1]}" if where else ""
             console.print(
                 f"  [red]NEW[/red] {item.severity.value} "
                 f"{item.path.source_id.split('/')[-1]} -> "
-                f"{item.path.target_id.split('/')[-1]} [dim]{item.path.finding_id()}[/dim]"
+                f"{item.path.target_id.split('/')[-1]} [dim]{item.path.finding_id()}{at}[/dim]"
             )
+    elif located:
+        for item in scored:
+            where = located.get(item.path.fingerprint())
+            if where is not None:
+                console.print(
+                    f"  {item.severity.value} {item.path.source_id.split('/')[-1]} -> "
+                    f"{item.path.target_id.split('/')[-1]} [dim]{where[0]}:{where[1]}[/dim]"
+                )
 
     gate_failed = bool(new_findings) or (fail_on != "none" and bool(over_threshold))
     if gate_failed:

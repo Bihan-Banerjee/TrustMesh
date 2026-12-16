@@ -18,6 +18,47 @@ Every pull request that changes `packages/` must add an entry under
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-16
+
+### Added
+
+- **Infrastructure-as-code scanning.** `trustmesh iac terraform PLAN.json` reads
+  `terraform show -json` output: IAM roles, users, groups, managed and inline
+  policies, attachments, group membership, S3 bucket policies, KMS key policies,
+  and `aws_organizations_policy` SCPs and RCPs with their attachments. Values
+  known only after apply (ARNs, ids) are resolved through the plan's
+  configuration references, module outputs included; rendered
+  `aws_iam_policy_document` data sources are rebuilt from their blocks.
+- `trustmesh iac cfn TEMPLATE` reads CloudFormation in YAML (with `!Ref`,
+  `!GetAtt`, `!Sub` and the other short tags) or JSON. `Ref`, `GetAtt`, `Sub`,
+  `Join`, parameter defaults and pseudo parameters resolve to stable names and
+  ARNs.
+- Values that cannot be resolved (generated names, `ImportValue`, conditions,
+  documents unknown at plan time, AWS managed policies TrustMesh does not model)
+  are listed in the output and never guessed.
+- `--baseline live.json` merges the code over a live snapshot, so attachments to
+  existing roles and SCPs on existing OUs land in place, and the gate fails only
+  on paths the change introduces.
+- Source locations: each finding points at the Terraform `resource` block or
+  CloudFormation logical id that grants its first step. Text output shows
+  `file:line`; SARIF results carry a `physicalLocation`, so GitHub code scanning
+  annotates the line.
+
+### Changed
+
+- `check` and the new `iac` commands share one gate implementation.
+
+### Fixed
+
+- The terminal UI's animation timer no longer fails when it fires while the
+  screen is still mounting or shutting down.
+
+### Notes
+
+- Source lines come from a small locator over `.tf` files rather than a full HCL
+  parser, so no new dependency is needed. Test fixtures are hand-written plans
+  and templates; no Terraform binary or cloud account is used.
+
 ## [1.9.1] - 2026-12-16
 
 ### Fixed

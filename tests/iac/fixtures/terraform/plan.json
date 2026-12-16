@@ -1,0 +1,694 @@
+{
+ "format_version": "1.2",
+ "terraform_version": "1.9.8",
+ "planned_values": {
+  "root_module": {
+   "resources": [
+    {
+     "address": "aws_iam_user.dev",
+     "mode": "managed",
+     "type": "aws_iam_user",
+     "name": "dev",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 0,
+     "values": {
+      "name": "dev",
+      "path": "/",
+      "tags": null,
+      "force_destroy": false
+     },
+     "sensitive_values": {}
+    },
+    {
+     "address": "aws_iam_user_policy.dev",
+     "mode": "managed",
+     "type": "aws_iam_user_policy",
+     "name": "dev",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 0,
+     "values": {
+      "name": "assume-deployer",
+      "user": "dev"
+     },
+     "sensitive_values": {}
+    },
+    {
+     "address": "aws_s3_bucket.data",
+     "mode": "managed",
+     "type": "aws_s3_bucket",
+     "name": "data",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 0,
+     "values": {
+      "bucket": "acme-pii",
+      "tags": {
+       "sensitivity": "pii"
+      }
+     },
+     "sensitive_values": {}
+    },
+    {
+     "address": "aws_iam_policy.passrole",
+     "mode": "managed",
+     "type": "aws_iam_policy",
+     "name": "passrole",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 0,
+     "values": {
+      "name": "ci-passrole",
+      "path": "/",
+      "policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Action\": \"iam:PassRole\", \"Resource\": \"*\"}]}"
+     },
+     "sensitive_values": {}
+    },
+    {
+     "address": "aws_iam_role.ci",
+     "mode": "managed",
+     "type": "aws_iam_role",
+     "name": "ci",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 0,
+     "values": {
+      "name": "ci",
+      "path": "/",
+      "assume_role_policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Principal\": {\"Service\": \"codebuild.amazonaws.com\"}, \"Action\": \"sts:AssumeRole\"}]}",
+      "tags": null
+     },
+     "sensitive_values": {}
+    },
+    {
+     "address": "aws_iam_role_policy_attachment.ci_passrole",
+     "mode": "managed",
+     "type": "aws_iam_role_policy_attachment",
+     "name": "ci_passrole",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 0,
+     "values": {
+      "role": "ci"
+     },
+     "sensitive_values": {}
+    },
+    {
+     "address": "aws_iam_role_policy_attachment.ci_readonly",
+     "mode": "managed",
+     "type": "aws_iam_role_policy_attachment",
+     "name": "ci_readonly",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 0,
+     "values": {
+      "role": "ci",
+      "policy_arn": "arn:aws:iam::aws:policy/ReadOnlyAccess"
+     },
+     "sensitive_values": {}
+    },
+    {
+     "address": "aws_iam_role_policy.ci_bucket",
+     "mode": "managed",
+     "type": "aws_iam_role_policy",
+     "name": "ci_bucket",
+     "provider_name": "registry.terraform.io/hashicorp/aws",
+     "schema_version": 0,
+     "values": {
+      "name": "bucket",
+      "role": "ci"
+     },
+     "sensitive_values": {}
+    }
+   ],
+   "child_modules": [
+    {
+     "address": "module.iam",
+     "resources": [
+      {
+       "address": "module.iam.aws_iam_role.deployer",
+       "mode": "managed",
+       "type": "aws_iam_role",
+       "name": "deployer",
+       "provider_name": "registry.terraform.io/hashicorp/aws",
+       "schema_version": 0,
+       "values": {
+        "name": "deployer",
+        "path": "/",
+        "assume_role_policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Principal\": {\"AWS\": \"arn:aws:iam::111122223333:user/dev\"}, \"Action\": \"sts:AssumeRole\"}]}",
+        "tags": null
+       },
+       "sensitive_values": {}
+      },
+      {
+       "address": "module.iam.aws_iam_role_policy_attachment.admin",
+       "mode": "managed",
+       "type": "aws_iam_role_policy_attachment",
+       "name": "admin",
+       "provider_name": "registry.terraform.io/hashicorp/aws",
+       "schema_version": 0,
+       "values": {
+        "role": "deployer",
+        "policy_arn": "arn:aws:iam::aws:policy/AdministratorAccess"
+       },
+       "sensitive_values": {}
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "resource_changes": [
+  {
+   "address": "aws_iam_user.dev",
+   "mode": "managed",
+   "type": "aws_iam_user",
+   "name": "dev",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "after": {
+     "name": "dev",
+     "path": "/",
+     "tags": null,
+     "force_destroy": false
+    },
+    "after_unknown": {
+     "arn": true,
+     "id": true
+    }
+   }
+  },
+  {
+   "address": "aws_iam_user_policy.dev",
+   "mode": "managed",
+   "type": "aws_iam_user_policy",
+   "name": "dev",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "after": {
+     "name": "assume-deployer",
+     "user": "dev"
+    },
+    "after_unknown": {
+     "policy": true,
+     "id": true
+    }
+   }
+  },
+  {
+   "address": "aws_s3_bucket.data",
+   "mode": "managed",
+   "type": "aws_s3_bucket",
+   "name": "data",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "after": {
+     "bucket": "acme-pii",
+     "tags": {
+      "sensitivity": "pii"
+     }
+    },
+    "after_unknown": {
+     "arn": true,
+     "id": true
+    }
+   }
+  },
+  {
+   "address": "aws_iam_policy.passrole",
+   "mode": "managed",
+   "type": "aws_iam_policy",
+   "name": "passrole",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "after": {
+     "name": "ci-passrole",
+     "path": "/",
+     "policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Action\": \"iam:PassRole\", \"Resource\": \"*\"}]}"
+    },
+    "after_unknown": {
+     "arn": true,
+     "id": true
+    }
+   }
+  },
+  {
+   "address": "aws_iam_role.ci",
+   "mode": "managed",
+   "type": "aws_iam_role",
+   "name": "ci",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "after": {
+     "name": "ci",
+     "path": "/",
+     "assume_role_policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Principal\": {\"Service\": \"codebuild.amazonaws.com\"}, \"Action\": \"sts:AssumeRole\"}]}",
+     "tags": null
+    },
+    "after_unknown": {
+     "arn": true,
+     "id": true
+    }
+   }
+  },
+  {
+   "address": "aws_iam_role_policy_attachment.ci_passrole",
+   "mode": "managed",
+   "type": "aws_iam_role_policy_attachment",
+   "name": "ci_passrole",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "after": {
+     "role": "ci"
+    },
+    "after_unknown": {
+     "policy_arn": true
+    }
+   }
+  },
+  {
+   "address": "aws_iam_role_policy_attachment.ci_readonly",
+   "mode": "managed",
+   "type": "aws_iam_role_policy_attachment",
+   "name": "ci_readonly",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "after": {
+     "role": "ci",
+     "policy_arn": "arn:aws:iam::aws:policy/ReadOnlyAccess"
+    },
+    "after_unknown": {
+     "arn": true,
+     "id": true
+    }
+   }
+  },
+  {
+   "address": "aws_iam_role_policy.ci_bucket",
+   "mode": "managed",
+   "type": "aws_iam_role_policy",
+   "name": "ci_bucket",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "after": {
+     "name": "bucket",
+     "role": "ci"
+    },
+    "after_unknown": {
+     "policy": true
+    }
+   }
+  },
+  {
+   "address": "data.aws_iam_policy_document.assume_deployer",
+   "mode": "data",
+   "type": "aws_iam_policy_document",
+   "name": "assume_deployer",
+   "change": {
+    "actions": [
+     "read"
+    ],
+    "after": {
+     "statement": [
+      {
+       "sid": "AssumeDeployer",
+       "effect": "Allow",
+       "actions": [
+        "sts:AssumeRole"
+       ],
+       "not_actions": null,
+       "not_resources": null,
+       "principals": [],
+       "not_principals": [],
+       "condition": []
+      }
+     ]
+    },
+    "after_unknown": {
+     "json": true,
+     "statement": [
+      {
+       "resources": true
+      }
+     ]
+    }
+   }
+  },
+  {
+   "address": "module.iam.aws_iam_role.deployer",
+   "mode": "managed",
+   "type": "aws_iam_role",
+   "name": "deployer",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "after": {
+     "name": "deployer",
+     "path": "/",
+     "assume_role_policy": "{\"Version\": \"2012-10-17\", \"Statement\": [{\"Effect\": \"Allow\", \"Principal\": {\"AWS\": \"arn:aws:iam::111122223333:user/dev\"}, \"Action\": \"sts:AssumeRole\"}]}",
+     "tags": null
+    },
+    "after_unknown": {
+     "arn": true,
+     "id": true
+    }
+   }
+  },
+  {
+   "address": "module.iam.aws_iam_role_policy_attachment.admin",
+   "mode": "managed",
+   "type": "aws_iam_role_policy_attachment",
+   "name": "admin",
+   "change": {
+    "actions": [
+     "create"
+    ],
+    "after": {
+     "role": "deployer",
+     "policy_arn": "arn:aws:iam::aws:policy/AdministratorAccess"
+    },
+    "after_unknown": {
+     "arn": true,
+     "id": true
+    }
+   }
+  }
+ ],
+ "prior_state": {
+  "format_version": "1.0",
+  "terraform_version": "1.9.8",
+  "values": {
+   "root_module": {
+    "resources": [
+     {
+      "address": "data.aws_caller_identity.current",
+      "mode": "data",
+      "type": "aws_caller_identity",
+      "name": "current",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "schema_version": 0,
+      "values": {
+       "account_id": "111122223333",
+       "arn": "arn:aws:iam::111122223333:user/terraform",
+       "id": "111122223333",
+       "user_id": "AIDAEXAMPLE"
+      },
+      "sensitive_values": {}
+     },
+     {
+      "address": "data.aws_iam_policy_document.assume_deployer",
+      "mode": "data",
+      "type": "aws_iam_policy_document",
+      "name": "assume_deployer",
+      "provider_name": "registry.terraform.io/hashicorp/aws",
+      "schema_version": 0,
+      "values": {
+       "statement": [
+        {
+         "sid": "AssumeDeployer",
+         "effect": "Allow",
+         "actions": [
+          "sts:AssumeRole"
+         ],
+         "not_actions": null,
+         "not_resources": null,
+         "principals": [],
+         "not_principals": [],
+         "condition": []
+        }
+       ]
+      },
+      "sensitive_values": {}
+     }
+    ]
+   }
+  }
+ },
+ "configuration": {
+  "provider_config": {
+   "aws": {
+    "name": "aws",
+    "full_name": "registry.terraform.io/hashicorp/aws",
+    "expressions": {
+     "region": {
+      "constant_value": "eu-west-1"
+     }
+    }
+   }
+  },
+  "root_module": {
+   "resources": [
+    {
+     "address": "data.aws_caller_identity.current",
+     "mode": "data",
+     "type": "aws_caller_identity",
+     "name": "current",
+     "provider_config_key": "aws",
+     "expressions": {},
+     "schema_version": 0
+    },
+    {
+     "address": "aws_iam_user.dev",
+     "mode": "managed",
+     "type": "aws_iam_user",
+     "name": "dev",
+     "provider_config_key": "aws",
+     "expressions": {
+      "name": {
+       "constant_value": "dev"
+      }
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "data.aws_iam_policy_document.assume_deployer",
+     "mode": "data",
+     "type": "aws_iam_policy_document",
+     "name": "assume_deployer",
+     "provider_config_key": "aws",
+     "expressions": {
+      "statement": [
+       {
+        "sid": {
+         "constant_value": "AssumeDeployer"
+        },
+        "actions": {
+         "constant_value": [
+          "sts:AssumeRole"
+         ]
+        },
+        "resources": {
+         "references": [
+          "module.iam.deployer_arn",
+          "module.iam"
+         ]
+        }
+       }
+      ]
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "aws_iam_user_policy.dev",
+     "mode": "managed",
+     "type": "aws_iam_user_policy",
+     "name": "dev",
+     "provider_config_key": "aws",
+     "expressions": {
+      "name": {
+       "constant_value": "assume-deployer"
+      },
+      "user": {
+       "references": [
+        "aws_iam_user.dev.name",
+        "aws_iam_user.dev"
+       ]
+      },
+      "policy": {
+       "references": [
+        "data.aws_iam_policy_document.assume_deployer.json",
+        "data.aws_iam_policy_document.assume_deployer"
+       ]
+      }
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "aws_s3_bucket.data",
+     "mode": "managed",
+     "type": "aws_s3_bucket",
+     "name": "data",
+     "provider_config_key": "aws",
+     "expressions": {
+      "bucket": {
+       "constant_value": "acme-pii"
+      },
+      "tags": {
+       "constant_value": {
+        "sensitivity": "pii"
+       }
+      }
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "aws_iam_policy.passrole",
+     "mode": "managed",
+     "type": "aws_iam_policy",
+     "name": "passrole",
+     "provider_config_key": "aws",
+     "expressions": {
+      "name": {
+       "constant_value": "ci-passrole"
+      },
+      "policy": {}
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "aws_iam_role.ci",
+     "mode": "managed",
+     "type": "aws_iam_role",
+     "name": "ci",
+     "provider_config_key": "aws",
+     "expressions": {
+      "name": {
+       "constant_value": "ci"
+      },
+      "assume_role_policy": {}
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "aws_iam_role_policy_attachment.ci_passrole",
+     "mode": "managed",
+     "type": "aws_iam_role_policy_attachment",
+     "name": "ci_passrole",
+     "provider_config_key": "aws",
+     "expressions": {
+      "role": {
+       "references": [
+        "aws_iam_role.ci.name",
+        "aws_iam_role.ci"
+       ]
+      },
+      "policy_arn": {
+       "references": [
+        "aws_iam_policy.passrole.arn",
+        "aws_iam_policy.passrole"
+       ]
+      }
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "aws_iam_role_policy_attachment.ci_readonly",
+     "mode": "managed",
+     "type": "aws_iam_role_policy_attachment",
+     "name": "ci_readonly",
+     "provider_config_key": "aws",
+     "expressions": {
+      "role": {
+       "references": [
+        "aws_iam_role.ci.name",
+        "aws_iam_role.ci"
+       ]
+      },
+      "policy_arn": {
+       "constant_value": "arn:aws:iam::aws:policy/ReadOnlyAccess"
+      }
+     },
+     "schema_version": 0
+    },
+    {
+     "address": "aws_iam_role_policy.ci_bucket",
+     "mode": "managed",
+     "type": "aws_iam_role_policy",
+     "name": "ci_bucket",
+     "provider_config_key": "aws",
+     "expressions": {
+      "name": {
+       "constant_value": "bucket"
+      },
+      "role": {
+       "references": [
+        "aws_iam_role.ci.name",
+        "aws_iam_role.ci"
+       ]
+      },
+      "policy": {
+       "references": [
+        "aws_s3_bucket.data.arn",
+        "aws_s3_bucket.data"
+       ]
+      }
+     },
+     "schema_version": 0
+    }
+   ],
+   "module_calls": {
+    "iam": {
+     "source": "./modules/iam",
+     "module": {
+      "outputs": {
+       "deployer_arn": {
+        "expression": {
+         "references": [
+          "aws_iam_role.deployer.arn",
+          "aws_iam_role.deployer"
+         ]
+        }
+       }
+      },
+      "resources": [
+       {
+        "address": "aws_iam_role.deployer",
+        "mode": "managed",
+        "type": "aws_iam_role",
+        "name": "deployer",
+        "provider_config_key": "aws",
+        "expressions": {
+         "name": {
+          "constant_value": "deployer"
+         },
+         "assume_role_policy": {}
+        },
+        "schema_version": 0
+       },
+       {
+        "address": "aws_iam_role_policy_attachment.admin",
+        "mode": "managed",
+        "type": "aws_iam_role_policy_attachment",
+        "name": "admin",
+        "provider_config_key": "aws",
+        "expressions": {
+         "role": {
+          "references": [
+           "aws_iam_role.deployer.name",
+           "aws_iam_role.deployer"
+          ]
+         },
+         "policy_arn": {
+          "constant_value": "arn:aws:iam::aws:policy/AdministratorAccess"
+         }
+        },
+        "schema_version": 0
+       }
+      ]
+     }
+    }
+   }
+  }
+ }
+}

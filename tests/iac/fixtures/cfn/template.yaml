@@ -1,0 +1,94 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: TrustMesh CloudFormation fixture
+
+Parameters:
+  Env:
+    Type: String
+    Default: prod
+  ExternalPartner:
+    Type: String
+
+Resources:
+  DataBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "acme-${Env}-records"
+      Tags:
+        - Key: sensitivity
+          Value: pii
+
+  AppRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "app-${Env}"
+      AssumeRolePolicyDocument:
+        Version: 2012-10-17
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref ReadData
+        - arn:aws:iam::aws:policy/AdministratorAccess
+
+  ReadData:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: read-data
+      PolicyDocument:
+        Version: 2012-10-17
+        Statement:
+          - Effect: Allow
+            Action: s3:GetObject
+            Resource: !Sub "${DataBucket.Arn}/*"
+
+  Developer:
+    Type: AWS::IAM::User
+    Properties:
+      UserName: developer
+      Groups:
+        - !Ref Builders
+
+  Builders:
+    Type: AWS::IAM::Group
+
+  BuildersPolicy:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: builders
+      Groups:
+        - !Ref Builders
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: SelfService
+            Effect: Allow
+            Action:
+              - iam:CreatePolicyVersion
+              - iam:SetDefaultPolicyVersion
+            Resource: !Ref ReadData
+          - Sid: PassApp
+            Effect: Allow
+            Action:
+              - iam:PassRole
+              - lambda:CreateFunction
+              - lambda:InvokeFunction
+            Resource:
+              - !GetAtt AppRole.Arn
+              - "*"
+
+  PartnerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: partner
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Sub "arn:${AWS::Partition}:iam::${ExternalPartner}:root"
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: imported
+          PolicyDocument: !ImportValue shared-policy

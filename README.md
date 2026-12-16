@@ -329,6 +329,21 @@ curl -H "X-API-Key: $KEY" "$API/environments/<id>/query/reach?target=<arn>"   # 
 Each hit carries a shortest route with the statements that grant every step.
 Admin-equivalent principals reach everything and are listed as such.
 
+### Scanning Terraform and CloudFormation
+
+```bash
+terraform plan -out plan.out && terraform show -json plan.out > plan.json
+trustmesh iac terraform plan.json --sarif iac.sarif
+trustmesh iac terraform plan.json --baseline live.json   # fail only on new paths
+trustmesh iac cfn template.yaml --account-id 111122223333
+```
+
+The code becomes an environment, merged over `--baseline` when given, and goes
+through the same gate as `check` (`--fail-on`, suppressions, `--out`). Each
+finding names the `file:line` of the resource that grants its first step, and
+SARIF results carry that location. Values the plan cannot know (generated names,
+`ImportValue`, unknown documents) are listed rather than guessed.
+
 ### The terminal UI
 
 `trustmesh tui` has every view of the web console, in the terminal:
