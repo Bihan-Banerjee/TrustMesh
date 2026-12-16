@@ -18,6 +18,28 @@ Every pull request that changes `packages/` must add an entry under
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-16
+
+### Added
+
+- **`trustmesh tui`: an interactive terminal UI** with every web console view, from
+  a local environment file or a running API (`--api URL --env ID`, with the key in
+  `TRUSTMESH_API_KEY`). The views are: Dashboard, Findings (search with `/`,
+  severity filter), Attack path (steps, granting policy statements, and a 3D
+  replay), 3D explorer (orbit, zoom, focus, node search), Sensitive access,
+  Remediation (before and after, policy diffs, export of `PR.md` and the edits),
+  Timeline (scrub with the arrow keys), and Policies, plus a command palette
+  (`Ctrl+P`). A test fails if the web console gains a view the TUI lacks.
+- **Static views for terminals, pipes, and CI logs**, each with
+  `--format text|json|md`:
+  - `trustmesh dashboard`: severity counts, top paths, sensitive access, and the
+    remediation before and after;
+  - `trustmesh paths`: each attack chain as a tree with edge verbs and the
+    statements that grant each step (`--id`, `--severity`);
+  - `trustmesh graph ascii`: the attack paths as an aligned 2D diagram in plain
+    ASCII.
+- The `tui` extra now includes Textual; `dev` adds `pytest-textual-snapshot`.
+
 ## [1.5.3] - 2026-12-15
 
 ### Fixed
@@ -783,7 +805,8 @@ First tagged release. It captures everything built up to this point.
 - 1.0.0 is intended for local use or behind an authenticating gateway that
   terminates TLS. See `SECURITY.md` for the supported deployment posture.
 
-[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.5.3...HEAD
+[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.5.3...v1.6.0
 [1.5.3]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.5.2...v1.5.3
 [1.5.2]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.5.1...v1.5.2
 [1.5.1]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.5.0...v1.5.1

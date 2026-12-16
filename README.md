@@ -132,7 +132,7 @@ pure-Python implementation. Pick only the extras you need:
 | `redis`, `prod` | the durable job queue, shared rate limits, Postgres drivers |
 | `otel` | OpenTelemetry tracing |
 | `llm` | the LLM-assisted stakeholder report |
-| `tui` | `trustmesh graph render`, the 3D graph in the terminal (numpy) |
+| `tui` | `trustmesh graph render` and `trustmesh tui`: the 3D graph and the interactive terminal UI (numpy, Textual) |
 | `all` | all of the above |
 
 ## Quick start (from source)
@@ -205,6 +205,11 @@ trustmesh report   <env.json> [--llm]       # plain-language stakeholder report
 trustmesh graph build <env.json> -o g.json
 trustmesh graph render <env.json> [--path ID] [--spin] [--out frame.png|frame.txt]
                                             # the graph in 3D, in the terminal (tui extra)
+trustmesh graph ascii <env.json>            # attack paths as a 2D diagram, safe in any log
+trustmesh dashboard <env.json> [-f text|json|md]   # one-screen summary
+trustmesh paths <env.json> [--id ID] [--severity S] [-f text|json|md]
+                                            # each attack chain with its granting statements
+trustmesh tui <env.json> | --api URL --env ID      # the interactive terminal UI (tui extra)
 trustmesh serve [--dev] [--ui]              # the HTTP API (--dev: local, no keys; --ui: web console)
 trustmesh doctor [--json] [--strict]        # what is installed, configured, and reachable
 trustmesh keys generate --tenant <name>     # new API key + its hashed config entry
@@ -231,6 +236,30 @@ graphics protocol, iTerm2 inline images, or Sixel; otherwise braille, half-block
 or plain ASCII text cells, in truecolor, 256 colors, or none. Piped or logged
 output is plain ASCII. `trustmesh doctor` shows the choice, and `--renderer`
 overrides it.
+
+### The terminal UI
+
+`trustmesh tui` has every view of the web console, in the terminal:
+
+```bash
+trustmesh tui scenarios/starter-org/environment.json
+TRUSTMESH_API_KEY=... trustmesh tui --api https://trustmesh.example --env <id>
+```
+
+| Key | View | In the view |
+|---|---|---|
+| `1` | Dashboard | severity counts, top paths, sensitive access, remediation |
+| `2` | Findings | `/` search, `s` severity filter, `Enter` open |
+| `3` | Attack path | steps, granting statements, 3D replay; `[` `]` previous and next, `i` policies |
+| `4` | 3D explorer | arrows or drag to orbit, `+` `-` zoom, `f` focus next path node, `/` find a node, `r` reset |
+| `5` | Sensitive | who reaches PII, secrets, and other sensitive resources |
+| `6` | Remediation | each edit with its policy diff; `b` before and after, `e` export `PR.md` and the edits |
+| `7` | Timeline | left and right to scrub |
+| `8` | Policies | every granting statement and the paths it enables |
+
+`Ctrl+P` opens the command palette, `Ctrl+R` reloads, and `q` quits. In API mode
+the key goes only in the `X-API-Key` header; pass it with `TRUSTMESH_API_KEY`
+rather than `--api-key`, so it stays out of shell history.
 
 ## HTTP API
 

@@ -91,8 +91,9 @@ prod = [
     "psycopg[binary]>=3.1",
 ]
 # Everything a user might want, except development and benchmark tooling.
-# Terminal 3D graph rendering (trustmesh graph render).
-tui = ["numpy>=1.26"]
+# Terminal 3D graph rendering (trustmesh graph render) and the interactive
+# terminal UI (trustmesh tui).
+tui = ["numpy>=1.26", "textual>=8.2,<9"]
 all = ["trustmesh[native,graph,api,aws,azure,gcp,redis,otel,prod,llm,tui]"]
 bench = ["matplotlib>=3.8"]
 # Optional: enables the LLM-assisted stakeholder report (trustmesh report --llm).
@@ -104,6 +105,7 @@ dev = [
     "hypothesis>=6.100",
     "moto>=5.0",
     "fakeredis>=2.23",
+    "pytest-textual-snapshot>=1.1",
     "redis>=5.0",
     "ruff>=0.4",
     "mypy>=1.10",

@@ -860,8 +860,18 @@ def remediate(
 
 def _register_render() -> None:
     from trustmesh.cli.render import render_command
+    from trustmesh.cli.views import (
+        dashboard_command,
+        graph_ascii_command,
+        paths_command,
+        tui_command,
+    )
 
     graph_app.command("render")(render_command)
+    graph_app.command("ascii")(graph_ascii_command)
+    app.command("dashboard")(dashboard_command)
+    app.command("paths")(paths_command)
+    app.command("tui")(tui_command)
 
 
 _register_render()
