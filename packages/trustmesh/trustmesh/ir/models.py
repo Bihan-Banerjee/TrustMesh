@@ -45,6 +45,7 @@ class PolicyKind(StrEnum):
     RESOURCE = "resource"
     TRUST = "trust"
     SCP = "scp"
+    RCP = "rcp"
     BOUNDARY = "boundary"
 
 
@@ -182,8 +183,28 @@ class Resource(StrictModel):
     owner: str | None = None
 
 
+class OrganizationalUnit(StrictModel):
+    """A node of the AWS Organizations tree: the root (``r-...``) or an OU."""
+
+    ou_id: str
+    name: str = ""
+    parent_id: str | None = Field(default=None, description="None for the root")
+    scp_ids: list[str] = Field(default_factory=list)
+    rcp_ids: list[str] = Field(default_factory=list)
+
+
 class Account(StrictModel):
-    """An AWS account and the org-level controls that apply to it."""
+    """An AWS account and the org-level controls that apply to it.
+
+    ``scp_levels`` holds the SCPs at each level of the hierarchy, from the root
+    down to the account itself: ``[[root SCPs], [OU SCPs], ..., [account SCPs]]``.
+    An action is allowed only if, at every level, some SCP allows it (and no SCP
+    anywhere denies it). ``rcp_levels`` is the same for resource control policies,
+    which apply to requests made to this account's resources.
+
+    ``scp_ids`` is the 1.x single-level form, still read: when ``scp_levels`` is
+    empty it counts as one level (see :meth:`effective_scp_levels`).
+    """
 
     account_id: str
     name: str = ""
@@ -192,6 +213,20 @@ class Account(StrictModel):
         description="AWS Organizations id (o-xxxx) this account belongs to, if known",
     )
     scp_ids: list[str] = Field(default_factory=list)
+    ou_path: list[str] = Field(
+        default_factory=list, description="root id, then each OU id down to the account"
+    )
+    scp_levels: list[list[str]] = Field(default_factory=list)
+    rcp_levels: list[list[str]] = Field(default_factory=list)
+    is_management: bool = Field(
+        default=False,
+        description="the organization's management account: SCPs and RCPs do not apply",
+    )
+
+    def effective_scp_levels(self) -> list[list[str]]:
+        if self.scp_levels:
+            return self.scp_levels
+        return [self.scp_ids] if self.scp_ids else []
 
 
 class Environment(StrictModel):
@@ -207,6 +242,7 @@ class Environment(StrictModel):
         default=None, description="ISO-8601 capture time, used for temporal snapshots"
     )
     accounts: list[Account] = Field(default_factory=list)
+    organizational_units: list[OrganizationalUnit] = Field(default_factory=list)
     identities: list[Identity] = Field(default_factory=list)
     resources: list[Resource] = Field(default_factory=list)
     policies: dict[str, Policy] = Field(

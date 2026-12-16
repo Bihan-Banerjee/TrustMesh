@@ -18,6 +18,38 @@ Every pull request that changes `packages/` must add an entry under
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-16
+
+### Added
+
+- **Organization-wide AWS ingestion**: `trustmesh ingest aws-org`.
+  - Reads the organization tree, and every SCP and RCP with its attachments.
+  - Assumes a read-only role in each member account (`--role-name`, optional
+    `--external-id` or `TRUSTMESH_EXTERNAL_ID`) and ingests it like
+    `ingest aws`. All accounts are merged into one environment.
+  - `--include`/`--exclude` filters by account id or name and OU id or name.
+  - Reads accounts in parallel (`--max-workers`) with adaptive retries.
+  - An account that fails is reported and skipped, and the run continues.
+- **SCPs per level of the organization.** `Account.scp_levels` holds the SCPs at
+  each level (root, each OU, the account). The evaluator requires an allow at
+  every level, and a deny anywhere wins. SCPs do not apply to the management
+  account.
+- **Resource control policies.** `PolicyKind.RCP` and `Account.rcp_levels`, applied
+  with the same rules on the resource side for S3, STS, SQS, Secrets Manager and
+  KMS.
+- IR: `OrganizationalUnit`, `Environment.organizational_units`,
+  `Account.ou_path`, `Account.is_management`.
+- `docs/permissions/`: the least-privilege scanner policy, the organization
+  reader policy, and a CloudFormation StackSet template for the scanner role.
+
+### Changed
+
+- An environment file that only has the flat `Account.scp_ids` is still read: it
+  counts as one SCP level, exactly as before. Existing files and results are
+  unchanged.
+- An SCP level whose policies are all missing from the environment is skipped
+  instead of denying everything.
+
 ## [1.7.0] - 2026-12-16
 
 ### Added
@@ -838,7 +870,8 @@ First tagged release. It captures everything built up to this point.
 - 1.0.0 is intended for local use or behind an authenticating gateway that
   terminates TLS. See `SECURITY.md` for the supported deployment posture.
 
-[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.5.3...v1.6.0
 [1.5.3]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.5.2...v1.5.3

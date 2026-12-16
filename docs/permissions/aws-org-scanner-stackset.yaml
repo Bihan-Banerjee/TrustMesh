@@ -1,0 +1,81 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  TrustMesh read-only scanner role. Deploy as a service-managed StackSet to the
+  OUs to scan. The role can only read IAM configuration and S3 and KMS resource
+  policies, and only the scanner principal can assume it.
+
+Parameters:
+  ScannerPrincipalArn:
+    Type: String
+    Description: >
+      ARN of the principal that runs `trustmesh ingest aws-org` (a role in the
+      management or delegated administrator account).
+    AllowedPattern: "^arn:aws[a-z-]*:iam::[0-9]{12}:(role|user)/.+$"
+  ExternalId:
+    Type: String
+    Default: ""
+    NoEcho: true
+    Description: Optional external id the scanner must present (leave empty for none).
+  RoleName:
+    Type: String
+    Default: TrustMeshReadOnly
+
+Conditions:
+  UseExternalId: !Not [!Equals [!Ref ExternalId, ""]]
+
+Resources:
+  ScannerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Ref RoleName
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: TrustMeshScanner
+            Effect: Allow
+            Principal:
+              AWS: !Ref ScannerPrincipalArn
+            Action: sts:AssumeRole
+            Condition: !If
+              - UseExternalId
+              - StringEquals:
+                  sts:ExternalId: !Ref ExternalId
+              - !Ref AWS::NoValue
+      Policies:
+        - PolicyName: TrustMeshReadOnly
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReadIdentities
+                Effect: Allow
+                Action:
+                  - iam:GetGroupPolicy
+                  - iam:GetPolicy
+                  - iam:GetPolicyVersion
+                  - iam:GetRolePolicy
+                  - iam:GetUserPolicy
+                  - iam:ListAttachedGroupPolicies
+                  - iam:ListAttachedRolePolicies
+                  - iam:ListAttachedUserPolicies
+                  - iam:ListGroupPolicies
+                  - iam:ListGroups
+                  - iam:ListGroupsForUser
+                  - iam:ListRolePolicies
+                  - iam:ListRoles
+                  - iam:ListUserPolicies
+                  - iam:ListUsers
+                  - sts:GetCallerIdentity
+                Resource: "*"
+              - Sid: ReadResourcePolicies
+                Effect: Allow
+                Action:
+                  - s3:ListAllMyBuckets
+                  - s3:GetBucketPolicy
+                  - kms:ListKeys
+                  - kms:GetKeyPolicy
+                Resource: "*"
+
+Outputs:
+  RoleArn:
+    Value: !GetAtt ScannerRole.Arn

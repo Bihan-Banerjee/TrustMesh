@@ -1012,6 +1012,111 @@ def ingest_aws(
         console.print(f"{len(scored)} escalation findings ({summary or 'none'}).")
 
 
+@ingest_app.command("aws-org")
+def ingest_aws_org_command(
+    profile: str = typer.Option(
+        None, "--profile", help="AWS profile in the management account"
+    ),
+    region: str = typer.Option(None, "--region", help="AWS region"),
+    role_name: str = typer.Option(
+        "TrustMeshReadOnly",
+        "--role-name",
+        help="read-only role to assume in each member account",
+    ),
+    external_id: str = typer.Option(
+        None,
+        "--external-id",
+        envvar="TRUSTMESH_EXTERNAL_ID",
+        help="external id the member roles require (or TRUSTMESH_EXTERNAL_ID)",
+        show_default=False,
+    ),
+    include: list[str] = typer.Option(
+        [],
+        "--include",
+        help="only these accounts or OUs (id or name, globs allowed; repeatable)",
+    ),
+    exclude: list[str] = typer.Option(
+        [], "--exclude", help="skip these accounts or OUs (id or name, globs; repeatable)"
+    ),
+    max_workers: int = typer.Option(
+        8, "--max-workers", min=1, max=64, help="accounts read at once"
+    ),
+    resources: bool = typer.Option(
+        False, "--resources", help="also read S3 bucket and KMS key policies"
+    ),
+    out: Path = typer.Option(
+        None, "--out", "-o", help="write the merged environment JSON to this path"
+    ),
+    run_analysis: bool = typer.Option(
+        False, "--analyze", help="analyze the organization and print the findings summary"
+    ),
+) -> None:
+    """Read a whole AWS Organization (read-only): the OU tree, SCPs and RCPs at every
+    level, and each member account through an assumed role."""
+
+    try:
+        from trustmesh.ingest.live_aws_org import ingest_aws_org
+    except ImportError as exc:  # pragma: no cover - needs the aws extra missing
+        raise typer.BadParameter(
+            "live AWS ingestion needs the 'aws' extra: pip install 'trustmesh[aws]'"
+        ) from exc
+
+    from rich.markup import escape
+
+    def progress(account_id: str, error: str | None) -> None:
+        if error is None:
+            console.print(f"  [green]ok[/green]     {account_id}")
+        else:
+            console.print(f"  [red]failed[/red] {account_id}: {escape(error)}")
+
+    try:
+        result = ingest_aws_org(
+            profile=profile,
+            region=region,
+            role_name=role_name,
+            external_id=external_id,
+            include=include,
+            exclude=exclude,
+            max_workers=max_workers,
+            include_resources=resources,
+            on_account=progress,
+        )
+    except Exception as exc:  # surface credential/permission errors cleanly
+        raise typer.BadParameter(f"could not read the AWS Organization: {exc}") from exc
+
+    env = result.environment
+    console.print(
+        f"Ingested {len(env.identities)} identities and {len(env.resources)} resources "
+        f"from {len(result.scanned)} of {len(env.accounts)} account(s) in {env.environment_id} "
+        f"({len(env.organizational_units)} roots/OUs, "
+        f"{sum(1 for p in env.policies.values() if p.kind.value in ('scp', 'rcp'))} SCPs/RCPs)."
+    )
+    if result.filtered:
+        console.print(f"Skipped by filters: {len(result.filtered)} account(s).")
+    if result.failures:
+        console.print(
+            f"[yellow]Partial result: {len(result.failures)} account(s) could not be read; "
+            "their org policies are kept but their identities are missing.[/yellow]"
+        )
+
+    if out is not None:
+        dump_environment(env, out)
+        console.print(f"wrote {out}")
+
+    if run_analysis:
+        from trustmesh.risk import score_environment, score_severity_counts
+
+        _, scored = score_environment(env)
+        counts = score_severity_counts(scored)
+        summary = ", ".join(
+            f"{level}: {counts[level]}" for level in counts if counts[level]
+        )
+        console.print(f"{len(scored)} escalation findings ({summary or 'none'}).")
+
+    if env.accounts and not result.scanned:
+        raise typer.Exit(code=1)
+
+
 def _write_export(export: dict[str, object], out: Path | None, cloud: str) -> None:
     import json
 

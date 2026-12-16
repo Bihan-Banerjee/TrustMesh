@@ -16,7 +16,14 @@ TrustMesh follows AWS's documented order:
    resource-based policy naming the principal. Same-account requests need either;
    cross-account requests need both an identity-based and a resource-based allow.
 3. Permission boundaries and service control policies (SCPs) can only remove
-   access, never add it.
+   access, never add it. SCPs are evaluated per level of the organization: the
+   root, each OU on the way down, and the account itself. At every level at
+   least one SCP must allow the action, and a `Deny` in any SCP wins. SCPs do not
+   apply to principals in the management account.
+   Resource control policies (RCPs) work the same way on the resource side: for a
+   request to a resource in a member account, in a service RCPs cover (S3, STS,
+   SQS, Secrets Manager, KMS), every level must allow it. An environment file
+   that only has the older flat `scp_ids` on an account is read as one level.
 4. `Condition` blocks gate a statement; an unprovable condition downgrades an
    edge to conditional rather than granting or dropping it.
 

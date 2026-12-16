@@ -10,8 +10,14 @@ documented evaluation order:
    request both are required.
 3. A permission boundary, if attached, can only remove access: the request must
    also be allowed within the boundary.
-4. Service control policies (SCPs), if present on the account, can only remove
-   access: the request must also be allowed within the SCPs.
+4. Service control policies (SCPs) can only remove access. They are evaluated
+   per level of the organization (root, each OU, the account): at every level
+   some SCP must allow the action. A deny in any SCP wins. SCPs do not apply to
+   principals in the management account.
+5. Resource control policies (RCPs) are the resource-side twin: for requests to a
+   resource in an account they cover (and a service that supports RCPs), every
+   level must allow and a deny anywhere wins. They do not apply to resources in
+   the management account.
 
 Conditions are handled honestly. A ``Deny`` blocks only when its conditions are
 proven to apply; a ``Deny`` gated by an unprovable condition is reported but does
@@ -92,10 +98,13 @@ def evaluate(
 
     identity_stmts = _collect_identity_statements(env, principal)
     boundary_stmts = _collect_boundary_statements(env, principal)
-    scp_stmts = _collect_scp_statements(env, principal)
+    scp_levels = _collect_scp_levels(env, principal)
+    rcp_levels = _collect_rcp_levels(env, action, resource_arn)
+    scp_stmts = [item for level in scp_levels for item in level]
+    rcp_stmts = [item for level in rcp_levels for item in level]
     resource_stmts = _collect_resource_statements(env, principal, resource_arn)
 
-    all_stmts = identity_stmts + boundary_stmts + scp_stmts + resource_stmts
+    all_stmts = identity_stmts + boundary_stmts + scp_stmts + rcp_stmts + resource_stmts
 
     # Step 1: explicit deny that definitively applies.
     deny_refs: list[StatementRef] = []
@@ -152,15 +161,16 @@ def evaluate(
                 reason="blocked by permission boundary",
             )
 
-    # Step 4: SCPs must also allow, if any are present on the account.
-    if scp_stmts:
-        scp_allow = _first_allow(scp_stmts, action, resource_arn, principal, context)
-        if scp_allow is None:
-            return Decision(
-                effect=DecisionEffect.IMPLICIT_DENY,
-                deny_refs=tuple(deny_refs),
-                reason="blocked by service control policy",
-            )
+    # Steps 4 and 5: every level of the SCPs (principal side) and the RCPs
+    # (resource side) must allow.
+    for levels, name in ((scp_levels, "service"), (rcp_levels, "resource")):
+        for depth, level in enumerate(levels):
+            if _first_allow(level, action, resource_arn, principal, context) is None:
+                return Decision(
+                    effect=DecisionEffect.IMPLICIT_DENY,
+                    deny_refs=tuple(deny_refs),
+                    reason=f"blocked by {name} control policy at level {depth}",
+                )
 
     refs = tuple(a.ref() for a in (identity_allow, resource_allow) if a is not None)
     conditional = any(
@@ -359,18 +369,52 @@ def _collect_boundary_statements(
     return items
 
 
-def _collect_scp_statements(
-    env: Environment, principal: Identity
-) -> list[_ApplicableStatement]:
-    items: list[_ApplicableStatement] = []
-    for account in env.accounts:
-        if account.account_id != principal.account:
-            continue
-        for scp_id in account.scp_ids:
-            policy = env.policies.get(scp_id)
+# Services whose requests resource control policies govern.
+RCP_SERVICES = frozenset({"s3", "sts", "sqs", "secretsmanager", "kms"})
+
+
+def _levels(
+    env: Environment, ids_per_level: list[list[str]]
+) -> list[list[_ApplicableStatement]]:
+    """Statements per level. A level whose policies are all unknown is skipped:
+    a missing document must not deny everything (the ingest reports it)."""
+
+    out: list[list[_ApplicableStatement]] = []
+    for ids in ids_per_level:
+        items: list[_ApplicableStatement] = []
+        known = False
+        for policy_id in ids:
+            policy = env.policies.get(policy_id)
             if policy is not None:
+                known = True
                 _append_policy_statements(policy, items, resource_based=False)
-    return items
+        if known:
+            out.append(items)
+    return out
+
+
+def _collect_scp_levels(
+    env: Environment, principal: Identity
+) -> list[list[_ApplicableStatement]]:
+    account = env.account_by_id(principal.account)
+    if account is None or account.is_management:
+        return []
+    return _levels(env, account.effective_scp_levels())
+
+
+def _collect_rcp_levels(
+    env: Environment, action: str, resource_arn: str
+) -> list[list[_ApplicableStatement]]:
+    service = action.split(":", 1)[0].lower()
+    if service not in RCP_SERVICES:
+        return []
+    # S3 ARNs carry no account id; the resource record does.
+    resource = env.resource_by_arn(resource_arn)
+    owner = resource.account if resource is not None else _account_of(resource_arn)
+    account = env.account_by_id(owner)
+    if account is None or account.is_management:
+        return []
+    return _levels(env, account.rcp_levels)
 
 
 def _collect_resource_statements(

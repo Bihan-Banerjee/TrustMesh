@@ -17,7 +17,8 @@ it measures by re-running the analysis.
 ## Highlights
 
 - **Correct policy evaluation.** Explicit-deny precedence, identity plus
-  resource-based combination, permission boundaries and SCPs, wildcard and
+  resource-based combination, permission boundaries, SCPs and RCPs per level of
+  the organization, wildcard and
   `NotAction` expansion, and a full set of condition operators (string, ARN,
   numeric, IP/CIDR, date, `Null`, `IfExists`, and `ForAllValues`/`ForAnyValue`).
   Anything unsupported is surfaced as a conditional edge, never silently dropped.
@@ -200,6 +201,9 @@ trustmesh gcp      <export.json> [--explain] [--sarif out] [--fail-on critical]
                                             # analyze a GCP IAM export
 trustmesh ingest aws [--profile p] [--region r] [--resources] [--analyze] -o env.json
                                             # read a live AWS account (read-only)
+trustmesh ingest aws-org [--role-name R] [--external-id X] [--include ou-*] [--exclude 1234*]
+                         [--max-workers 8] [--resources] [--analyze] -o org.json
+                                            # read a whole AWS Organization (read-only)
 trustmesh ingest azure --subscription <id> [--analyze] [--sarif out] -o export.json
 trustmesh ingest gcp   --project <id>      [--analyze] [--sarif out] -o export.json
                                             # read a live Azure/GCP account (read-only)
@@ -239,6 +243,33 @@ graphics protocol, iTerm2 inline images, or Sixel; otherwise braille, half-block
 or plain ASCII text cells, in truecolor, 256 colors, or none. Piped or logged
 output is plain ASCII. `trustmesh doctor` shows the choice, and `--renderer`
 overrides it.
+
+### A whole AWS Organization
+
+`trustmesh ingest aws-org` runs with credentials in the management account (or a
+delegated administrator). It reads the OU tree and every SCP and RCP with where
+it is attached, then assumes a read-only role in each member account and reads
+it like `ingest aws` does. The result is one environment in which every account
+carries its SCPs and RCPs per level, so a path that an SCP on an OU blocks is
+not reported.
+
+1. Deploy the scanner role to the member accounts with the StackSet template
+   [`docs/permissions/aws-org-scanner-stackset.yaml`](https://github.com/Bihan-Banerjee/TrustMesh/blob/main/docs/permissions/aws-org-scanner-stackset.yaml).
+   Its permissions are exactly [`aws-readonly-scanner.json`](https://github.com/Bihan-Banerjee/TrustMesh/blob/main/docs/permissions/aws-readonly-scanner.json),
+   and only the principal you name can assume it (optionally with an external id).
+2. Give the principal that runs the scan
+   [`aws-org-reader.json`](https://github.com/Bihan-Banerjee/TrustMesh/blob/main/docs/permissions/aws-org-reader.json).
+3. Run it:
+
+```bash
+trustmesh ingest aws-org --role-name TrustMeshReadOnly --exclude "ou-*-sandbox*" -o org.json --analyze
+```
+
+`--include` and `--exclude` take account ids, account names, and OU ids or names
+(globs allowed); an exclude wins. The external id can come from
+`TRUSTMESH_EXTERNAL_ID` instead of the command line. An account that cannot be
+read (no role, access denied) is reported and skipped; its SCPs are still
+recorded. The command exits 1 only when no account could be read.
 
 ### Fingerprints and suppressions
 
