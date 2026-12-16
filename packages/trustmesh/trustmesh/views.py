@@ -81,6 +81,9 @@ class Finding:
     steps: tuple[Step, ...]
     narrative: str
     preconditions: tuple[str, ...] = ()
+    fingerprint: str = ""
+    # The accepting suppression (rule, owner, justification, expires), if any.
+    suppressed: dict[str, Any] | None = None
 
     @property
     def conditional(self) -> bool:
@@ -125,6 +128,10 @@ class ReportView:
     final_paths: int
     reduction_pct: float
     edits: list[RemediationEdit] = field(default_factory=list)
+
+    @property
+    def suppressed_count(self) -> int:
+        return sum(1 for f in self.findings if f.suppressed)
 
     def name_of(self, node_id: str) -> str:
         return short_name(node_id, self.labels)
@@ -241,6 +248,8 @@ def build_view(report: dict[str, Any]) -> ReportView:
             steps=_steps(list(f.get("signature", [])), edges),
             narrative=str(f.get("narrative", "")),
             preconditions=tuple(str(p) for p in f.get("preconditions", [])),
+            fingerprint=str(f.get("fingerprint", "")),
+            suppressed=f.get("suppressed"),
         )
         for f in report.get("findings", [])
     ]
@@ -411,6 +420,7 @@ def dashboard_data(view: ReportView, top: int = 5) -> dict[str, Any]:
         "name": view.name,
         "severity_counts": view.severity_counts,
         "findings": len(view.findings),
+        "suppressed": view.suppressed_count,
         "top_paths": [finding_data(view, f) for f in view.findings[:top]],
         "sensitive_access": [
             {
@@ -434,6 +444,8 @@ def dashboard_data(view: ReportView, top: int = 5) -> dict[str, Any]:
 def finding_data(view: ReportView, f: Finding) -> dict[str, Any]:
     return {
         "id": f.id,
+        "fingerprint": f.fingerprint,
+        "suppressed": f.suppressed,
         "severity": f.severity,
         "risk_score": f.risk,
         "confidence": f.confidence,

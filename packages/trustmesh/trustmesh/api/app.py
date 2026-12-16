@@ -10,6 +10,7 @@ Endpoints:
 - ``GET  /environments/{id}/graph``   the full graphology graph
 - ``GET  /environments/{id}/graph/tile``  a bounded, summarized graph view
 - ``GET  /environments/{id}/report``  the frontend report payload
+- ``GET  /environments/{id}/query/reach?target=|source=``  reachability query
 - ``GET  /runs/{id}``               poll a run's status and findings
 - ``POST /environments/{id}/remediate``  build a remediation plan (synchronous)
 - ``POST /clouds/{azure|gcp}/report``    analyze an uploaded cloud export
@@ -370,6 +371,46 @@ def create_app(
         priority = escalation_priority_nodes(analyze_graph(env, graph))
         return tile_graph(
             graphology, focus=focus, radius=radius, limit=limit, priority=priority
+        )
+
+    @app.get("/environments/{environment_id}/query/reach")
+    def environment_reach_query(
+        environment_id: str,
+        target: str | None = None,
+        source: str | None = None,
+        tenant: str = Depends(current_tenant),
+    ) -> dict[str, Any]:
+        """Who can reach ``target``, or what ``source`` can reach (give exactly one).
+
+        Either takes a full ARN or a name that matches exactly one node.
+        """
+
+        from trustmesh.graph import build_graph
+        from trustmesh.reach.analyzer import admin_ids
+        from trustmesh.reach.query import (
+            Direction,
+            UnknownNode,
+            reach_to_dict,
+            resolve_node,
+            run_query,
+        )
+
+        if (target is None) == (source is None):
+            raise HTTPException(
+                status_code=400, detail="pass exactly one of target or source"
+            )
+        env = load_environment(database, environment_id, tenant)
+        if env is None:
+            raise HTTPException(status_code=404, detail="environment not found")
+        graph = build_graph(env)
+        admins = admin_ids(env)
+        try:
+            node = resolve_node(graph, target or source or "")
+        except UnknownNode as exc:
+            raise HTTPException(status_code=404, detail=str(exc.args[0])) from None
+        direction: Direction = "who-can-reach" if target is not None else "what-can"
+        return reach_to_dict(
+            run_query(graph, direction, node, lambda n: n in admins), graph
         )
 
     @app.get("/environments/{environment_id}/report")

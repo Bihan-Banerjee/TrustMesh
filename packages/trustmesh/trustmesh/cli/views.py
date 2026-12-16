@@ -52,8 +52,14 @@ def _format(value: str) -> str:
 def load_view(environment: Path) -> ReportView:
     from trustmesh.cli.main import load_environment
     from trustmesh.reporting import build_report
+    from trustmesh.suppress import SuppressionError, discover
 
-    return build_view(build_report(load_environment(environment)))
+    # The same .trustmesh.yml that `trustmesh check` honors, if there is one here.
+    try:
+        suppressions = discover(None, disabled=False)
+    except SuppressionError as exc:
+        raise typer.BadParameter(str(exc)) from None
+    return build_view(build_report(load_environment(environment), suppressions))
 
 
 def _emit(text: str) -> None:
@@ -136,6 +142,8 @@ def dashboard_renderable(view: ReportView, top: int) -> Group:
     head = Text()
     head.append(f"{view.name}", style="bold")
     head.append(f"  {len(view.findings)} attack paths  ")
+    if view.suppressed_count:
+        head.append(f"({view.suppressed_count} suppressed)  ", style="dim")
     head.append_text(_severity_bar(view))
     return Group(
         Panel(head, title="TrustMesh", title_align="left"),

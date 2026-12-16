@@ -30,6 +30,8 @@ class Source(Protocol):
 
     def timeline(self, scenario: str) -> list[dict[str, Any]]: ...
 
+    def query(self, direction: str, node: str) -> dict[str, Any]: ...
+
 
 def timeline_points(points: list[Any]) -> list[dict[str, Any]]:
     """Timeline points as plain dicts, the shape the API returns."""
@@ -74,6 +76,30 @@ class FileSource:
             return []
         return timeline_points(build_timeline(builder()))
 
+    def query(self, direction: str, node: str) -> dict[str, Any]:
+        from trustmesh.graph import build_graph
+        from trustmesh.ingest.fixture import load_environment
+        from trustmesh.reach.analyzer import admin_ids
+        from trustmesh.reach.query import (
+            Direction,
+            UnknownNode,
+            reach_to_dict,
+            resolve_node,
+            run_query,
+        )
+
+        env = load_environment(self.path)
+        graph = build_graph(env)
+        admins = admin_ids(env)
+        try:
+            node_id = resolve_node(graph, node)
+        except UnknownNode as exc:
+            raise SourceError(str(exc.args[0])) from None
+        mode: Direction = "who-can-reach" if direction == "who-can-reach" else "what-can"
+        return reach_to_dict(
+            run_query(graph, mode, node_id, lambda n: n in admins), graph
+        )
+
 
 @dataclass
 class StaticSource:
@@ -88,6 +114,9 @@ class StaticSource:
 
     def timeline(self, scenario: str) -> list[dict[str, Any]]:
         return list(self.points or [])
+
+    def query(self, direction: str, node: str) -> dict[str, Any]:
+        raise SourceError("queries need an environment file or an API")
 
 
 @dataclass
@@ -134,6 +163,16 @@ class ApiSource:
         payload = self._get(f"/environments/{env}/report")
         if not isinstance(payload, dict) or "findings" not in payload:
             raise SourceError("the API returned something that is not a report")
+        return payload
+
+    def query(self, direction: str, node: str) -> dict[str, Any]:
+        env = urllib.parse.quote(self.environment_id, safe="")
+        key = "target" if direction == "who-can-reach" else "source"
+        payload = self._get(
+            f"/environments/{env}/query/reach?{urllib.parse.urlencode({key: node})}"
+        )
+        if not isinstance(payload, dict) or "hits" not in payload:
+            raise SourceError("the API returned something that is not a query result")
         return payload
 
     def timeline(self, scenario: str) -> list[dict[str, Any]]:

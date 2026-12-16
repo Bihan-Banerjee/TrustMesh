@@ -189,6 +189,9 @@ trustmesh check    <env.json> [--baseline <prev.json>] [--fail-on critical] [--s
                                             # CI policy gate, exits non-zero on new/high findings
 trustmesh monitor  <env.json> --against <prev.json> [--webhook URL]
                                             # alert on attack-surface drift
+                                            # (check and monitor honor .trustmesh.yml suppressions)
+trustmesh query who-can-reach <env.json> <arn|name>   # every principal that can reach it
+trustmesh query what-can      <env.json> <arn|name>   # everything a principal can reach
 trustmesh validate <env.json> --access-analyzer aa.json --last-accessed advisor.json
                                             # cross-check vs AWS's own signals
 trustmesh azure    <export.json> [--explain] [--sarif out] [--fail-on critical]
@@ -237,6 +240,48 @@ or plain ASCII text cells, in truecolor, 256 colors, or none. Piped or logged
 output is plain ASCII. `trustmesh doctor` shows the choice, and `--renderer`
 overrides it.
 
+### Fingerprints and suppressions
+
+Every finding has a `fingerprint`: a hash of the nodes, edge verbs, and techniques
+on its path. It stays the same when a policy is reworded or a score changes, so
+`check --baseline`, `monitor`, and SARIF (`partialFingerprints`) track a finding
+across runs by it. The short `tm-...` id is still there for reading and typing.
+
+Findings a team has accepted go in `.trustmesh.yml`. `check` and `monitor` read
+it from the current directory (or `--suppressions FILE`; `--no-suppressions`
+ignores it):
+
+```yaml
+version: 1
+suppressions:
+  - fingerprint: 0c1f9e2a7d3b4c5e6f708192a3b4c5d6   # one finding, from the report
+    justification: Break-glass role, reviewed quarterly
+    owner: platform-security
+    expires: 2027-03-31
+  - match:                                         # every finding a rule matches
+      source: "arn:aws:iam::*:role/ci-*"
+      technique: passrole-lambda
+    justification: CI deploys Lambdas; tracked in SEC-142
+    owner: ci-team
+    expires: 2027-01-15
+```
+
+Every entry needs a justification, an owner, and an expiry date. A suppressed
+finding never fails the gate, and SARIF marks it accepted with the reason. After
+its expiry date a suppression stops applying, the findings come back, and `check`
+says which rule expired. A rule of only wildcards is refused.
+
+### Reachability queries
+
+```bash
+trustmesh query who-can-reach env.json acme-data-lake    # by name or full ARN
+trustmesh query what-can env.json alice -f json
+curl -H "X-API-Key: $KEY" "$API/environments/<id>/query/reach?target=<arn>"   # or ?source=
+```
+
+Each hit carries a shortest route with the statements that grant every step.
+Admin-equivalent principals reach everything and are listed as such.
+
 ### The terminal UI
 
 `trustmesh tui` has every view of the web console, in the terminal:
@@ -256,6 +301,7 @@ TRUSTMESH_API_KEY=... trustmesh tui --api https://trustmesh.example --env <id>
 | `6` | Remediation | each edit with its policy diff; `b` before and after, `e` export `PR.md` and the edits |
 | `7` | Timeline | left and right to scrub |
 | `8` | Policies | every granting statement and the paths it enables |
+| `9` | Query | who can reach a node, or what a principal can reach; `t` switches |
 
 `Ctrl+P` opens the command palette, `Ctrl+R` reloads, and `q` quits. In API mode
 the key goes only in the `X-API-Key` header; pass it with `TRUSTMESH_API_KEY`

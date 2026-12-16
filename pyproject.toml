@@ -45,6 +45,8 @@ dependencies = [
     "pydantic-settings>=2.2",
     "typer>=0.12",
     "rich>=13.7",
+    # .trustmesh.yml suppressions.
+    "pyyaml>=6.0",
 ]
 
 [project.urls]
@@ -109,6 +111,7 @@ dev = [
     "redis>=5.0",
     "ruff>=0.4",
     "mypy>=1.10",
+    "types-PyYAML>=6.0",
 ]
 
 [project.scripts]

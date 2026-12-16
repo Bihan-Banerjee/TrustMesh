@@ -3,6 +3,7 @@
   "findings": [
     {
       "id": "tm-c768f5723f",
+      "fingerprint": "bfc1bf7dfe1e3fa6007788c52b6e3c36",
       "risk_score": 90.0,
       "severity": "critical",
       "confidence": 1.0,

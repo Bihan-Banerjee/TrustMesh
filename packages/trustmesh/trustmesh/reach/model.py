@@ -10,6 +10,7 @@ simulates removing the statements they depend on.
 from __future__ import annotations
 
 import hashlib
+import json
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -27,6 +28,33 @@ def compute_finding_id(signature: Sequence[str]) -> str:
 
     digest = hashlib.sha1("\n".join(signature).encode("utf-8")).hexdigest()
     return f"tm-{digest[:10]}"
+
+
+FINGERPRINT_VERSION = 1
+
+
+def compute_fingerprint(
+    nodes: Sequence[str], verbs: Sequence[str], techniques: Sequence[str]
+) -> str:
+    """A stable fingerprint of a finding's canonical path.
+
+    It covers the nodes the path visits, the edge verbs between them, and the
+    techniques, and nothing else: not the concrete action, the granting statement,
+    the score, or the narrative. So a finding keeps its fingerprint when a policy is
+    reworded or a score is tuned, which is what baselines and suppressions need.
+    ``finding_id`` (which includes the action) stays the short display id.
+    """
+
+    canonical = json.dumps(
+        {
+            "v": FINGERPRINT_VERSION,
+            "nodes": list(nodes),
+            "verbs": list(verbs),
+            "techniques": sorted(set(techniques)),
+        },
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:32]
 
 
 class EscalationKind(StrEnum):
@@ -60,6 +88,14 @@ class EscalationPath:
         """Stable short id for this path (see :func:`compute_finding_id`)."""
 
         return compute_finding_id(self.signature())
+
+    def fingerprint(self) -> str:
+        """Stable fingerprint of the canonical path (see :func:`compute_fingerprint`)."""
+
+        nodes = [self.source_id, *(e.dst for e in self.edges)]
+        return compute_fingerprint(
+            nodes, [e.verb.value for e in self.edges], self.technique_ids
+        )
 
 
 @dataclass(frozen=True)

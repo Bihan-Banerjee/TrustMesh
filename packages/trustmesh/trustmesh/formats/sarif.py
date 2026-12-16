@@ -23,13 +23,35 @@ _LEVEL: dict[str, str] = {
 _DEFAULT_URI = "https://github.com/Bihan-Banerjee/TrustMesh"
 
 
+def _suppression(fingerprint: str, suppressed: dict[str, Any] | None) -> dict[str, Any]:
+    rule = (suppressed or {}).get(fingerprint)
+    if rule is None:
+        return {}
+    return {
+        "suppressions": [
+            {
+                "kind": "external",
+                "status": "accepted",
+                "justification": f"{rule.justification} (owner {rule.owner}, "
+                f"expires {rule.expires.isoformat()})",
+            }
+        ]
+    }
+
+
 def findings_to_sarif(
     environment_id: str,
     scored: list[ScoredPath],
     *,
     information_uri: str = _DEFAULT_URI,
+    suppressed: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Build a SARIF 2.1.0 log from scored findings."""
+    """Build a SARIF 2.1.0 log from scored findings.
+
+    ``suppressed`` maps a fingerprint to its :class:`~trustmesh.suppress.Suppression`;
+    those results carry a SARIF ``suppressions`` entry, so code scanning shows them
+    as accepted (with the justification) instead of open.
+    """
 
     rule_ids: dict[str, None] = {}
     results: list[dict[str, Any]] = []
@@ -47,6 +69,7 @@ def findings_to_sarif(
                 "message": {"text": item.narrative},
                 "properties": {
                     "finding_id": item.path.finding_id(),
+                    "fingerprint": item.path.fingerprint(),
                     "risk_score": item.risk_score,
                     "confidence": item.confidence,
                     "severity": item.severity.value,
@@ -55,7 +78,13 @@ def findings_to_sarif(
                     "techniques": list(item.path.technique_ids),
                     "environment": environment_id,
                 },
-                "partialFingerprints": {"trustmesh/signature": item.path.finding_id()},
+                # The fingerprint survives policy rewording, so code-scanning UIs
+                # keep tracking the same alert across runs.
+                "partialFingerprints": {
+                    "trustmesh/signature": item.path.finding_id(),
+                    "trustmesh/fingerprint/v1": item.path.fingerprint(),
+                },
+                **_suppression(item.path.fingerprint(), suppressed),
                 "locations": [
                     {
                         "logicalLocations": [

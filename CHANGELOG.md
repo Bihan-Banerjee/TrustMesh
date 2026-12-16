@@ -18,6 +18,39 @@ Every pull request that changes `packages/` must add an entry under
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-16
+
+### Added
+
+- **Stable finding fingerprints.** Each finding has a `fingerprint`, a hash of the
+  nodes, edge verbs, and techniques on its path. Unlike the `tm-...` id, it does
+  not change when a policy is reworded. It appears in the report, the API, SARIF
+  `partialFingerprints` (`trustmesh/fingerprint/v1`), and drift alerts.
+- **Suppressions in `.trustmesh.yml`** (or `--suppressions FILE`, YAML or JSON).
+  An entry accepts one finding by fingerprint or id, or every finding a glob
+  `match` covers (source, target, technique, kind). It must name a justification,
+  an owner, and an expiry date.
+  - `check` leaves suppressed findings out of the gate and lists them.
+  - SARIF marks them `accepted` with the justification.
+  - `monitor` raises no alert for them.
+  - The report bundle marks them and counts them (`suppressed_count`), and
+    `dashboard` shows the count.
+  - Expired suppressions stop applying and are reported, as are rules that
+    matched nothing. `--no-suppressions` ignores the file.
+- **Reachability queries**: `trustmesh query who-can-reach <env> <node>` and
+  `trustmesh query what-can <env> <node>` (by full ARN or a unique name;
+  `--format text|json|md`), `GET /environments/{id}/query/reach?target=|source=`,
+  and a Query view in the TUI (key `9`; works over the API too). Each hit carries
+  a shortest route with the granting statements.
+
+### Changed
+
+- `check --baseline` and `monitor` now compare findings by fingerprint, so a
+  reworded statement is no longer reported as a new path.
+- The scenario goldens gained a `fingerprint` field on each finding (nothing else
+  changed).
+- `pyyaml` is now a core dependency (for `.trustmesh.yml`).
+
 ## [1.6.0] - 2026-12-16
 
 ### Added
@@ -805,7 +838,8 @@ First tagged release. It captures everything built up to this point.
 - 1.0.0 is intended for local use or behind an authenticating gateway that
   terminates TLS. See `SECURITY.md` for the supported deployment posture.
 
-[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.5.3...v1.6.0
 [1.5.3]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.5.2...v1.5.3
 [1.5.2]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.5.1...v1.5.2

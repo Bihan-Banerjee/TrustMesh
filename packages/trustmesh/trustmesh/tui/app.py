@@ -25,6 +25,7 @@ from trustmesh.tui.panes import (
     Pane,
     PathPane,
     PoliciesPane,
+    QueryPane,
     RemediationPane,
     SensitivePane,
     TimelinePane,
@@ -43,6 +44,7 @@ SCREENS: list[tuple[str, str, type[Pane]]] = [
     ("remediation", "Remediation", RemediationPane),
     ("timeline", "Timeline", TimelinePane),
     ("policies", "Policies", PoliciesPane),
+    ("query", "Query", QueryPane),
 ]
 
 ANIMATION_FPS = 8

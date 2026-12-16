@@ -20,10 +20,18 @@ from trustmesh.reach.report import scored_findings_to_dict
 from trustmesh.remediate import build_plan, to_json_patch
 from trustmesh.remediate.apply import get_statement
 from trustmesh.risk import score_paths, score_severity_counts
+from trustmesh.suppress import Suppressions, apply
 
 
-def build_report(env: Environment) -> dict[str, Any]:
-    """Build the full analysis report bundle for an environment."""
+def build_report(
+    env: Environment, suppressions: Suppressions | None = None
+) -> dict[str, Any]:
+    """Build the full analysis report bundle for an environment.
+
+    With ``suppressions``, each accepted finding carries a ``suppressed`` entry
+    (rule, owner, justification, expiry) and ``suppressed_count`` totals them. The
+    findings stay in the list, so a reader can still see what was accepted.
+    """
 
     graph = build_graph(env)
     admins = admin_ids(env)
@@ -32,6 +40,12 @@ def build_report(env: Environment) -> dict[str, Any]:
     plan = build_plan(env)
 
     findings = scored_findings_to_dict(env.environment_id, scored)["findings"]
+    applied = apply(scored, suppressions)
+    accepted = {s.path.fingerprint(): rule for s, rule in applied.suppressed}
+    for finding in findings:
+        rule = accepted.get(finding["fingerprint"])
+        if rule is not None:
+            finding["suppressed"] = rule.to_dict()
     graphology = to_graphology(graph)
     return {
         "environment_id": env.environment_id,
@@ -40,6 +54,7 @@ def build_report(env: Environment) -> dict[str, Any]:
         "statements": _referenced_statements(env, graphology),
         "findings": findings,
         "severity_counts": score_severity_counts(scored),
+        "suppressed_count": len(applied.suppressed),
         "sensitive_access": [
             {
                 "source_id": access.source_id,

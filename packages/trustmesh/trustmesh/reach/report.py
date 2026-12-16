@@ -93,6 +93,7 @@ def scored_path_to_dict(scored: Any) -> dict[str, Any]:
     ]
     return {
         "id": scored.path.finding_id(),
+        "fingerprint": scored.path.fingerprint(),
         "risk_score": scored.risk_score,
         "severity": scored.severity.value,
         "confidence": scored.confidence,

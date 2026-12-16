@@ -3,6 +3,7 @@
   "findings": [
     {
       "id": "tm-fa58b11ee9",
+      "fingerprint": "eeca4d2dbaf5583702cfec45e17cef2d",
       "risk_score": 100.0,
       "severity": "critical",
       "confidence": 1.0,
@@ -29,6 +30,7 @@
     },
     {
       "id": "tm-3cbebcdd71",
+      "fingerprint": "bad87f6f07a7084b1319c840e4f0440e",
       "risk_score": 90.0,
       "severity": "critical",
       "confidence": 1.0,
@@ -55,6 +57,7 @@
     },
     {
       "id": "tm-685be0fa09",
+      "fingerprint": "db4800a3596d9de0fc9464f3c44bc4be",
       "risk_score": 90.0,
       "severity": "critical",
       "confidence": 1.0,
@@ -81,6 +84,7 @@
     },
     {
       "id": "tm-00a431fc14",
+      "fingerprint": "905dc89318837838d8f3caa1998d9cec",
       "risk_score": 90.0,
       "severity": "critical",
       "confidence": 1.0,
@@ -107,6 +111,7 @@
     },
     {
       "id": "tm-7844f5907a",
+      "fingerprint": "d6c9223b453cf0f56efebd6df2f1bb97",
       "risk_score": 83.3,
       "severity": "critical",
       "confidence": 1.0,
@@ -134,6 +139,7 @@
     },
     {
       "id": "tm-b92088b617",
+      "fingerprint": "344a53a65d309253e21da215ee9aec3c",
       "risk_score": 83.3,
       "severity": "critical",
       "confidence": 1.0,

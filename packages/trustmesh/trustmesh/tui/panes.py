@@ -609,3 +609,141 @@ class PoliciesPane(Pane):
     def on_data_table_row_highlighted(self, event: DataTable.RowHighlighted) -> None:
         if event.row_key.value is not None:
             self._detail(str(event.row_key.value))
+
+
+# -- reach queries --------------------------------------------------------------
+
+
+class QueryPane(Pane):
+    """Who can reach a node, or what a principal can reach."""
+
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("t", "toggle_direction", "Who/what"),
+    ]
+
+    direction: reactive[str] = reactive("who-can-reach")
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self._hits: list[dict[str, Any]] = []
+
+    def compose(self) -> ComposeResult:
+        yield Static(id="query-mode")
+        yield Input(
+            placeholder="A name or ARN, then Enter  (press /; t switches who-can-reach / what-can)",
+            id="query-input",
+        )
+        yield Static(id="query-summary")
+        with Horizontal():
+            yield DataTable(id="query-table", cursor_type="row")
+            with VerticalScroll():
+                yield Static(id="query-detail")
+
+    def on_mount(self) -> None:
+        self.query_one(DataTable).add_columns("node", "kind", "hops", "note")
+        self._mode()
+        self.query_one("#query-summary", Static).update(
+            Text("Try: admin, acme-data-lake, or alice.", style="dim")
+        )
+
+    def focus_search(self) -> bool:
+        self.query_one("#query-input", Input).focus()
+        return True
+
+    def _mode(self) -> None:
+        text = Text()
+        for mode in ("who-can-reach", "what-can"):
+            text.append(
+                f" {mode} ", style="bold reverse" if mode == self.direction else "dim"
+            )
+            text.append(" ")
+        self.query_one("#query-mode", Static).update(text)
+
+    def watch_direction(self) -> None:
+        if self.is_mounted:
+            self._mode()
+            value = self.query_one("#query-input", Input).value
+            if value.strip():
+                self.run_query(value)
+
+    def action_toggle_direction(self) -> None:
+        self.direction = (
+            "what-can" if self.direction == "who-can-reach" else "who-can-reach"
+        )
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        if event.value.strip():
+            self.run_query(event.value)
+            self.query_one(DataTable).focus()
+
+    def run_query(self, node: str) -> None:
+        from trustmesh.tui.source import SourceError
+
+        table = self.query_one(DataTable)
+        table.clear()
+        summary = self.query_one("#query-summary", Static)
+        try:
+            data = self.tm.source.query(self.direction, node.strip())
+        except SourceError as exc:
+            self._hits = []
+            summary.update(Text(str(exc), style="red"))
+            self.query_one("#query-detail", Static).update("")
+            return
+        self._hits = list(data.get("hits", []))
+        who = data.get("subject_label", node)
+        if self.direction == "who-can-reach":
+            head = f"{len(self._hits)} principal(s) can reach {who}"
+        else:
+            head = f"{who} can reach {len(self._hits)} node(s)"
+            if data.get("admin"):
+                head += "; it can become admin-equivalent"
+        summary.update(Text(head, style="bold"))
+        for i, hit in enumerate(self._hits):
+            notes = [
+                n
+                for n in (
+                    "admin" if hit.get("admin") else "",
+                    hit.get("sensitivity", "none")
+                    if hit.get("sensitivity", "none") != "none"
+                    else "",
+                    "conditional" if hit.get("conditional") else "",
+                )
+                if n
+            ]
+            table.add_row(
+                str(hit.get("label", "")),
+                str(hit.get("kind", "")),
+                str(hit.get("hops", 0)),
+                Text(", ".join(notes), style="yellow"),
+                key=str(i),
+            )
+        self._detail(0)
+
+    def _detail(self, index: int) -> None:
+        target = self.query_one("#query-detail", Static)
+        if not self._hits:
+            target.update(Text("Nothing.", style="dim"))
+            return
+        hit = self._hits[min(index, len(self._hits) - 1)]
+        text = Text()
+        text.append(f"{hit.get('node_id', '')}\n\n", style="bold cyan")
+        via = hit.get("via", [])
+        if not via:
+            text.append(
+                "Admin-equivalent: reaches everything.\n"
+                if hit.get("admin")
+                else "Direct.\n",
+                style="dim",
+            )
+        for i, step in enumerate(via, 1):
+            text.append(f"{i}. ", style="bold")
+            text.append(str(step.get("verb", "")).removeprefix("can-"), style="bold")
+            text.append(f" {step.get('dst_label', step.get('dst', ''))}  ")
+            text.append(f"{step.get('action', '')}\n", style="yellow")
+            for grant in step.get("granted_by", []):
+                text.append(f"   granted by {grant}\n", style="dim")
+        target.update(text)
+
+    def on_data_table_row_highlighted(self, event: DataTable.RowHighlighted) -> None:
+        if event.row_key.value is not None:
+            self._detail(int(str(event.row_key.value)))

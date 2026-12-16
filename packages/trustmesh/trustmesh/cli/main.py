@@ -8,6 +8,7 @@ add ``analyze``, ``remediate``, and ``serve`` against this same app object.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import typer
 from pydantic import ValidationError
@@ -17,7 +18,11 @@ from rich.table import Table
 from trustmesh import __version__
 from trustmesh.cli.db import db_app
 from trustmesh.cli.keys import keys_app
+from trustmesh.cli.query import query_app
 from trustmesh.cli.worker import queue_app
+
+if TYPE_CHECKING:
+    from trustmesh.suppress import Suppressions
 from trustmesh.cli.worker import worker as worker_command
 from trustmesh.ingest.fixture import dump_environment
 from trustmesh.ingest.fixture import load_environment as _load_environment
@@ -38,6 +43,7 @@ app.add_typer(ingest_app, name="ingest")
 app.add_typer(keys_app, name="keys")
 app.add_typer(queue_app, name="queue")
 app.add_typer(db_app, name="db")
+app.add_typer(query_app, name="query")
 app.command("worker")(worker_command)
 
 console = Console()
@@ -304,34 +310,58 @@ def check(
     sarif: Path = typer.Option(
         None, "--sarif", help="write a SARIF 2.1.0 report to this path"
     ),
+    suppressions_file: Path = typer.Option(
+        None,
+        "--suppressions",
+        help="suppressions file (default: .trustmesh.yml in this directory, if any)",
+    ),
+    no_suppressions: bool = typer.Option(
+        False, "--no-suppressions", help="ignore every suppression"
+    ),
 ) -> None:
-    """CI gate: fail the build on new or high-severity escalation paths."""
+    """CI gate: fail the build on new or high-severity escalation paths.
+
+    Findings an active suppression accepts (see ``.trustmesh.yml``) never fail the
+    gate; expired suppressions stop applying and are reported.
+    """
 
     import json
 
     from trustmesh.formats import findings_to_sarif
     from trustmesh.risk import score_environment
+    from trustmesh.suppress import apply as apply_suppressions
+    from trustmesh.suppress import summarize as summarize_suppressions
 
     fail_on = fail_on.lower()
     if fail_on not in {*_SEVERITY_RANK, "none"}:
         raise typer.BadParameter("--fail-on must be critical|high|medium|low|none")
 
+    suppressions = _suppressions(suppressions_file, no_suppressions)
     env = load_environment(environment)
-    _, scored = score_environment(env)
+    _, all_scored = score_environment(env)
+    applied = apply_suppressions(all_scored, suppressions)
+    scored = applied.kept
 
     new_findings = []
     if baseline is not None:
         base_env = load_environment(baseline)
         _, base_scored = score_environment(base_env)
-        base_sigs = {s.path.signature() for s in base_scored}
-        new_findings = [s for s in scored if s.path.signature() not in base_sigs]
+        base_fps = {s.path.fingerprint() for s in base_scored}
+        new_findings = [s for s in scored if s.path.fingerprint() not in base_fps]
 
     threshold = _SEVERITY_RANK.get(fail_on, 99) if fail_on != "none" else 99
     over_threshold = [s for s in scored if _SEVERITY_RANK[s.severity.value] >= threshold]
 
     if sarif is not None:
         sarif.write_text(
-            json.dumps(findings_to_sarif(env.environment_id, scored), indent=2),
+            json.dumps(
+                findings_to_sarif(
+                    env.environment_id,
+                    all_scored,
+                    suppressed={s.path.fingerprint(): r for s, r in applied.suppressed},
+                ),
+                indent=2,
+            ),
             encoding="utf-8",
         )
         console.print(f"wrote {sarif}")
@@ -340,6 +370,10 @@ def check(
         f"{len(scored)} escalation findings in {env.environment_id} "
         f"({len(over_threshold)} at or above {fail_on})."
     )
+    for line in summarize_suppressions(applied):
+        console.print(
+            f"[dim]{line}[/dim]" if line.startswith("  ") else f"[yellow]{line}[/yellow]"
+        )
     if baseline is not None:
         console.print(f"{len(new_findings)} new since baseline {baseline.name}.")
         for item in new_findings:
@@ -406,6 +440,17 @@ def why(
         for ref in refs:
             table.add_row(ref.policy_id, ref.sid, ref.kind)
         console.print(table)
+
+
+def _suppressions(explicit: Path | None, disabled: bool) -> Suppressions | None:
+    """Load suppressions for a command; a bad file is a usage error, not a crash."""
+
+    from trustmesh.suppress import SuppressionError, discover
+
+    try:
+        return discover(explicit, disabled)
+    except SuppressionError as exc:
+        raise typer.BadParameter(str(exc), param_hint="--suppressions") from None
 
 
 def _load_json(path: Path) -> dict[str, object]:
@@ -641,19 +686,29 @@ def monitor(
     fail_on_new: bool = typer.Option(
         False, "--fail-on-new", help="exit non-zero if any new escalation path appeared"
     ),
+    suppressions_file: Path = typer.Option(
+        None,
+        "--suppressions",
+        help="suppressions file (default: .trustmesh.yml in this directory, if any)",
+    ),
+    no_suppressions: bool = typer.Option(
+        False, "--no-suppressions", help="ignore every suppression"
+    ),
 ) -> None:
     """Detect attack-surface drift versus a previous capture and alert on new paths."""
 
     from trustmesh.monitor import ConsoleNotifier, WebhookNotifier, detect_drift
 
+    suppressions = _suppressions(suppressions_file, no_suppressions)
     baseline = load_environment(against)
     current = load_environment(environment)
 
-    alert = detect_drift(baseline, current)
+    alert = detect_drift(baseline, current, suppressions)
 
     console.print(
         f"{alert.total_paths} escalation paths in {current.environment_id}; "
-        f"{len(alert.new_paths)} new, {len(alert.resolved_path_ids)} resolved."
+        f"{len(alert.new_paths)} new, {len(alert.resolved_path_ids)} resolved"
+        + (f", {alert.suppressed} suppressed." if alert.suppressed else ".")
     )
     if alert.has_new:
         console_notifier = ConsoleNotifier()
