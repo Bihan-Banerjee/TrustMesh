@@ -358,7 +358,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: terraform init && terraform plan -out plan.out && terraform show -json plan.out > plan.json
-      - uses: Bihan-Banerjee/TrustMesh@v1.11.1
+      - uses: Bihan-Banerjee/TrustMesh@v1.12.0
         with:
           command: iac-terraform          # or check (environment JSON), iac-cfn
           target: plan.json
@@ -381,6 +381,29 @@ trustmesh remediate env.json --open-pr --repo acme/infra --policy-map policy-map
 
 The JSON patch and diff go under `.trustmesh/remediation/`, and mapped policy files
 are patched in place. Re-running updates the same branch and pull request.
+
+### CloudTrail-aware prioritization
+
+Read CloudTrail once into a usage index, then pass it to `analyze`, `check` or
+`remediate`:
+
+```bash
+trustmesh ingest cloudtrail -f ./trail-logs/ --env env.json -o usage.json   # .json, .json.gz, lookup-events output
+trustmesh ingest cloudtrail --s3 s3://org-trail/AWSLogs/111122223333/ -o usage.json
+trustmesh ingest cloudtrail --lookup --days 30 -o usage.json                # management events only
+trustmesh analyze env.json --usage usage.json
+trustmesh remediate env.json --usage usage.json
+```
+
+Every edge is marked `exercised` (called against that target, such as an
+`AssumeRole` of that role), `used` (called against some target), or `unused`. A
+path is exercised when its hops happened in order, each within 24 hours of the
+last, with every hop after an `AssumeRole` made from the session that call created.
+Used paths score higher (an end-to-end exercised path closes 40% of the gap to
+100), and remediation removes unused grants first, saying so in its rationale.
+`--access-advisor` folds in IAM last-accessed data at service granularity. The
+read-only permissions are in
+[docs/permissions/aws-cloudtrail-reader.json](https://github.com/Bihan-Banerjee/TrustMesh/blob/main/docs/permissions/aws-cloudtrail-reader.json).
 
 ### The terminal UI
 

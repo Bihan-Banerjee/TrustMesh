@@ -18,6 +18,36 @@ Every pull request that changes `packages/` must add an entry under
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-22
+
+### Added
+
+- `trustmesh ingest cloudtrail` reads CloudTrail into a usage index (who called
+  what, when, from which session). The sources are log files and directories (plain
+  or gzipped, including `lookup-events` output and JSON Lines), `--s3
+  s3://bucket/prefix`, and `--lookup --days N`. `--access-advisor` folds in IAM
+  last-accessed data at service granularity, and `--env` keeps only calls by the
+  environment's identities.
+- `--usage usage.json` on `analyze`, `check` and `remediate`. Each edge is marked
+  exercised, used or unused. A path is exercised when its hops happened in order,
+  each within 24 hours of the last, with every hop after an `AssumeRole` made from
+  the session that call created. Cross-account callers are attributed to their
+  account root.
+- Scoring boosts used paths: a path exercised end to end closes 40% of the gap
+  between its static score and 100. With usage, findings carry a `usage` block
+  (edge statuses, evidence, static score); without it, scores and output are
+  unchanged.
+- Remediation with usage removes unused grants first, and each rationale says
+  whether the grant was used in the window.
+- `build_report(..., usage=)` adds a `usage` attribute to every graph edge and a
+  `usage` summary, for the UI.
+- `docs/permissions/aws-cloudtrail-reader.json`: the read-only permissions for
+  `--lookup` and `--s3`.
+
+### Fixed
+
+- Remediation rationales no longer lowercase the Sid and the policy ARN.
+
 ## [1.11.1] - 2026-12-22
 
 ### Added

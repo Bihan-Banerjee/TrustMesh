@@ -22,6 +22,7 @@ from trustmesh.cli.github import github_app
 from trustmesh.cli.iac import iac_app
 from trustmesh.cli.keys import keys_app
 from trustmesh.cli.query import query_app
+from trustmesh.cli.usage import USAGE_OPTION_HELP, ingest_cloudtrail, load_usage
 from trustmesh.cli.worker import queue_app
 
 if TYPE_CHECKING:
@@ -30,6 +31,7 @@ if TYPE_CHECKING:
     from trustmesh.remediate.model import RemediationPlan
     from trustmesh.risk.model import ScoredPath
     from trustmesh.suppress import Suppressions
+    from trustmesh.usage.model import UsageIndex
 from trustmesh.cli.worker import worker as worker_command
 from trustmesh.ingest.fixture import dump_environment
 from trustmesh.ingest.fixture import load_environment as _load_environment
@@ -47,6 +49,7 @@ graph_app = typer.Typer(help="Build and export the identity-resource graph.")
 app.add_typer(graph_app, name="graph")
 ingest_app = typer.Typer(help="Read live cloud configuration into an environment.")
 app.add_typer(ingest_app, name="ingest")
+ingest_app.command("cloudtrail")(ingest_cloudtrail)
 app.add_typer(keys_app, name="keys")
 app.add_typer(queue_app, name="queue")
 app.add_typer(db_app, name="db")
@@ -151,6 +154,7 @@ def analyze(
     explain: bool = typer.Option(
         False, "--explain", help="print the human-readable narrative for each finding"
     ),
+    usage_file: Path = typer.Option(None, "--usage", help=USAGE_OPTION_HELP),
 ) -> None:
     """Find, score, and explain privilege-escalation paths in an environment."""
 
@@ -160,7 +164,8 @@ def analyze(
     from trustmesh.risk import score_environment, score_severity_counts
 
     env = load_environment(environment)
-    result, scored = score_environment(env)
+    usage = load_usage(usage_file)
+    result, scored = score_environment(env, usage=usage)
 
     table = Table(title=f"Escalation findings in {env.environment_id}")
     table.add_column("id", style="dim")
@@ -170,8 +175,10 @@ def analyze(
     table.add_column("source", style="cyan")
     table.add_column("target", style="magenta")
     table.add_column("techniques", style="yellow")
+    if usage is not None:
+        table.add_column("usage", style="green")
     for item in scored:
-        table.add_row(
+        row = [
             item.path.finding_id(),
             f"{item.risk_score:.1f}",
             item.severity.value,
@@ -179,8 +186,18 @@ def analyze(
             item.path.source_id.split("/")[-1],
             item.path.target_id.split("/")[-1],
             ", ".join(item.path.technique_ids),
-        )
+        ]
+        if usage is not None:
+            row.append(item.usage.label() if item.usage is not None else "-")
+        table.add_row(*row)
     console.print(table)
+    if usage is not None:
+        window = usage.summary()
+        exercised = sum(1 for s in scored if s.usage is not None and s.usage.exercised)
+        console.print(
+            f"Usage window {window['window_start'] or '?'} to "
+            f"{window['window_end'] or '?'}: {exercised} path(s) exercised end to end."
+        )
 
     counts = score_severity_counts(scored)
     summary = ", ".join(f"{level}: {counts[level]}" for level in counts if counts[level])
@@ -333,6 +350,7 @@ def check(
     no_suppressions: bool = typer.Option(
         False, "--no-suppressions", help="ignore every suppression"
     ),
+    usage_file: Path = typer.Option(None, "--usage", help=USAGE_OPTION_HELP),
 ) -> None:
     """CI gate: fail the build on new or high-severity escalation paths.
 
@@ -351,6 +369,7 @@ def check(
         sarif=sarif,
         suppressions=suppressions,
         summary=summary,
+        usage=load_usage(usage_file),
     )
 
 
@@ -364,11 +383,13 @@ def run_gate(
     suppressions: Suppressions | None,
     locations: Callable[[ScoredPath], tuple[str, int] | None] | None = None,
     summary: Path | None = None,
+    usage: UsageIndex | None = None,
 ) -> None:
     """The policy gate shared by ``check`` and ``iac``: print, write SARIF, exit 1 on failure.
 
     ``summary`` writes the result as Markdown, for a pull-request comment or the
-    GitHub job summary.
+    GitHub job summary. ``usage`` scores against observed CloudTrail usage, so a
+    used path can cross the threshold that its static score would not.
     """
 
     import json
@@ -382,7 +403,7 @@ def run_gate(
     if fail_on not in {*_SEVERITY_RANK, "none"}:
         raise typer.BadParameter("--fail-on must be critical|high|medium|low|none")
 
-    _, all_scored = score_environment(env)
+    _, all_scored = score_environment(env, usage=usage)
     applied = apply_suppressions(all_scored, suppressions)
     scored = applied.kept
 
@@ -968,11 +989,13 @@ def remediate(
         "--api-url",
         help="GitHub API URL (default: $GITHUB_API_URL or api.github.com)",
     ),
+    usage_file: Path = typer.Option(None, "--usage", help=USAGE_OPTION_HELP),
 ) -> None:
     """Build a least-privilege remediation plan and measure its effect.
 
     With ``--open-pr`` the plan is committed to a branch and opened as a pull
-    request (token from GITHUB_TOKEN or GH_TOKEN). Nothing touches the cloud.
+    request (token from GITHUB_TOKEN or GH_TOKEN). With ``--usage``, grants unused
+    in the CloudTrail window are removed first. Nothing touches the cloud.
     """
 
     import json
@@ -985,7 +1008,8 @@ def remediate(
     )
 
     env = load_environment(environment)
-    plan = build_plan(env)
+    usage = load_usage(usage_file)
+    plan = build_plan(env, usage=usage)
 
     table = Table(title=f"Remediation plan for {env.environment_id}")
     table.add_column("edit", style="cyan")
@@ -998,6 +1022,9 @@ def remediate(
             str(step.result.paths_eliminated),
         )
     console.print(table)
+    if usage is not None:
+        for step in plan.steps:
+            console.print(f"[dim]- {step.rationale}[/dim]")
     console.print(
         f"Escalation paths reduced from {plan.initial_paths} to {plan.final_paths} "
         f"({plan.reduction_pct}%) with {len(plan.steps)} targeted edits."

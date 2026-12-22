@@ -369,6 +369,7 @@
   "findings": [
     {
       "id": "tm-fa58b11ee9",
+      "fingerprint": "eeca4d2dbaf5583702cfec45e17cef2d",
       "risk_score": 100.0,
       "severity": "critical",
       "confidence": 1.0,
@@ -395,6 +396,7 @@
     },
     {
       "id": "tm-3cbebcdd71",
+      "fingerprint": "bad87f6f07a7084b1319c840e4f0440e",
       "risk_score": 90.0,
       "severity": "critical",
       "confidence": 1.0,
@@ -421,6 +423,7 @@
     },
     {
       "id": "tm-685be0fa09",
+      "fingerprint": "db4800a3596d9de0fc9464f3c44bc4be",
       "risk_score": 90.0,
       "severity": "critical",
       "confidence": 1.0,
@@ -447,6 +450,7 @@
     },
     {
       "id": "tm-00a431fc14",
+      "fingerprint": "905dc89318837838d8f3caa1998d9cec",
       "risk_score": 90.0,
       "severity": "critical",
       "confidence": 1.0,
@@ -473,6 +477,7 @@
     },
     {
       "id": "tm-7844f5907a",
+      "fingerprint": "d6c9223b453cf0f56efebd6df2f1bb97",
       "risk_score": 83.3,
       "severity": "critical",
       "confidence": 1.0,
@@ -500,6 +505,7 @@
     },
     {
       "id": "tm-b92088b617",
+      "fingerprint": "344a53a65d309253e21da215ee9aec3c",
       "risk_score": 83.3,
       "severity": "critical",
       "confidence": 1.0,
@@ -533,6 +539,7 @@
     "medium": 0,
     "low": 0
   },
+  "suppressed_count": 0,
   "sensitive_access": [
     {
       "source_id": "arn:aws:iam::111122223333:role/ci-deployer",
@@ -601,25 +608,25 @@
     "steps": [
       {
         "edit": "remove statement Sid PassAdminRole from arn:aws:iam::111122223333:policy/ci-deployer-permissions",
-        "rationale": "Remove statement sid passadminrole from arn:aws:iam::111122223333:policy/ci-deployer-permissions; it enables create a Lambda function that runs as a passed privileged role.",
+        "rationale": "Remove statement Sid PassAdminRole from arn:aws:iam::111122223333:policy/ci-deployer-permissions; it enables create a Lambda function that runs as a passed privileged role.",
         "paths_after": 4,
         "paths_eliminated": 2
       },
       {
         "edit": "remove statement Sid AllowCiAssume from arn:aws:iam::111122223333:role/admin::trust",
-        "rationale": "Remove statement sid allowciassume from arn:aws:iam::111122223333:role/admin::trust; it enables assume a role whose trust policy allows you.",
+        "rationale": "Remove statement Sid AllowCiAssume from arn:aws:iam::111122223333:role/admin::trust; it enables assume a role whose trust policy allows you.",
         "paths_after": 2,
         "paths_eliminated": 4
       },
       {
         "edit": "remove statement Sid AllowCrossAccount from arn:aws:iam::111122223333:role/partner-access::trust",
-        "rationale": "Remove statement sid allowcrossaccount from arn:aws:iam::111122223333:role/partner-access::trust; it enables assume a role whose trust policy allows you.",
+        "rationale": "Remove statement Sid AllowCrossAccount from arn:aws:iam::111122223333:role/partner-access::trust; it enables assume a role whose trust policy allows you.",
         "paths_after": 1,
         "paths_eliminated": 5
       },
       {
         "edit": "remove action iam:AttachUserPolicy from statement Sid SelfAttach in arn:aws:iam::111122223333:user/alice::self-service-iam",
-        "rationale": "Remove action iam:attachuserpolicy from statement sid selfattach in arn:aws:iam::111122223333:user/alice::self-service-iam; it enables attach AdministratorAccess to a user you control.",
+        "rationale": "Remove action iam:AttachUserPolicy from statement Sid SelfAttach in arn:aws:iam::111122223333:user/alice::self-service-iam; it enables attach AdministratorAccess to a user you control.",
         "paths_after": 0,
         "paths_eliminated": 6
       }

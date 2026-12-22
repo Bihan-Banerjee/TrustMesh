@@ -116,7 +116,11 @@ What TrustMesh covers today:
 What is intentionally out of scope (today):
 
 - It is a static analyzer, not a runtime monitor. It reasons about what the
-  policies allow, not about live API calls or CloudTrail logs.
+  policies allow. CloudTrail is used to prioritize (which grants were used, which
+  paths were exercised hop by hop), not to detect attacks as they happen. Data
+  events (such as S3 object reads) only count when the trail records them, and
+  `iam:PassRole` is judged through the call that passes the role, since CloudTrail
+  never logs it on its own.
 - On AWS it knows the full action catalog (every action, its access level, resource
   types, and condition keys, generated from AWS's Service Authorization Reference),
   but its escalation reasoning covers a curated set of those actions. On Azure and

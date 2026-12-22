@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 from trustmesh.graph.model import IdentityGraph, NodeKind
 from trustmesh.ir.edges import EdgeVerb
@@ -32,7 +33,12 @@ from trustmesh.risk.model import (
     ScoredPath,
     Severity,
     severity_for,
+    usage_boosted,
 )
+
+if TYPE_CHECKING:
+    from trustmesh.usage.annotate import UsageAnalyzer
+    from trustmesh.usage.model import UsageIndex
 
 IsAdmin = Callable[[str], bool]
 
@@ -43,18 +49,36 @@ def score_paths(
     result: AnalysisResult,
     is_admin: IsAdmin,
     weights: RiskWeights | None = None,
+    usage: UsageIndex | UsageAnalyzer | None = None,
 ) -> list[ScoredPath]:
-    """Score every escalation path, most severe first."""
+    """Score every escalation path, most severe first.
+
+    With ``usage`` (observed CloudTrail calls), each path also carries its edge
+    usage, and paths whose edges were used, or exercised in order, score higher.
+    """
 
     from trustmesh.narrative.explain import narrate_path
 
     weights = weights or RiskWeights()
+    analyzer = _analyzer(usage, env)
     scored = [
-        _score_one(graph, env, path, is_admin, weights, narrate_path(env, path))
+        _score_one(graph, env, path, is_admin, weights, narrate_path(env, path), analyzer)
         for path in result.escalation_paths
     ]
     scored.sort(key=lambda s: (-s.risk_score, -s.confidence, s.path.source_id))
     return scored
+
+
+def _analyzer(
+    usage: UsageIndex | UsageAnalyzer | None, env: Environment
+) -> UsageAnalyzer | None:
+    if usage is None:
+        return None
+    from trustmesh.usage.annotate import UsageAnalyzer
+
+    if isinstance(usage, UsageAnalyzer):
+        return usage
+    return UsageAnalyzer(usage, env)
 
 
 def _score_one(
@@ -64,6 +88,7 @@ def _score_one(
     is_admin: IsAdmin,
     weights: RiskWeights,
     narrative: str,
+    analyzer: UsageAnalyzer | None = None,
 ) -> ScoredPath:
     components = _components(graph, env, path, is_admin)
     raw = (
@@ -73,7 +98,14 @@ def _score_one(
         + weights.exposure * components.exposure
     )
     total_weight = weights.total() or 1.0
-    risk_score = round(100.0 * raw / total_weight, 1)
+    static = 100.0 * raw / total_weight
+    path_usage = analyzer.path(path) if analyzer is not None else None
+    if path_usage is None:
+        risk_score = round(static, 1)
+        static_score = None
+    else:
+        risk_score = round(usage_boosted(static, path_usage.factor), 1)
+        static_score = round(static, 1)
     return ScoredPath(
         path=path,
         risk_score=risk_score,
@@ -81,6 +113,8 @@ def _score_one(
         severity=severity_for(risk_score),
         components=components,
         narrative=narrative,
+        usage=path_usage,
+        static_score=static_score,
     )
 
 
@@ -179,6 +213,7 @@ def _max_sensitivity_label(sensitivities: list[str]) -> str:
 def score_environment(
     env: Environment,
     weights: RiskWeights | None = None,
+    usage: UsageIndex | None = None,
 ) -> tuple[AnalysisResult, list[ScoredPath]]:
     """Build, analyze, and score an environment in one call."""
 
@@ -188,7 +223,7 @@ def score_environment(
     graph = build_graph(env)
     admins = admin_ids(env)
     result = analyze_graph(env, graph)
-    scored = score_paths(graph, env, result, lambda nid: nid in admins, weights)
+    scored = score_paths(graph, env, result, lambda nid: nid in admins, weights, usage)
     return result, scored
 
 

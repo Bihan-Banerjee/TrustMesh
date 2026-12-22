@@ -10,7 +10,7 @@ too.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from trustmesh.graph.builder import build_graph
 from trustmesh.graph.export import to_graphology
@@ -21,23 +21,34 @@ from trustmesh.remediate import build_plan, to_json_patch
 from trustmesh.remediate.apply import get_statement
 from trustmesh.risk import score_paths, score_severity_counts
 from trustmesh.suppress import Suppressions, apply
+from trustmesh.usage.annotate import UsageAnalyzer
+
+if TYPE_CHECKING:
+    from trustmesh.usage.model import UsageIndex
 
 
 def build_report(
-    env: Environment, suppressions: Suppressions | None = None
+    env: Environment,
+    suppressions: Suppressions | None = None,
+    usage: UsageIndex | None = None,
 ) -> dict[str, Any]:
     """Build the full analysis report bundle for an environment.
 
     With ``suppressions``, each accepted finding carries a ``suppressed`` entry
     (rule, owner, justification, expiry) and ``suppressed_count`` totals them. The
     findings stay in the list, so a reader can still see what was accepted.
+
+    With ``usage``, findings carry their observed usage, every graph edge gets a
+    ``usage`` attribute (exercised, used, unused or structural), and the report
+    gains a ``usage`` summary of the window.
     """
 
     graph = build_graph(env)
     admins = admin_ids(env)
     result = analyze_graph(env, graph)
-    scored = score_paths(graph, env, result, lambda node: node in admins)
-    plan = build_plan(env)
+    analyzer = UsageAnalyzer(usage, env) if usage is not None else None
+    scored = score_paths(graph, env, result, lambda node: node in admins, None, analyzer)
+    plan = build_plan(env, usage=usage)
 
     findings = scored_findings_to_dict(env.environment_id, scored)["findings"]
     applied = apply(scored, suppressions)
@@ -47,6 +58,30 @@ def build_report(
         if rule is not None:
             finding["suppressed"] = rule.to_dict()
     graphology = to_graphology(graph)
+    extra: dict[str, Any] = {}
+    if analyzer is not None and usage is not None:
+        statuses = analyzer.graph_status(list(graph.edges))
+        for edge in graphology["edges"]:
+            attrs = edge["attributes"]
+            key = (edge["source"], edge["target"], attrs.get("verb"), attrs.get("action"))
+            if key in statuses:
+                attrs["usage"] = statuses[key]
+        extra["usage"] = usage.summary()
+    return {
+        **_report_body(env, graphology, findings, scored, applied, result, plan),
+        **extra,
+    }
+
+
+def _report_body(
+    env: Environment,
+    graphology: dict[str, Any],
+    findings: list[dict[str, Any]],
+    scored: list[Any],
+    applied: Any,
+    result: Any,
+    plan: Any,
+) -> dict[str, Any]:
     return {
         "environment_id": env.environment_id,
         "name": env.name,

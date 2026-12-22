@@ -494,8 +494,11 @@ def test_cli_render_spin_frames() -> None:
         (["--spin"], "--spin needs a terminal"),
     ],
 )
-def test_cli_render_errors(args: list[str], message: str, tmp_path: Path) -> None:
-    os.chdir(tmp_path)
+def test_cli_render_errors(
+    args: list[str], message: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # monkeypatch restores the working directory; os.chdir leaked it to later tests.
+    monkeypatch.chdir(tmp_path)
     result = CliRunner().invoke(
         app, ["graph", "render", str(STARTER), "--no-cache", *args]
     )

@@ -53,6 +53,7 @@ class Recommendation:
     edit: PolicyEdit
     rationale: str
     coverage: int = 1  # how many escalation paths this edit is expected to break
+    unused: bool = False  # the grant was not used in the observed usage window
 
 
 @dataclass(frozen=True)

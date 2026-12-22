@@ -1,0 +1,29 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "LookupManagementEvents",
+      "Effect": "Allow",
+      "Action": "cloudtrail:LookupEvents",
+      "Resource": "*"
+    },
+    {
+      "Sid": "ListTrailBucket",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::REPLACE-WITH-TRAIL-BUCKET"
+    },
+    {
+      "Sid": "ReadTrailLogs",
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::REPLACE-WITH-TRAIL-BUCKET/AWSLogs/*"
+    },
+    {
+      "Sid": "DecryptTrailLogsIfKmsEncrypted",
+      "Effect": "Allow",
+      "Action": "kms:Decrypt",
+      "Resource": "arn:aws:kms:*:*:key/REPLACE-WITH-TRAIL-KEY-ID"
+    }
+  ]
+}

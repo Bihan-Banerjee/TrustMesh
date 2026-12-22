@@ -12,9 +12,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from trustmesh.ir.models import Sensitivity
 from trustmesh.reach.model import EscalationPath
+
+if TYPE_CHECKING:
+    from trustmesh.usage.annotate import PathUsage
+
+# How far observed usage can lift a score toward 100: a path exercised end to end
+# closes this fraction of the gap between its static score and the maximum.
+USAGE_BOOST = 0.4
 
 # Sensitivity weights used for blast-radius and target-sensitivity scoring.
 SENSITIVITY_WEIGHT: dict[str, float] = {
@@ -61,7 +69,11 @@ class RiskComponents:
 
 @dataclass(frozen=True)
 class ScoredPath:
-    """An escalation path decorated with risk, confidence, and a narrative."""
+    """An escalation path decorated with risk, confidence, and a narrative.
+
+    ``usage`` is set when the path was scored against observed usage; then
+    ``static_score`` is the score before the usage boost.
+    """
 
     path: EscalationPath
     risk_score: float
@@ -69,6 +81,14 @@ class ScoredPath:
     severity: Severity
     components: RiskComponents
     narrative: str
+    usage: PathUsage | None = None
+    static_score: float | None = None
+
+
+def usage_boosted(static: float, factor: float) -> float:
+    """The score after the usage boost; ``factor`` is in [0, 1]."""
+
+    return static + (100.0 - static) * USAGE_BOOST * max(0.0, min(1.0, factor))
 
 
 def severity_for(risk_score: float) -> Severity:

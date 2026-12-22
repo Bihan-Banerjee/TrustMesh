@@ -91,6 +91,16 @@ def scored_path_to_dict(scored: Any) -> dict[str, Any]:
         }
         for pc in preconditions_for(scored.path)
     ]
+    payload = _scored_payload(scored, components, preconditions)
+    usage = getattr(scored, "usage", None)
+    if usage is not None:
+        payload["usage"] = {**usage.to_dict(), "static_score": scored.static_score}
+    return payload
+
+
+def _scored_payload(
+    scored: Any, components: Any, preconditions: list[dict[str, Any]]
+) -> dict[str, Any]:
     return {
         "id": scored.path.finding_id(),
         "fingerprint": scored.path.fingerprint(),

@@ -19,9 +19,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from trustmesh.ir.models import Environment
+
+if TYPE_CHECKING:
+    from trustmesh.usage.model import UsageIndex
 
 
 @dataclass(frozen=True)
@@ -98,3 +101,29 @@ def unused_permissions(
     # Most wasteful grants first.
     results.sort(key=lambda r: (-len(r.unused), r.principal_id))
     return results
+
+
+def usage_from_access_advisor(export: dict[str, Any]) -> UsageIndex:
+    """The same export as a service-granularity :class:`UsageIndex`.
+
+    Each used service marks every action of that service as used for the principal,
+    so the data feeds the same scoring and remediation as CloudTrail. It can never
+    show that a specific path was exercised; merge it with CloudTrail for that.
+    """
+
+    from trustmesh.usage.model import UsageIndex
+
+    index = UsageIndex(sources=["access-advisor"])
+    for entry in export.get("principals", []):
+        principal_id = str(entry.get("id", ""))
+        for service_entry in entry.get("services", []):
+            service = str(service_entry.get("service", "")).lower()
+            last = _parse_dt(service_entry.get("last_authenticated"))
+            if principal_id and service and last is not None:
+                key = (principal_id, service)
+                current = index.services.get(key)
+                if current is None or last > current:
+                    index.services[key] = last
+    if index.services:
+        index.window_end = max(index.services.values())
+    return index
