@@ -344,6 +344,43 @@ finding names the `file:line` of the resource that grants its first step, and
 SARIF results carry that location. Values the plan cannot know (generated names,
 `ImportValue`, unknown documents) are listed rather than guessed.
 
+### GitHub Action and remediation pull requests
+
+```yaml
+# .github/workflows/trustmesh.yml
+permissions:
+  contents: read
+  security-events: write   # SARIF upload
+  pull-requests: write     # the sticky comment
+jobs:
+  trustmesh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: terraform init && terraform plan -out plan.out && terraform show -json plan.out > plan.json
+      - uses: Bihan-Banerjee/TrustMesh@v1.11.0
+        with:
+          command: iac-terraform          # or check (environment JSON), iac-cfn
+          target: plan.json
+          baseline: live.json             # optional: fail only on new paths
+          fail-on: high
+```
+
+The action uploads SARIF (findings annotate the Terraform lines), keeps one
+comment on the pull request up to date, and writes the job summary. Its outputs
+are `exit-code`, `sarif` and `summary`.
+
+To turn a remediation into a pull request (token from `GITHUB_TOKEN` or `GH_TOKEN`):
+
+```bash
+trustmesh iac terraform plan.json --policy-map policy-map.json   # policies kept in .json files
+trustmesh remediate env.json --open-pr --repo acme/infra --policy-map policy-map.json --dry-run
+trustmesh remediate env.json --open-pr --repo acme/infra --policy-map policy-map.json
+```
+
+The JSON patch and diff go under `.trustmesh/remediation/`, and mapped policy files
+are patched in place. Re-running updates the same branch and pull request.
+
 ### The terminal UI
 
 `trustmesh tui` has every view of the web console, in the terminal:

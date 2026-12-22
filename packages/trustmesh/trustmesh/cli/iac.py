@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import typer
@@ -29,6 +30,11 @@ _FAIL_ON = typer.Option(
     help="severity that fails the gate (critical|high|medium|low|none)",
 )
 _SARIF = typer.Option(None, "--sarif", help="write SARIF 2.1.0 with source locations")
+_SUMMARY = typer.Option(
+    None,
+    "--summary",
+    help="write the result as Markdown (for a PR comment or job summary)",
+)
 _OUT = typer.Option(None, "--out", "-o", help="write the resulting environment JSON")
 _ACCOUNT = typer.Option(
     None,
@@ -55,7 +61,14 @@ def terraform(
     baseline: Path = _BASELINE,
     fail_on: str = _FAIL_ON,
     sarif: Path = _SARIF,
+    summary: Path = _SUMMARY,
     out: Path = _OUT,
+    policy_map: Path = typer.Option(
+        None,
+        "--policy-map",
+        help="write the policies kept in their own JSON files (policy id -> path), "
+        "for `remediate --open-pr --policy-map` to patch in place",
+    ),
     suppressions_file: Path = _SUPPRESSIONS,
     no_suppressions: bool = _NO_SUPPRESSIONS,
 ) -> None:
@@ -70,6 +83,9 @@ def terraform(
         )
     except IacError as exc:
         raise typer.BadParameter(str(exc)) from exc
+    if policy_map is not None:
+        policy_map.write_text(json.dumps(model.policy_files, indent=2) + "\n", "utf-8")
+        console.print(f"wrote {policy_map} ({len(model.policy_files)} policy file(s))")
     _gate(
         "iac-terraform",
         model,
@@ -77,6 +93,7 @@ def terraform(
         baseline,
         fail_on,
         sarif,
+        summary,
         out,
         suppressions_file,
         no_suppressions,
@@ -91,6 +108,7 @@ def cloudformation(
     baseline: Path = _BASELINE,
     fail_on: str = _FAIL_ON,
     sarif: Path = _SARIF,
+    summary: Path = _SUMMARY,
     out: Path = _OUT,
     suppressions_file: Path = _SUPPRESSIONS,
     no_suppressions: bool = _NO_SUPPRESSIONS,
@@ -113,6 +131,7 @@ def cloudformation(
         baseline,
         fail_on,
         sarif,
+        summary,
         out,
         suppressions_file,
         no_suppressions,
@@ -140,6 +159,7 @@ def _gate(
     baseline: Path | None,
     fail_on: str,
     sarif: Path | None,
+    summary: Path | None,
     out: Path | None,
     suppressions_file: Path | None,
     no_suppressions: bool,
@@ -172,4 +192,5 @@ def _gate(
         sarif=sarif,
         suppressions=suppressions,
         locations=lambda item: model.location_of(item.path, env),
+        summary=summary,
     )

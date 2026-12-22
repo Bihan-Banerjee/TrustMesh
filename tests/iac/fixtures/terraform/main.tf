@@ -27,7 +27,7 @@ resource "aws_s3_bucket" "data" {
 
 resource "aws_iam_policy" "passrole" {
   name   = "ci-passrole"
-  policy = jsonencode({ Version = "2012-10-17", Statement = [{ Effect = "Allow", Action = "iam:PassRole", Resource = "*" }] })
+  policy = file("${path.module}/policies/passrole.json")
 }
 
 resource "aws_iam_role" "ci" {

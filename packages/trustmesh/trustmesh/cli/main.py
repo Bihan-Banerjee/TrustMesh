@@ -18,6 +18,7 @@ from rich.table import Table
 from trustmesh import __version__
 from trustmesh.cli.catalog import catalog_app
 from trustmesh.cli.db import db_app
+from trustmesh.cli.github import github_app
 from trustmesh.cli.iac import iac_app
 from trustmesh.cli.keys import keys_app
 from trustmesh.cli.query import query_app
@@ -26,6 +27,7 @@ from trustmesh.cli.worker import queue_app
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from trustmesh.remediate.model import RemediationPlan
     from trustmesh.risk.model import ScoredPath
     from trustmesh.suppress import Suppressions
 from trustmesh.cli.worker import worker as worker_command
@@ -51,6 +53,7 @@ app.add_typer(db_app, name="db")
 app.add_typer(query_app, name="query")
 app.add_typer(catalog_app, name="catalog")
 app.add_typer(iac_app, name="iac")
+app.add_typer(github_app, name="github")
 app.command("worker")(worker_command)
 
 console = Console()
@@ -314,6 +317,11 @@ def check(
         help="fail if any finding is at or above this severity "
         "(critical|high|medium|low|none)",
     ),
+    summary: Path = typer.Option(
+        None,
+        "--summary",
+        help="write the result as Markdown (for a PR comment or job summary)",
+    ),
     sarif: Path = typer.Option(
         None, "--sarif", help="write a SARIF 2.1.0 report to this path"
     ),
@@ -342,6 +350,7 @@ def check(
         fail_on=fail_on,
         sarif=sarif,
         suppressions=suppressions,
+        summary=summary,
     )
 
 
@@ -354,8 +363,13 @@ def run_gate(
     sarif: Path | None,
     suppressions: Suppressions | None,
     locations: Callable[[ScoredPath], tuple[str, int] | None] | None = None,
+    summary: Path | None = None,
 ) -> None:
-    """The policy gate shared by ``check`` and ``iac``: print, write SARIF, exit 1 on failure."""
+    """The policy gate shared by ``check`` and ``iac``: print, write SARIF, exit 1 on failure.
+
+    ``summary`` writes the result as Markdown, for a pull-request comment or the
+    GitHub job summary.
+    """
 
     import json
 
@@ -431,12 +445,30 @@ def run_gate(
                 )
 
     gate_failed = bool(new_findings) or (fail_on != "none" and bool(over_threshold))
-    if gate_failed:
-        reason = (
-            "new escalation paths introduced"
-            if new_findings
-            else f"findings at or above {fail_on}"
+    reason = (
+        "new escalation paths introduced"
+        if new_findings
+        else f"findings at or above {fail_on}"
+    )
+    if summary is not None:
+        from trustmesh.github.summary import gate_summary
+
+        summary.write_text(
+            gate_summary(
+                env.environment_id,
+                scored,
+                fail_on=fail_on,
+                failed=gate_failed,
+                reason=reason,
+                new=new_findings if base_env is not None else None,
+                baseline_label=base_label,
+                located=located,
+                suppressed=len(applied.suppressed),
+            ),
+            encoding="utf-8",
         )
+        console.print(f"wrote {summary}")
+    if gate_failed:
         console.print(f"[bold red]POLICY GATE FAILED: {reason}.[/bold red]")
         raise typer.Exit(code=1)
     console.print("[bold green]POLICY GATE PASSED.[/bold green]")
@@ -912,8 +944,36 @@ def remediate(
         "--pr",
         help="write pull-request-ready artifacts (PR body, diff, patch) to this dir",
     ),
+    open_pr: bool = typer.Option(
+        False, "--open-pr", help="open (or update) a pull request with the remediation"
+    ),
+    repo: str = typer.Option(None, "--repo", help="owner/name, for --open-pr"),
+    base: str = typer.Option(
+        None, "--base", help="base branch (default: the repository's default branch)"
+    ),
+    branch: str = typer.Option(
+        None, "--branch", help="PR branch (default: trustmesh/remediate-<environment>)"
+    ),
+    policy_map: Path = typer.Option(
+        None,
+        "--policy-map",
+        help="JSON map of policy id -> file in this checkout, patched in place "
+        "(`iac terraform --policy-map` writes one)",
+    ),
+    dry_run: bool = typer.Option(
+        False, "--dry-run", help="with --open-pr: print the GitHub API calls, send none"
+    ),
+    api_url: str = typer.Option(
+        None,
+        "--api-url",
+        help="GitHub API URL (default: $GITHUB_API_URL or api.github.com)",
+    ),
 ) -> None:
-    """Build a least-privilege remediation plan and measure its effect."""
+    """Build a least-privilege remediation plan and measure its effect.
+
+    With ``--open-pr`` the plan is committed to a branch and opened as a pull
+    request (token from GITHUB_TOKEN or GH_TOKEN). Nothing touches the cloud.
+    """
 
     import json
 
@@ -958,6 +1018,72 @@ def remediate(
         for filename, content in build_pr_artifacts(env, plan).items():
             (pr / filename).write_text(content, encoding="utf-8")
             console.print(f"wrote {pr / filename}")
+
+    if open_pr:
+        _open_remediation_pr(env, plan, repo, base, branch, policy_map, dry_run, api_url)
+    elif repo or dry_run or policy_map:
+        raise typer.BadParameter("--repo, --policy-map and --dry-run need --open-pr")
+
+
+def _open_remediation_pr(
+    env: Environment,
+    plan: RemediationPlan,
+    repo: str | None,
+    base: str | None,
+    branch: str | None,
+    policy_map: Path | None,
+    dry_run: bool,
+    api: str | None,
+) -> None:
+    from trustmesh.cli.github import api_url, require_httpx
+
+    require_httpx()
+    from trustmesh.github import (
+        GitHubClient,
+        GitHubError,
+        open_pull_request,
+        token_from_env,
+    )
+    from trustmesh.github.remediation import load_policy_map, remediation_change
+    from trustmesh.remediate.pull_request import suggested_branch
+
+    if not repo:
+        raise typer.BadParameter("--open-pr needs --repo owner/name")
+    if not plan.steps:
+        console.print("Nothing to remediate; no pull request opened.")
+        return
+    try:
+        mapping = load_policy_map(policy_map) if policy_map is not None else None
+    except (OSError, ValueError) as exc:
+        raise typer.BadParameter(f"--policy-map: {exc}") from exc
+    change = remediation_change(env, plan, policy_map=mapping)
+    title = f"TrustMesh: remediate {plan.initial_paths - plan.final_paths} escalation path(s) in {plan.environment_id}"
+    try:
+        with GitHubClient(token_from_env(), api_url(api), dry_run=dry_run) as client:
+            result = open_pull_request(
+                client,
+                repo,
+                files=change.files,
+                branch=branch or suggested_branch(plan),
+                base=base,
+                title=title,
+                body=change.body,
+            )
+    except GitHubError as exc:
+        console.print(f"[red]error:[/red] {exc}")
+        raise typer.Exit(code=2) from exc
+    for path in change.in_place:
+        console.print(f"patched in place: {path}")
+    for edit in change.unmatched:
+        console.print(f"[yellow]not applied in place:[/yellow] {edit.describe()}")
+    if result.action == "planned":
+        console.print(
+            f"Dry run: would commit {len(change.files)} file(s) to {result.branch}:"
+        )
+        for call in result.planned:
+            console.print(f"  {call}")
+        return
+    console.print(f"Pull request {result.action}: {result.url}")
 
 
 def _register_render() -> None:

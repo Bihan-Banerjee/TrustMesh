@@ -111,6 +111,9 @@ class IacModel:
         default_factory=dict
     )  # entity or policy id -> line
     unknowns: list[str] = field(default_factory=list)
+    # Policies whose document is read from its own JSON file (policy id -> path),
+    # so a remediation can patch that file in place.
+    policy_files: dict[str, str] = field(default_factory=dict)
 
     # -- ids ---------------------------------------------------------------------------
 

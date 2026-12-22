@@ -1,0 +1,74 @@
+name: action
+
+# Runs the TrustMesh GitHub Action (action.yml at the repository root) from this
+# checkout, so a change to the action or the CLI it drives is tested before release.
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: action-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  selftest:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Gate an environment snapshot (reports, does not fail)
+        id: snapshot
+        uses: ./
+        with:
+          install-from: .
+          target: scenarios/starter-org/environment.json
+          fail-on: none
+          upload-sarif: "false"
+
+      - name: Gate a Terraform plan (must fail on its critical path)
+        id: terraform
+        continue-on-error: true
+        uses: ./
+        with:
+          install-from: .
+          command: iac-terraform
+          target: tests/iac/fixtures/terraform/plan.json
+
+      - name: Gate a CloudFormation template
+        id: cfn
+        uses: ./
+        with:
+          install-from: .
+          command: iac-cfn
+          target: tests/iac/fixtures/cfn/template.yaml
+          args: --account-id 111122223333
+          fail-on: none
+          upload-sarif: "false"
+          comment: "false"
+
+      - name: Check the outcomes
+        shell: bash
+        env:
+          SNAPSHOT: ${{ steps.snapshot.outputs.exit-code }}
+          TERRAFORM: ${{ steps.terraform.outputs.exit-code }}
+          TERRAFORM_OUTCOME: ${{ steps.terraform.outcome }}
+          CFN: ${{ steps.cfn.outputs.exit-code }}
+          SARIF: ${{ steps.terraform.outputs.sarif }}
+        run: |
+          set -euo pipefail
+          test "$SNAPSHOT" = "0"
+          test "$TERRAFORM" = "1"
+          test "$TERRAFORM_OUTCOME" = "failure"
+          test "$CFN" = "0"
+          grep -q '"uri": "tests/iac/fixtures/terraform/main.tf"' "$SARIF"
+          echo "action self-test passed"

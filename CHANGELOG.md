@@ -18,6 +18,39 @@ Every pull request that changes `packages/` must add an entry under
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-22
+
+### Added
+
+- **A GitHub Action** (`action.yml` at the repository root). It installs TrustMesh,
+  runs `check`, `iac terraform` or `iac cfn`, uploads SARIF to code scanning, keeps
+  one sticky comment on the pull request, writes the job summary, and fails on the
+  configured severity. It honors `.trustmesh.yml` and `--baseline`. Inputs reach
+  the shell only through environment variables, never through the script text.
+- **`trustmesh remediate --open-pr --repo owner/name`** commits the remediation
+  (JSON patch and diff under `.trustmesh/remediation/<env>/`) to a
+  `trustmesh/remediate-<env>` branch in one commit and opens the pull request.
+  Re-running moves the branch and updates the open pull request instead of
+  opening another. `--dry-run` prints the API calls and sends no writes.
+- `--policy-map FILE` patches policy JSON files in the checkout in place, so
+  merging the pull request changes the real policy. `iac terraform --policy-map`
+  writes the map from `file("....json")` references in `policy`,
+  `assume_role_policy` and `content`.
+- `trustmesh github comment SUMMARY --repo --pr` creates or updates the sticky
+  comment, found by a hidden marker.
+- `check` and `iac` take `--summary FILE`: the gate result as Markdown, with the
+  severity counts, new-since-baseline paths, and `file:line` locations.
+- A `github` extra (`httpx`). The token comes only from `GITHUB_TOKEN` or
+  `GH_TOKEN`; it is sent in the `Authorization` header and never stored or
+  printed. `GITHUB_API_URL` (or `--api-url`) points at GitHub Enterprise.
+- CI runs the action from the checkout on every pull request
+  (`.github/workflows/action.yml`), including a gate that must fail.
+
+### Notes
+
+- The GitHub API is mocked with `httpx.MockTransport` in tests, so no new test
+  dependency is needed. Nothing in the test suite calls GitHub.
+
 ## [1.10.0] - 2026-12-16
 
 ### Added

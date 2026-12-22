@@ -339,6 +339,11 @@ class TerraformPlan:
                 return identity.identity_id
         return self.model.arn(kind, text)
 
+    def _file(self, res: _Res, attr: str, policy_id: str) -> None:
+        path = self.locator.policy_file(res, attr)
+        if path is not None:
+            self.model.policy_files[policy_id] = path
+
     def build(self) -> IacModel:
         model = self.model
         managed = [r for r in self.resources.values() if r.mode == "managed"]
@@ -361,12 +366,16 @@ class TerraformPlan:
                 )
                 if identity.permission_boundary_id:
                     model.ensure_aws_managed(identity.permission_boundary_id)
+                if res.type == "aws_iam_role":
+                    self._file(
+                        res, "assume_role_policy", f"{identity.identity_id}::trust"
+                    )
             elif res.type == "aws_iam_policy":
                 document = self.document(res, "policy")
                 if document is not None:
-                    model.add_policy(
-                        self.attr(res, "arn"), self.name_of(res), document, where=where
-                    )
+                    policy_id = str(self.attr(res, "arn"))
+                    model.add_policy(policy_id, self.name_of(res), document, where=where)
+                    self._file(res, "policy", policy_id)
             elif res.type == "aws_organizations_policy":
                 document = self.document(res, "content")
                 policy_kind = (
@@ -388,6 +397,7 @@ class TerraformPlan:
                         kind=policy_kind,
                         where=where,
                     )
+                    self._file(res, "content", self._org_policy_id(res))
             elif res.type == "aws_s3_bucket":
                 name = self.name_of(res)
                 model.add_resource(
@@ -444,6 +454,7 @@ class TerraformPlan:
                     model.put_inline(
                         target, self.name_of(res), document, source=source, where=where
                     )
+                    self._file(res, "policy", f"{target}::{self.name_of(res)}")
             elif res.type in {
                 "aws_iam_role_policy_attachment",
                 "aws_iam_user_policy_attachment",
@@ -504,9 +515,15 @@ class _Locator:
 
     _BLOCK = re.compile(r'^[ \t]*resource[ \t]+"([^"]+)"[ \t]+"([^"]+)"', re.MULTILINE)
 
+    _FILE = re.compile(
+        r'^[ \t]*(\w+)[ \t]*=[ \t]*file\([ \t]*"(?:\$\{path\.(?:module|root)\}/)?([^"$]+\.json)"[ \t]*\)',
+        re.MULTILINE,
+    )
+
     def __init__(self, root: Path | None, config: dict[str, Any]) -> None:
         self.dirs: dict[str, Path] = {}
         self.cache: dict[Path, dict[tuple[str, str], Location]] = {}
+        self.files: dict[tuple[Path, str, str], dict[str, str]] = {}
         if root is not None:
             self._modules(root, config, "")
 
@@ -530,11 +547,24 @@ class _Locator:
                 text = tf.read_text("utf-8", errors="replace")
                 for match in self._BLOCK.finditer(text):
                     line = text.count("\n", 0, match.start()) + 1
-                    found.setdefault(
-                        (match.group(1), match.group(2)), (_display(tf), line)
-                    )
+                    key = (match.group(1), match.group(2))
+                    found.setdefault(key, (_display(tf), line))
+                    end = text.find("\n}", match.end())
+                    block = text[match.end() : end if end != -1 else len(text)]
+                    self.files[(directory, *key)] = {
+                        m.group(1): _display(directory / m.group(2))
+                        for m in self._FILE.finditer(block)
+                    }
             self.cache[directory] = found
         return self.cache[directory].get((res.type, res.name))
+
+    def policy_file(self, res: _Res, attr: str) -> str | None:
+        """The JSON file an attribute reads with ``file("...json")``, if any."""
+
+        directory = self.dirs.get(res.module)
+        if directory is None or self.find(res) is None:
+            return None
+        return self.files.get((directory, res.type, res.name), {}).get(attr)
 
 
 def _display(path: Path) -> str:
