@@ -114,10 +114,72 @@ def _refs(refs: tuple[StatementRef, ...]) -> str:
     return "; ".join(parts) if parts else "an implicit grant"
 
 
+_K8S_PHRASES: dict[str, str] = {
+    "k8s:create pods/exec": "exec into a running pod of service account {dst}",
+    "k8s:get nodes/proxy": (
+        "reach the kubelet API through nodes/proxy and exec as service account {dst}"
+    ),
+    "k8s:create serviceaccounts/token": "request a token for service account {dst}",
+    "k8s:get secrets": "read the token secret of service account {dst}",
+    "k8s:create secrets+get secrets": (
+        "create a token secret bound to service account {dst} and read it"
+    ),
+    "sts:AssumeRoleWithWebIdentity": (
+        "exchange the service-account token for role {dst} (EKS IRSA)"
+    ),
+    "eks-auth:AssumeRoleForPodIdentity": (
+        "receive role {dst} through an EKS Pod Identity association"
+    ),
+    "eks:map-iam-identity": "authenticate to the cluster as {dst}",
+    "eks:CreateAccessEntry+AssociateAccessPolicy": (
+        "create an EKS access entry that maps itself into {dst} (cluster admin)"
+    ),
+    "iam.workloadIdentityUser": (
+        "act as Google service account {dst} through GKE Workload Identity"
+    ),
+    "azure:federated-credential": (
+        "act as Azure identity {dst} through its federated credential"
+    ),
+}
+
+
+def _k8s_phrase(edge: PermissionEdge) -> str | None:
+    """The phrase for a Kubernetes or workload-identity edge, if it is one."""
+
+    if edge.action in _K8S_PHRASES:
+        return _K8S_PHRASES[edge.action]
+    if edge.action.startswith("k8s:create "):
+        resource = edge.action.removeprefix("k8s:create ")
+        return f"create {resource} that run as service account {{dst}}"
+    if edge.action.startswith("k8s:impersonate"):
+        return "impersonate {dst}"
+    if edge.action.startswith("k8s:bind"):
+        return "bind an admin ClusterRole to {dst}"
+    if edge.action.startswith("k8s:escalate"):
+        return "add wildcard rules to a ClusterRole bound to {dst}"
+    return None
+
+
+def _k8s_provenance(edge: PermissionEdge) -> str:
+    parts: list[str] = []
+    for ref in edge.granted_by:
+        if ref.kind == "k8s-rbac" and ref.policy_id.endswith(":aws-auth"):
+            parts.append("the aws-auth ConfigMap or an access entry")
+        elif ref.kind == "k8s-rbac":
+            role, _, rule = ref.sid.partition("#")
+            parts.append(f"{ref.policy_id} granting {role} {rule}".rstrip())
+        else:
+            parts.append(f"statement Sid {ref.sid}")
+    return "; ".join(parts) if parts else f"action {edge.action}"
+
+
 def _describe_edge(edge: PermissionEdge, names: dict[str, str]) -> str:
     dst = names.get(edge.dst, edge.dst)
     provenance = _provenance(edge)
 
+    phrase = _k8s_phrase(edge)
+    if phrase is not None:
+        return f"{phrase.format(dst=dst)}, allowed by {_k8s_provenance(edge)}"
     if edge.verb is EdgeVerb.CAN_ASSUME:
         return f"assume role {dst}, allowed by {provenance}"
     if edge.verb is EdgeVerb.CAN_RUN_AS:

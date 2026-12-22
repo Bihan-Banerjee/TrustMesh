@@ -13,7 +13,8 @@ Endpoints:
 - ``GET  /environments/{id}/query/reach?target=|source=``  reachability query
 - ``GET  /runs/{id}``               poll a run's status and findings
 - ``POST /environments/{id}/remediate``  build a remediation plan (synchronous)
-- ``POST /clouds/{azure|gcp}/report``    analyze an uploaded cloud export
+- ``POST /clouds/{azure|gcp|k8s}/report``    analyze an uploaded cloud export
+- ``POST /federate/report``          analyze several exports as one cross-cloud graph
 - ``GET  /timelines/{scenario}``    the attack-surface timeline of a scenario
 - ``GET  /audit``                   this tenant's audit trail (newest first)
 - ``GET  /metrics``                 Prometheus metrics
@@ -426,15 +427,29 @@ def create_app(
 
     @app.post("/clouds/{cloud}/report")
     def cloud_report(cloud: str, export: dict[str, Any]) -> dict[str, Any]:
-        """Analyze an Azure or GCP export and return a report-shaped payload."""
+        """Analyze an Azure, GCP or Kubernetes export and return a report-shaped payload."""
 
         from trustmesh.cloud import CLOUDS, build_cloud_report
 
         if cloud not in CLOUDS:
             raise HTTPException(
-                status_code=404, detail=f"unsupported cloud: {cloud} (azure|gcp)"
+                status_code=404, detail=f"unsupported cloud: {cloud} (azure|gcp|k8s)"
             )
         return build_cloud_report(cloud, export)
+
+    @app.post("/federate/report")
+    def federated_report(body: dict[str, Any]) -> dict[str, Any]:
+        """Analyze several exports (``{"exports": [...]}``) as one federated graph."""
+
+        from trustmesh.federate import build_federated_report
+
+        exports = body.get("exports")
+        if not isinstance(exports, list) or not exports:
+            raise HTTPException(status_code=422, detail="body must be {'exports': [...]}")
+        try:
+            return build_federated_report(exports)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @app.get("/timelines/{scenario}")
     def scenario_timeline(scenario: str) -> dict[str, Any]:

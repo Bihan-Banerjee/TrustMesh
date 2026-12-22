@@ -1,0 +1,224 @@
+{
+  "environment_id": "federated-eks-irsa-escalation",
+  "escalation_paths": [
+    {
+      "source_id": "arn:aws:iam::444455556666:role/ci-runner",
+      "target_id": "k8s:platform-eks:user:ci-runner",
+      "kind": "reach-admin",
+      "length": 1,
+      "conditional": false,
+      "technique_ids": [
+        "eks-iam-mapping"
+      ],
+      "signature": [
+        "arn:aws:iam::444455556666:role/ci-runner|can-assume|k8s:platform-eks:user:ci-runner|eks:map-iam-identity"
+      ],
+      "edges": [
+        {
+          "src": "arn:aws:iam::444455556666:role/ci-runner",
+          "dst": "k8s:platform-eks:user:ci-runner",
+          "verb": "can-assume",
+          "action": "eks:map-iam-identity",
+          "confidence": "proven",
+          "granted_by": [
+            {
+              "policy_id": "k8s:platform-eks:aws-auth",
+              "sid": "arn:aws:iam::444455556666:role/ci-runner",
+              "kind": "k8s-rbac"
+            }
+          ],
+          "gating_conditions": []
+        }
+      ]
+    },
+    {
+      "source_id": "arn:aws:iam::444455556666:role/eks-app-deployer",
+      "target_id": "arn:aws:iam::444455556666:role/platform-admin",
+      "kind": "reach-admin",
+      "length": 1,
+      "conditional": false,
+      "technique_ids": [
+        "sts-assume-role"
+      ],
+      "signature": [
+        "arn:aws:iam::444455556666:role/eks-app-deployer|can-assume|arn:aws:iam::444455556666:role/platform-admin|sts:AssumeRole"
+      ],
+      "edges": [
+        {
+          "src": "arn:aws:iam::444455556666:role/eks-app-deployer",
+          "dst": "arn:aws:iam::444455556666:role/platform-admin",
+          "verb": "can-assume",
+          "action": "sts:AssumeRole",
+          "confidence": "proven",
+          "granted_by": [
+            {
+              "policy_id": "arn:aws:iam::444455556666:role/platform-admin::trust",
+              "sid": "AllowDeployer",
+              "kind": "trust"
+            }
+          ],
+          "gating_conditions": []
+        }
+      ]
+    },
+    {
+      "source_id": "arn:aws:iam::444455556666:user/build-bot",
+      "target_id": "k8s:platform-eks:user:ci-runner",
+      "kind": "reach-admin",
+      "length": 2,
+      "conditional": false,
+      "technique_ids": [
+        "sts-assume-role",
+        "eks-iam-mapping"
+      ],
+      "signature": [
+        "arn:aws:iam::444455556666:user/build-bot|can-assume|arn:aws:iam::444455556666:role/ci-runner|sts:AssumeRole",
+        "arn:aws:iam::444455556666:role/ci-runner|can-assume|k8s:platform-eks:user:ci-runner|eks:map-iam-identity"
+      ],
+      "edges": [
+        {
+          "src": "arn:aws:iam::444455556666:user/build-bot",
+          "dst": "arn:aws:iam::444455556666:role/ci-runner",
+          "verb": "can-assume",
+          "action": "sts:AssumeRole",
+          "confidence": "proven",
+          "granted_by": [
+            {
+              "policy_id": "arn:aws:iam::444455556666:role/ci-runner::trust",
+              "sid": "AllowBuildBot",
+              "kind": "trust"
+            }
+          ],
+          "gating_conditions": []
+        },
+        {
+          "src": "arn:aws:iam::444455556666:role/ci-runner",
+          "dst": "k8s:platform-eks:user:ci-runner",
+          "verb": "can-assume",
+          "action": "eks:map-iam-identity",
+          "confidence": "proven",
+          "granted_by": [
+            {
+              "policy_id": "k8s:platform-eks:aws-auth",
+              "sid": "arn:aws:iam::444455556666:role/ci-runner",
+              "kind": "k8s-rbac"
+            }
+          ],
+          "gating_conditions": []
+        }
+      ]
+    },
+    {
+      "source_id": "k8s:platform-eks:serviceaccount:apps/deployer",
+      "target_id": "arn:aws:iam::444455556666:role/platform-admin",
+      "kind": "reach-admin",
+      "length": 2,
+      "conditional": false,
+      "technique_ids": [
+        "eks-irsa",
+        "sts-assume-role"
+      ],
+      "signature": [
+        "k8s:platform-eks:serviceaccount:apps/deployer|can-assume|arn:aws:iam::444455556666:role/eks-app-deployer|sts:AssumeRoleWithWebIdentity",
+        "arn:aws:iam::444455556666:role/eks-app-deployer|can-assume|arn:aws:iam::444455556666:role/platform-admin|sts:AssumeRole"
+      ],
+      "edges": [
+        {
+          "src": "k8s:platform-eks:serviceaccount:apps/deployer",
+          "dst": "arn:aws:iam::444455556666:role/eks-app-deployer",
+          "verb": "can-assume",
+          "action": "sts:AssumeRoleWithWebIdentity",
+          "confidence": "proven",
+          "granted_by": [
+            {
+              "policy_id": "arn:aws:iam::444455556666:role/eks-app-deployer::trust",
+              "sid": "IrsaDeployer",
+              "kind": "trust"
+            }
+          ],
+          "gating_conditions": []
+        },
+        {
+          "src": "arn:aws:iam::444455556666:role/eks-app-deployer",
+          "dst": "arn:aws:iam::444455556666:role/platform-admin",
+          "verb": "can-assume",
+          "action": "sts:AssumeRole",
+          "confidence": "proven",
+          "granted_by": [
+            {
+              "policy_id": "arn:aws:iam::444455556666:role/platform-admin::trust",
+              "sid": "AllowDeployer",
+              "kind": "trust"
+            }
+          ],
+          "gating_conditions": []
+        }
+      ]
+    },
+    {
+      "source_id": "k8s:platform-eks:user:dev@example.com",
+      "target_id": "arn:aws:iam::444455556666:role/platform-admin",
+      "kind": "reach-admin",
+      "length": 3,
+      "conditional": false,
+      "technique_ids": [
+        "k8s-pod-create",
+        "eks-irsa",
+        "sts-assume-role"
+      ],
+      "signature": [
+        "k8s:platform-eks:user:dev@example.com|can-run-as|k8s:platform-eks:serviceaccount:apps/deployer|k8s:create pods",
+        "k8s:platform-eks:serviceaccount:apps/deployer|can-assume|arn:aws:iam::444455556666:role/eks-app-deployer|sts:AssumeRoleWithWebIdentity",
+        "arn:aws:iam::444455556666:role/eks-app-deployer|can-assume|arn:aws:iam::444455556666:role/platform-admin|sts:AssumeRole"
+      ],
+      "edges": [
+        {
+          "src": "k8s:platform-eks:user:dev@example.com",
+          "dst": "k8s:platform-eks:serviceaccount:apps/deployer",
+          "verb": "can-run-as",
+          "action": "k8s:create pods",
+          "confidence": "proven",
+          "granted_by": [
+            {
+              "policy_id": "rolebinding/apps/dev-pod-manager",
+              "sid": "role/pod-manager#rule0",
+              "kind": "k8s-rbac"
+            }
+          ],
+          "gating_conditions": []
+        },
+        {
+          "src": "k8s:platform-eks:serviceaccount:apps/deployer",
+          "dst": "arn:aws:iam::444455556666:role/eks-app-deployer",
+          "verb": "can-assume",
+          "action": "sts:AssumeRoleWithWebIdentity",
+          "confidence": "proven",
+          "granted_by": [
+            {
+              "policy_id": "arn:aws:iam::444455556666:role/eks-app-deployer::trust",
+              "sid": "IrsaDeployer",
+              "kind": "trust"
+            }
+          ],
+          "gating_conditions": []
+        },
+        {
+          "src": "arn:aws:iam::444455556666:role/eks-app-deployer",
+          "dst": "arn:aws:iam::444455556666:role/platform-admin",
+          "verb": "can-assume",
+          "action": "sts:AssumeRole",
+          "confidence": "proven",
+          "granted_by": [
+            {
+              "policy_id": "arn:aws:iam::444455556666:role/platform-admin::trust",
+              "sid": "AllowDeployer",
+              "kind": "trust"
+            }
+          ],
+          "gating_conditions": []
+        }
+      ]
+    }
+  ],
+  "sensitive_access": []
+}

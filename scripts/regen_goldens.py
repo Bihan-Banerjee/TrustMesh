@@ -40,6 +40,28 @@ def main() -> None:
             scenario_dir / "expected-findings.json",
             scored_findings_to_dict(name, scored),
         )
+    _federated_golden()
+
+
+FEDERATED = "eks-irsa-escalation"
+
+
+def _federated_golden() -> None:
+    """The cross-cloud scenario: AWS plus a cluster, joined by federation."""
+
+    from trustmesh.federate import federate
+
+    scenario_dir = SCENARIOS_DIR / FEDERATED
+    exports = [
+        json.loads((scenario_dir / name).read_text(encoding="utf-8"))
+        for name in ("aws.json", "k8s.json")
+    ]
+    analysis = federate(exports)
+    _write(scenario_dir / "expected-paths.json", result_to_dict(analysis.result))
+    _write(
+        scenario_dir / "expected-findings.json",
+        scored_findings_to_dict(FEDERATED, analysis.score()),
+    )
 
 
 if __name__ == "__main__":

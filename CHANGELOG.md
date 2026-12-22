@@ -18,6 +18,58 @@ Every pull request that changes `packages/` must add an entry under
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-22
+
+### Added
+
+- Kubernetes RBAC analysis (`trustmesh.k8s`, `trustmesh k8s EXPORT`). It reads a
+  `kubectl get ... -A -o json` export. Users, groups and service accounts become
+  graph nodes, and each subject holds its own bindings plus those of its groups,
+  including the implicit service-account groups and the groups aws-auth maps an
+  IAM identity into. The edges are eight escalation techniques:
+  - creating a pod or workload controller, which runs as any service account in
+    the namespace;
+  - `pods/exec` into a running pod;
+  - `nodes/proxy`;
+  - `serviceaccounts/token`;
+  - reading a token secret, or creating and reading one;
+  - `impersonate`;
+  - `bind` an admin ClusterRole;
+  - `escalate`.
+
+  Namespaces and `resourceNames` are honored. Admins are `*` on everything
+  cluster-wide, plus `system:masters`. Secret data is never kept.
+- `trustmesh ingest k8s --kubeconfig FILE --context NAME` reads a live cluster
+  with read-only list calls (the new `k8s` extra). Both options are required, so
+  the current context is never used by accident. `--token-secrets` lists token
+  secrets by field selector and drops their data.
+- `POST /clouds/k8s/report` and `build_cloud_report("k8s", ...)`. Remediation
+  removes whole bindings.
+- Cross-cloud federation (`trustmesh.federate`):
+  - `trustmesh analyze ENV --federate FILE ...` merges AWS, Kubernetes, GCP and
+    Azure exports, detecting each file's cloud from its shape.
+  - Bridge edges join the graphs, and the findings show which paths cross a
+    boundary. The bridges:
+    - EKS IRSA. Each IAM role's OIDC trust is evaluated through the condition
+      engine with every service account's `sub` and `aud`, so a trust with no
+      `sub` condition admits every service account.
+    - EKS Pod Identity.
+    - aws-auth and access entries, where `AmazonEKSClusterAdminPolicy` counts as
+      cluster admin.
+    - IAM identities allowed `eks:CreateAccessEntry` and
+      `eks:AssociateAccessPolicy` on the cluster.
+    - GKE Workload Identity, through `roles/iam.workloadIdentityUser` for the
+      pool member.
+    - AKS federated credentials.
+  - `POST /federate/report` returns the report shape with a `cloud` on every
+    node, a `bridge` flag on bridge edges, and `crosses_boundary` on each
+    finding.
+- Narratives for Kubernetes and bridge steps, for example "create pods that run
+  as service account apps/deployer" and "exchange the service-account token for
+  role eks-app-deployer (EKS IRSA)".
+- The `scenarios/eks-irsa-escalation` cross-cloud scenario with pinned goldens
+  (`scripts/regen_goldens.py` regenerates them).
+
 ## [1.12.0] - 2026-12-22
 
 ### Added

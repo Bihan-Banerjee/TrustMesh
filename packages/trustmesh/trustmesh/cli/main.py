@@ -18,6 +18,7 @@ from rich.table import Table
 from trustmesh import __version__
 from trustmesh.cli.catalog import catalog_app
 from trustmesh.cli.db import db_app
+from trustmesh.cli.federation import FEDERATE_HELP, analyze_federated, k8s_command
 from trustmesh.cli.github import github_app
 from trustmesh.cli.iac import iac_app
 from trustmesh.cli.keys import keys_app
@@ -58,6 +59,7 @@ app.add_typer(catalog_app, name="catalog")
 app.add_typer(iac_app, name="iac")
 app.add_typer(github_app, name="github")
 app.command("worker")(worker_command)
+app.command("k8s")(k8s_command)
 
 console = Console()
 
@@ -155,6 +157,9 @@ def analyze(
         False, "--explain", help="print the human-readable narrative for each finding"
     ),
     usage_file: Path = typer.Option(None, "--usage", help=USAGE_OPTION_HELP),
+    federate_files: list[Path] = typer.Option(
+        None, "--federate", help=FEDERATE_HELP, show_default=False
+    ),
 ) -> None:
     """Find, score, and explain privilege-escalation paths in an environment."""
 
@@ -163,8 +168,13 @@ def analyze(
     from trustmesh.reach.report import scored_findings_to_dict
     from trustmesh.risk import score_environment, score_severity_counts
 
-    env = load_environment(environment)
     usage = load_usage(usage_file)
+    if federate_files:
+        analyze_federated(
+            [environment, *federate_files], out=out, explain=explain, usage=usage
+        )
+        return
+    env = load_environment(environment)
     result, scored = score_environment(env, usage=usage)
 
     table = Table(title=f"Escalation findings in {env.environment_id}")
@@ -1389,6 +1399,68 @@ def ingest_gcp_cmd(
         result, scored = score_gcp(export)
         _render_cloud_findings(
             "GCP",
+            result.environment_id,
+            list(scored),
+            {},
+            out=None,
+            explain=False,
+            sarif=sarif,
+            fail_on=fail_on,
+        )
+
+
+@ingest_app.command("k8s")
+def ingest_k8s_cmd(
+    kubeconfig: Path = typer.Option(
+        ..., "--kubeconfig", help="kubeconfig file to read (required; no default is used)"
+    ),
+    context: str = typer.Option(
+        ...,
+        "--context",
+        help="context to scan (required; the current context is never used)",
+    ),
+    oidc_issuer: str = typer.Option(
+        None, "--oidc-issuer", help="the cluster's OIDC issuer URL, for IRSA federation"
+    ),
+    cluster_arn: str = typer.Option(None, "--cluster-arn", help="the EKS cluster ARN"),
+    token_secrets: bool = typer.Option(
+        False,
+        "--token-secrets",
+        help="also list service-account token secrets (metadata only; data is dropped)",
+    ),
+    out: Path = typer.Option(None, "--out", "-o", help="write the export JSON"),
+    run_analysis: bool = typer.Option(False, "--analyze", help="analyze after ingest"),
+    sarif: Path = typer.Option(None, "--sarif", help="write a SARIF report"),
+    fail_on: str = typer.Option("none", "--fail-on", help="gate severity"),
+) -> None:
+    """Read a live cluster's RBAC (read-only list calls) into an export."""
+
+    from trustmesh.ingest.live_k8s import ingest_k8s_live
+
+    if not kubeconfig.is_file():
+        raise typer.BadParameter(f"kubeconfig not found: {kubeconfig}")
+    cluster: dict[str, str] = {}
+    if oidc_issuer:
+        cluster["oidc_issuer"] = oidc_issuer
+    if cluster_arn:
+        cluster["arn"] = cluster_arn
+        cluster["provider"] = "eks"
+    try:
+        export = ingest_k8s_live(
+            str(kubeconfig), context, cluster=cluster, include_token_secrets=token_secrets
+        )
+    except ImportError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    except Exception as exc:
+        raise typer.BadParameter(f"could not read the cluster: {exc}") from exc
+
+    _write_export(export, out, "Kubernetes")
+    if run_analysis or sarif is not None or fail_on != "none":
+        from trustmesh.k8s import score_k8s
+
+        result, scored = score_k8s(export)
+        _render_cloud_findings(
+            "Kubernetes",
             result.environment_id,
             list(scored),
             {},

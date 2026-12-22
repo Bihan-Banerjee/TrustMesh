@@ -34,8 +34,15 @@ it measures by re-running the analysis.
   GCP expands roles to permissions over a curated catalog plus custom roles and
   resource-hierarchy inheritance (impersonate a service account, actAs on new
   compute, create a service-account key, setIamPolicy to self-grant Owner, update a
-  held custom role). All three produce the same scored, explained, SARIF-able
-  findings, and a measured remediation.
+  held custom role). Kubernetes RBAC joins them (create pods as a service account,
+  exec, nodes/proxy, token requests, token secrets, impersonation, bind and
+  escalate). All four produce the same scored, explained, SARIF-able findings, and
+  a measured remediation.
+- **One graph across clouds.** `analyze --federate` merges AWS, Kubernetes, GCP
+  and Azure and bridges them through workload identity (EKS IRSA with the OIDC
+  `sub` evaluated per service account, Pod Identity, aws-auth and access entries,
+  GKE Workload Identity, AKS federated credentials), so a developer who can create
+  a pod in one namespace and thereby reach an AWS admin role is one finding.
 - **Native performance core.** The hot path (IAM action and ARN matching) is a Rust
   extension (`trustmesh_core`, PyO3) with a pure-Python reference behind the same
   interface. A property-based conformance test proves they never disagree, so the
@@ -358,7 +365,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: terraform init && terraform plan -out plan.out && terraform show -json plan.out > plan.json
-      - uses: Bihan-Banerjee/TrustMesh@v1.12.0
+      - uses: Bihan-Banerjee/TrustMesh@v1.13.0
         with:
           command: iac-terraform          # or check (environment JSON), iac-cfn
           target: plan.json
@@ -405,6 +412,43 @@ Used paths score higher (an end-to-end exercised path closes 40% of the gap to
 read-only permissions are in
 [docs/permissions/aws-cloudtrail-reader.json](https://github.com/Bihan-Banerjee/TrustMesh/blob/main/docs/permissions/aws-cloudtrail-reader.json).
 
+### Kubernetes RBAC and cross-cloud federation
+
+Scan a cluster from a `kubectl` export, or read it live (read-only `list` calls,
+the `k8s` extra). The live reader needs both `--kubeconfig` and `--context` and
+never uses the current context, so it cannot scan the wrong cluster by accident:
+
+```bash
+kubectl get serviceaccounts,roles,clusterroles,rolebindings,clusterrolebindings,pods,configmaps -A -o json > cluster.json
+trustmesh k8s cluster.json --explain --sarif k8s.sarif
+trustmesh ingest k8s --kubeconfig ./staging.kubeconfig --context staging \
+  --oidc-issuer https://oidc.eks.us-east-1.amazonaws.com/id/EXAMPLE -o cluster.json
+trustmesh analyze aws.json --federate cluster.json --federate gcp.json
+```
+
+Every user, group and service account is a node (`k8s:<cluster>:serviceaccount:<ns>/<name>`),
+holding its own bindings plus those of its groups (`system:serviceaccounts`,
+`system:serviceaccounts:<ns>`, `system:authenticated`, and the groups aws-auth
+maps an IAM identity into). The edges are the RBAC escalation vectors: create a
+pod or workload in a namespace (run as any of its service accounts), exec into a
+running pod, `nodes/proxy`, `serviceaccounts/token`, reading a token secret or
+creating one, `impersonate`, and `bind` or `escalate` on an admin ClusterRole,
+all honoring namespaces and `resourceNames`. Admins are `*` on everything
+cluster-wide, and `system:masters`. Secret data is never kept, and remediation
+removes whole bindings.
+
+`--federate` adds the cluster to the cloud graphs. The IRSA bridge evaluates
+each IAM role's OIDC trust, through the same condition engine as everything
+else, with each service account's `sub`: a trust without a `sub` condition admits
+every service account, annotated or not, and an unknown condition key makes the
+bridge conditional. A cluster export may carry a `cluster` object (`name`,
+`oidc_issuer`, `arn`, `project`), `access_entries` and
+`pod_identity_associations`; an Azure export may carry `federated_credentials`.
+`POST /federate/report` returns the same report shape with a `cloud` on every
+node, a `bridge` flag on bridge edges, and `crosses_boundary` on each finding.
+[scenarios/eks-irsa-escalation](https://github.com/Bihan-Banerjee/TrustMesh/tree/main/scenarios/eks-irsa-escalation)
+is a worked example.
+
 ### The terminal UI
 
 `trustmesh tui` has every view of the web console, in the terminal:
@@ -442,7 +486,7 @@ GET  /environments/{id}/graph              the full graphology graph
 GET  /environments/{id}/graph/tile         a bounded, summarized graph (focus/radius/limit)
 GET  /environments/{id}/report             graph + findings + remediation bundle
 POST /environments/{id}/remediate          build a remediation plan
-POST /clouds/{azure|gcp}/report            analyze an uploaded Azure/GCP export
+POST /clouds/{azure|gcp|k8s}/report            analyze an uploaded Azure/GCP export
 GET  /timelines/{scenario}                 attack-surface history
 GET  /audit                                this tenant's audit trail (newest first)
 GET  /metrics                              Prometheus metrics (HTTP + pipeline)

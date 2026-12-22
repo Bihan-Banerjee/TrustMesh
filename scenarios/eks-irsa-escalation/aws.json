@@ -1,0 +1,133 @@
+{
+  "environment_id": "eks-irsa-escalation",
+  "name": "EKS platform account (federated scenario, AWS side)",
+  "accounts": [{"account_id": "444455556666", "name": "platform"}],
+  "identities": [
+    {
+      "identity_id": "arn:aws:iam::444455556666:role/eks-app-deployer",
+      "name": "eks-app-deployer",
+      "type": "role",
+      "account": "444455556666",
+      "attached_policy_ids": ["arn:aws:iam::444455556666:policy/app-deployer"],
+      "trust_policy": [
+        {
+          "sid": "IrsaDeployer",
+          "effect": "Allow",
+          "actions": ["sts:AssumeRoleWithWebIdentity"],
+          "principals": [
+            "Federated:arn:aws:iam::444455556666:oidc-provider/oidc.eks.us-east-1.amazonaws.com/id/EXAMPLED539D4633E53DE1B71EXAMPLE"
+          ],
+          "conditions": [
+            {
+              "operator": "StringEquals",
+              "key": "oidc.eks.us-east-1.amazonaws.com/id/EXAMPLED539D4633E53DE1B71EXAMPLE:sub",
+              "values": ["system:serviceaccount:apps:deployer"]
+            },
+            {
+              "operator": "StringEquals",
+              "key": "oidc.eks.us-east-1.amazonaws.com/id/EXAMPLED539D4633E53DE1B71EXAMPLE:aud",
+              "values": ["sts.amazonaws.com"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "identity_id": "arn:aws:iam::444455556666:role/metrics-reader",
+      "name": "metrics-reader",
+      "type": "role",
+      "account": "444455556666",
+      "trust_policy": [
+        {
+          "sid": "IrsaMetrics",
+          "effect": "Allow",
+          "actions": ["sts:AssumeRoleWithWebIdentity"],
+          "principals": [
+            "Federated:arn:aws:iam::444455556666:oidc-provider/oidc.eks.us-east-1.amazonaws.com/id/EXAMPLED539D4633E53DE1B71EXAMPLE"
+          ],
+          "conditions": [
+            {
+              "operator": "StringEquals",
+              "key": "oidc.eks.us-east-1.amazonaws.com/id/EXAMPLED539D4633E53DE1B71EXAMPLE:sub",
+              "values": ["system:serviceaccount:monitoring:metrics"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "identity_id": "arn:aws:iam::444455556666:role/platform-admin",
+      "name": "platform-admin",
+      "type": "role",
+      "account": "444455556666",
+      "attached_policy_ids": ["arn:aws:iam::aws:policy/AdministratorAccess"],
+      "trust_policy": [
+        {
+          "sid": "AllowDeployer",
+          "effect": "Allow",
+          "actions": ["sts:AssumeRole"],
+          "principals": ["arn:aws:iam::444455556666:role/eks-app-deployer"]
+        }
+      ]
+    },
+    {
+      "identity_id": "arn:aws:iam::444455556666:role/ci-runner",
+      "name": "ci-runner",
+      "type": "role",
+      "account": "444455556666",
+      "trust_policy": [
+        {
+          "sid": "AllowBuildBot",
+          "effect": "Allow",
+          "actions": ["sts:AssumeRole"],
+          "principals": ["arn:aws:iam::444455556666:user/build-bot"]
+        }
+      ]
+    },
+    {
+      "identity_id": "arn:aws:iam::444455556666:user/build-bot",
+      "name": "build-bot",
+      "type": "user",
+      "account": "444455556666",
+      "attached_policy_ids": ["arn:aws:iam::444455556666:policy/build-bot"]
+    }
+  ],
+  "policies": {
+    "arn:aws:iam::444455556666:policy/app-deployer": {
+      "policy_id": "arn:aws:iam::444455556666:policy/app-deployer",
+      "name": "app-deployer",
+      "kind": "managed",
+      "statements": [
+        {
+          "sid": "AssumePlatformAdmin",
+          "effect": "Allow",
+          "actions": ["sts:AssumeRole"],
+          "resources": ["arn:aws:iam::444455556666:role/platform-admin"]
+        }
+      ],
+      "attached_to": "arn:aws:iam::444455556666:role/eks-app-deployer"
+    },
+    "arn:aws:iam::444455556666:policy/build-bot": {
+      "policy_id": "arn:aws:iam::444455556666:policy/build-bot",
+      "name": "build-bot",
+      "kind": "managed",
+      "statements": [
+        {
+          "sid": "AssumeCiRunner",
+          "effect": "Allow",
+          "actions": ["sts:AssumeRole"],
+          "resources": ["arn:aws:iam::444455556666:role/ci-runner"]
+        }
+      ],
+      "attached_to": "arn:aws:iam::444455556666:user/build-bot"
+    },
+    "arn:aws:iam::aws:policy/AdministratorAccess": {
+      "policy_id": "arn:aws:iam::aws:policy/AdministratorAccess",
+      "name": "AdministratorAccess",
+      "kind": "managed",
+      "statements": [
+        {"sid": "Admin", "effect": "Allow", "actions": ["*"], "resources": ["*"]}
+      ]
+    }
+  }
+}

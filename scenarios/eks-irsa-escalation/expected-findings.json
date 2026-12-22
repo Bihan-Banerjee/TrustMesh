@@ -1,0 +1,148 @@
+{
+  "environment_id": "eks-irsa-escalation",
+  "findings": [
+    {
+      "id": "tm-4c45a3d7c1",
+      "fingerprint": "c8a81668acdf8a10f93efb6f1229b5da",
+      "risk_score": 90.0,
+      "severity": "critical",
+      "confidence": 1.0,
+      "source_id": "arn:aws:iam::444455556666:role/ci-runner",
+      "target_id": "k8s:platform-eks:user:ci-runner",
+      "kind": "reach-admin",
+      "length": 1,
+      "technique_ids": [
+        "eks-iam-mapping"
+      ],
+      "signature": [
+        "arn:aws:iam::444455556666:role/ci-runner|can-assume|k8s:platform-eks:user:ci-runner|eks:map-iam-identity"
+      ],
+      "components": {
+        "blast_radius": 1.0,
+        "target_sensitivity": 1.0,
+        "ease": 1.0,
+        "exposure": 0.5,
+        "reachable_resource_count": 0,
+        "max_sensitivity": "none"
+      },
+      "preconditions": [],
+      "narrative": "ci-runner (role) can escalate to administrative access in 1 step. Step 1: authenticate to the cluster as ci-runner, allowed by the aws-auth ConfigMap or an access entry. Result: full administrative access via ci-runner."
+    },
+    {
+      "id": "tm-0b89efe3d2",
+      "fingerprint": "4c6b280e2182385067e19dc333ae0805",
+      "risk_score": 90.0,
+      "severity": "critical",
+      "confidence": 1.0,
+      "source_id": "arn:aws:iam::444455556666:role/eks-app-deployer",
+      "target_id": "arn:aws:iam::444455556666:role/platform-admin",
+      "kind": "reach-admin",
+      "length": 1,
+      "technique_ids": [
+        "sts-assume-role"
+      ],
+      "signature": [
+        "arn:aws:iam::444455556666:role/eks-app-deployer|can-assume|arn:aws:iam::444455556666:role/platform-admin|sts:AssumeRole"
+      ],
+      "components": {
+        "blast_radius": 1.0,
+        "target_sensitivity": 1.0,
+        "ease": 1.0,
+        "exposure": 0.5,
+        "reachable_resource_count": 0,
+        "max_sensitivity": "none"
+      },
+      "preconditions": [],
+      "narrative": "eks-app-deployer (role) can escalate to administrative access in 1 step. Step 1: assume role platform-admin, allowed by statement Sid AllowDeployer. Result: full administrative access via platform-admin over account 444455556666."
+    },
+    {
+      "id": "tm-d8791e5b85",
+      "fingerprint": "b211022944d4f1757fb0ed569601efaf",
+      "risk_score": 83.3,
+      "severity": "critical",
+      "confidence": 1.0,
+      "source_id": "arn:aws:iam::444455556666:user/build-bot",
+      "target_id": "k8s:platform-eks:user:ci-runner",
+      "kind": "reach-admin",
+      "length": 2,
+      "technique_ids": [
+        "sts-assume-role",
+        "eks-iam-mapping"
+      ],
+      "signature": [
+        "arn:aws:iam::444455556666:user/build-bot|can-assume|arn:aws:iam::444455556666:role/ci-runner|sts:AssumeRole",
+        "arn:aws:iam::444455556666:role/ci-runner|can-assume|k8s:platform-eks:user:ci-runner|eks:map-iam-identity"
+      ],
+      "components": {
+        "blast_radius": 1.0,
+        "target_sensitivity": 1.0,
+        "ease": 0.6667,
+        "exposure": 0.5,
+        "reachable_resource_count": 0,
+        "max_sensitivity": "none"
+      },
+      "preconditions": [],
+      "narrative": "build-bot (user) can escalate to administrative access in 2 steps. Step 1: assume role ci-runner, allowed by statement Sid AllowBuildBot. Step 2: authenticate to the cluster as ci-runner, allowed by the aws-auth ConfigMap or an access entry. Result: full administrative access via ci-runner."
+    },
+    {
+      "id": "tm-bf9e112f5d",
+      "fingerprint": "49dc4ff7b8d21edddb325668fc6bcb54",
+      "risk_score": 83.3,
+      "severity": "critical",
+      "confidence": 1.0,
+      "source_id": "k8s:platform-eks:serviceaccount:apps/deployer",
+      "target_id": "arn:aws:iam::444455556666:role/platform-admin",
+      "kind": "reach-admin",
+      "length": 2,
+      "technique_ids": [
+        "eks-irsa",
+        "sts-assume-role"
+      ],
+      "signature": [
+        "k8s:platform-eks:serviceaccount:apps/deployer|can-assume|arn:aws:iam::444455556666:role/eks-app-deployer|sts:AssumeRoleWithWebIdentity",
+        "arn:aws:iam::444455556666:role/eks-app-deployer|can-assume|arn:aws:iam::444455556666:role/platform-admin|sts:AssumeRole"
+      ],
+      "components": {
+        "blast_radius": 1.0,
+        "target_sensitivity": 1.0,
+        "ease": 0.6667,
+        "exposure": 0.5,
+        "reachable_resource_count": 0,
+        "max_sensitivity": "none"
+      },
+      "preconditions": [],
+      "narrative": "apps/deployer (service) can escalate to administrative access in 2 steps. Step 1: exchange the service-account token for role eks-app-deployer (EKS IRSA), allowed by statement Sid IrsaDeployer. Step 2: assume role platform-admin, allowed by statement Sid AllowDeployer. Result: full administrative access via platform-admin over account 444455556666."
+    },
+    {
+      "id": "tm-12141c6e6f",
+      "fingerprint": "99c145ee57f0a8b0da6bac510e204827",
+      "risk_score": 80.0,
+      "severity": "critical",
+      "confidence": 1.0,
+      "source_id": "k8s:platform-eks:user:dev@example.com",
+      "target_id": "arn:aws:iam::444455556666:role/platform-admin",
+      "kind": "reach-admin",
+      "length": 3,
+      "technique_ids": [
+        "k8s-pod-create",
+        "eks-irsa",
+        "sts-assume-role"
+      ],
+      "signature": [
+        "k8s:platform-eks:user:dev@example.com|can-run-as|k8s:platform-eks:serviceaccount:apps/deployer|k8s:create pods",
+        "k8s:platform-eks:serviceaccount:apps/deployer|can-assume|arn:aws:iam::444455556666:role/eks-app-deployer|sts:AssumeRoleWithWebIdentity",
+        "arn:aws:iam::444455556666:role/eks-app-deployer|can-assume|arn:aws:iam::444455556666:role/platform-admin|sts:AssumeRole"
+      ],
+      "components": {
+        "blast_radius": 1.0,
+        "target_sensitivity": 1.0,
+        "ease": 0.5,
+        "exposure": 0.5,
+        "reachable_resource_count": 0,
+        "max_sensitivity": "none"
+      },
+      "preconditions": [],
+      "narrative": "dev@example.com (user) can escalate to administrative access in 3 steps. Step 1: create pods that run as service account apps/deployer, allowed by rolebinding/apps/dev-pod-manager granting role/pod-manager rule0. Step 2: exchange the service-account token for role eks-app-deployer (EKS IRSA), allowed by statement Sid IrsaDeployer. Step 3: assume role platform-admin, allowed by statement Sid AllowDeployer. Result: full administrative access via platform-admin over account 444455556666."
+    }
+  ]
+}

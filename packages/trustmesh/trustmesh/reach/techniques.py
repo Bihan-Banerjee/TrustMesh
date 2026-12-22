@@ -21,6 +21,8 @@ AZURE_REF = (
     "Azure RBAC privilege-escalation vectors (role-assignment and managed identity)"
 )
 GCP_REF = "Rhino Security Labs: GCP IAM privilege escalation methods"
+K8S_REF = "Kubernetes RBAC good practices: privilege escalation risks"
+FEDERATION_REF = "Workload identity federation (EKS IRSA and Pod Identity, GKE, AKS)"
 
 
 @dataclass(frozen=True)
@@ -215,6 +217,112 @@ TECHNIQUES: tuple[Technique, ...] = (
         "create a long-lived key for a more privileged service account",
         reference=GCP_REF,
         action_equals="iam.serviceAccountKeys.create",
+    ),
+    # Kubernetes RBAC escalation vectors. Edge actions carry a ``k8s:`` prefix.
+    Technique(
+        "k8s-pod-exec",
+        "Exec into a pod running as a privileged service account",
+        EdgeVerb.CAN_RUN_AS,
+        "run commands in a running pod and read its service-account token",
+        reference=K8S_REF,
+        action_equals="k8s:create pods/exec",
+    ),
+    Technique(
+        "k8s-nodes-proxy",
+        "Reach the kubelet API through nodes/proxy",
+        EdgeVerb.CAN_RUN_AS,
+        "exec into any pod on a node through the kubelet, bypassing pod RBAC",
+        reference=K8S_REF,
+        action_equals="k8s:get nodes/proxy",
+    ),
+    Technique(
+        "k8s-pod-create",
+        "Create a pod that runs as a privileged service account",
+        EdgeVerb.CAN_RUN_AS,
+        "create a pod or workload that mounts a more privileged service account",
+        reference=K8S_REF,
+        action_contains="k8s:create ",
+    ),
+    Technique(
+        "k8s-sa-token-create",
+        "Mint a token for a privileged service account",
+        EdgeVerb.CAN_CREATE_CREDENTIAL,
+        "request a token for a more privileged service account (TokenRequest API)",
+        reference=K8S_REF,
+        action_equals="k8s:create serviceaccounts/token",
+    ),
+    Technique(
+        "k8s-secret-token",
+        "Read or mint a service-account token secret",
+        EdgeVerb.CAN_CREATE_CREDENTIAL,
+        "read a legacy token secret, or create one bound to a privileged service account",
+        reference=K8S_REF,
+        action_contains="secrets",
+    ),
+    Technique(
+        "k8s-impersonate",
+        "Impersonate a privileged user, group or service account",
+        EdgeVerb.CAN_ASSUME,
+        "send requests as a more privileged identity with impersonation headers",
+        reference=K8S_REF,
+        action_contains="k8s:impersonate",
+    ),
+    Technique(
+        "k8s-rbac-bind",
+        "Bind cluster-admin to yourself",
+        EdgeVerb.CAN_ATTACH_POLICY_TO,
+        "create a ClusterRoleBinding to an admin ClusterRole you may bind",
+        reference=K8S_REF,
+        action_contains="k8s:bind",
+    ),
+    Technique(
+        "k8s-rbac-escalate",
+        "Escalate a ClusterRole you hold",
+        EdgeVerb.CAN_ATTACH_POLICY_TO,
+        "add wildcard rules to a ClusterRole bound to you (the escalate verb)",
+        reference=K8S_REF,
+        action_contains="k8s:escalate",
+    ),
+    # Cross-cloud workload identity bridges (trustmesh.federate).
+    Technique(
+        "eks-irsa",
+        "Assume an IAM role with a service-account token (IRSA)",
+        EdgeVerb.CAN_ASSUME,
+        "exchange the pod's projected token for the IAM role its OIDC trust allows",
+        reference=FEDERATION_REF,
+        action_equals="sts:AssumeRoleWithWebIdentity",
+    ),
+    Technique(
+        "eks-pod-identity",
+        "Receive an IAM role through EKS Pod Identity",
+        EdgeVerb.CAN_ASSUME,
+        "run as the service account a Pod Identity association maps to an IAM role",
+        reference=FEDERATION_REF,
+        action_equals="eks-auth:AssumeRoleForPodIdentity",
+    ),
+    Technique(
+        "eks-iam-mapping",
+        "Authenticate to the cluster as a mapped IAM identity",
+        EdgeVerb.CAN_ASSUME,
+        "use an IAM identity that aws-auth or an access entry maps into the cluster",
+        reference=FEDERATION_REF,
+        action_contains="eks:",
+    ),
+    Technique(
+        "gke-workload-identity",
+        "Act as a Google service account through Workload Identity",
+        EdgeVerb.CAN_ASSUME,
+        "use the Kubernetes service account that may act as a Google service account",
+        reference=FEDERATION_REF,
+        action_equals="iam.workloadIdentityUser",
+    ),
+    Technique(
+        "aks-workload-identity",
+        "Act as an Azure identity through a federated credential",
+        EdgeVerb.CAN_ASSUME,
+        "exchange the pod's token for the Azure identity its federated credential trusts",
+        reference=FEDERATION_REF,
+        action_equals="azure:federated-credential",
     ),
 )
 

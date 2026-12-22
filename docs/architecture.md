@@ -66,7 +66,7 @@ and remediable privilege-escalation findings.
   resource-hierarchy inheritance); both detect their primary escalation vectors and
   feed the shared reachability and scoring. `trustmesh.cloud` builds the same report
   payload for Azure and GCP and runs a measured remediation by removing enabling
-  grants and re-scoring, served at `POST /clouds/{azure|gcp}/report`.
+  grants and re-scoring, served at `POST /clouds/{azure|gcp|k8s}/report`.
 - Pipeline and operations: `formats/sarif.py` emits SARIF for the `check` CI gate,
   `monitor/` detects attack-surface drift and notifies (console or webhook),
   `validate/` reconciles against AWS Access Analyzer and last-accessed data, and the

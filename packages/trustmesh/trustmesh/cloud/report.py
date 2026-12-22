@@ -1,4 +1,4 @@
-"""Score, remediate, and build a report for an Azure or GCP export.
+"""Score, remediate, and build a report for an Azure, GCP or Kubernetes export.
 
 The report payload matches ``trustmesh.reporting.build_report`` so the same
 frontend renders all three clouds. Remediation is measured: enabling grants are
@@ -18,6 +18,7 @@ from trustmesh.gcp import analyze_gcp, score_gcp
 from trustmesh.gcp.iam import PROJECT, SA_PREFIX
 from trustmesh.graph.export import to_graphology
 from trustmesh.graph.model import IdentityGraph
+from trustmesh.k8s import analyze_k8s, remove_binding, score_k8s
 from trustmesh.reach.report import scored_findings_to_dict
 from trustmesh.risk.model import ScoredPath
 from trustmesh.risk.scoring import score_severity_counts
@@ -75,6 +76,7 @@ def _remove_gcp_grant(export: dict[str, Any], policy_id: str, sid: str) -> dict[
 CLOUDS: dict[str, tuple[Scorer, GrantRemover]] = {
     "azure": (score_azure, _remove_azure_grant),
     "gcp": (score_gcp, _remove_gcp_grant),
+    "k8s": (score_k8s, remove_binding),
 }
 
 
@@ -93,6 +95,8 @@ def _dispatch(cloud: str) -> tuple[Scorer, GrantRemover]:
 def _graph_for(cloud: str, export: dict[str, Any]) -> IdentityGraph:
     if cloud == "gcp":
         return analyze_gcp(export)[1]
+    if cloud == "k8s":
+        return analyze_k8s(export)[1]
     return analyze_azure(export)[1]
 
 

@@ -109,9 +109,17 @@ What TrustMesh covers today:
   hierarchy, and the documented escalation vectors are detected (impersonate a
   service account, actAs on new compute, create a service-account key, setIamPolicy
   to self-grant Owner, update a held custom role). `trustmesh gcp <export.json>`.
-- One report for every cloud (`trustmesh.cloud`, `POST /clouds/{azure|gcp}/report`):
-  Azure and GCP exports render the same report payload the frontend uses, with a
-  measured remediation that removes the enabling grants and re-scores.
+- One report for every cloud (`trustmesh.cloud`, `POST /clouds/{azure|gcp|k8s}/report`):
+  Azure, GCP and Kubernetes exports render the same report payload the frontend
+  uses, with a measured remediation that removes the enabling grants and re-scores.
+- Kubernetes RBAC (`trustmesh.k8s`, `trustmesh k8s <export.json>`): pod and
+  workload creation, exec, nodes/proxy, token requests, token secrets,
+  impersonation, and bind or escalate on an admin ClusterRole, scoped by namespace
+  and `resourceNames`.
+- Cross-cloud federation (`trustmesh.federate`, `trustmesh analyze --federate`):
+  one graph over AWS, Kubernetes, GCP and Azure, bridged by EKS IRSA (the OIDC
+  trust evaluated per service account), Pod Identity, aws-auth and access entries,
+  GKE Workload Identity and AKS federated credentials.
 
 What is intentionally out of scope (today):
 

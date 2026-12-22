@@ -76,6 +76,8 @@ api = [
 aws = ["boto3>=1.34"]
 azure = ["azure-identity>=1.16", "azure-mgmt-authorization>=4.0"]
 gcp = ["google-cloud-resourcemanager>=1.12", "google-cloud-iam>=2.15"]
+# Live Kubernetes RBAC ingestion (trustmesh ingest k8s).
+k8s = ["kubernetes>=29"]
 # The durable job queue (TRUSTMESH_QUEUE_BACKEND=redis, `trustmesh worker`) and
 # shared rate limiting across replicas (TRUSTMESH_RATE_LIMIT_BACKEND=redis).
 redis = ["redis>=5.0"]
@@ -96,7 +98,7 @@ prod = [
 # Terminal 3D graph rendering (trustmesh graph render) and the interactive
 # terminal UI (trustmesh tui).
 tui = ["numpy>=1.26", "textual>=8.2,<9"]
-all = ["trustmesh[native,graph,api,aws,azure,gcp,redis,otel,prod,llm,tui,github]"]
+all = ["trustmesh[native,graph,api,aws,azure,gcp,k8s,redis,otel,prod,llm,tui,github]"]
 bench = ["matplotlib>=3.8"]
 # Optional: enables the LLM-assisted stakeholder report (trustmesh report --llm).
 # Without it, the report falls back to the deterministic template.
@@ -191,6 +193,7 @@ module = [
     "opentelemetry.*",
     "azure.*",
     "google.*",
+    "kubernetes.*",
 ]
 ignore_missing_imports = true
 
