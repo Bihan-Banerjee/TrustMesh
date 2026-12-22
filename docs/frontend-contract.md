@@ -17,6 +17,8 @@ query parameter selects between them.
 | --- | --- | --- |
 | Report | `GET {api}/environments/{env}/report` | `sample.json` (in `frontend/public/`) |
 | Timeline | `GET {api}/timelines/{scenario}` | `timeline.json` (in `frontend/public/`) |
+| Reach query | `GET {api}/environments/{env}/query/reach?target=`or`source=` | computed in the browser from the report graph (`src/lib/reach.ts`) |
+| Audit log | `GET {api}/audit?limit=&offset=` | none (live API only) |
 
 Selection is by URL query parameters, read in `api.ts`:
 
@@ -24,6 +26,9 @@ Selection is by URL query parameters, read in `api.ts`:
   loads the offline bundles and needs no backend.
 - `?env=<id>` sets both the environment id (for the report) and the scenario name (for
   the timeline). Defaults to `starter-org`.
+- `?sample=usage|federated` picks another offline report bundle (`usage.json`: the
+  starter org with CloudTrail usage applied; `federated.json`: EKS + IRSA). Without it,
+  `sample.json`. `scripts/regen_bundles.py` writes every bundle.
 
 Example live URL: `http://localhost:5173/?api=http://localhost:8000&env=starter-org`.
 
@@ -41,6 +46,17 @@ Every report also carries `compliance`: one entry per framework (`framework`, `t
 `notice`: `clear` means no related escalation path was found, not that a control is met.
 `{api}/environments/{id}/export?format=` downloads the findings as ocsf, asff (with
 `account_id`), csv, md, html, junit, splunk or sarif.
+
+Reports built with CloudTrail usage give every edge `usage`: `exercised` (the hop was seen
+in order), `used` (the action was seen), `unused`, or `structural` (no API call to see),
+findings a `usage` object (`label`, `exercised`, `used_edges`, `unused_edges`, `factor`),
+and the report a `usage` window summary. Federated reports give nodes `cloud` (`aws`,
+`azure`, `gcp`, `k8s`) and cross-cloud edges `bridge: true`.
+
+A reach query returns `{direction, subject, subject_label, admin, count, hits}`, each hit
+`{node_id, label, kind, admin, sensitivity, hops, conditional, via}` with `via` the route as
+`{src, dst, dst_label, verb, action, granted_by}` steps. Error responses are problem+json;
+show their `detail`.
 
 Schedules and alert integrations are plain tenant-scoped JSON: `GET|POST {api}/schedules`,
 `GET|PATCH|DELETE {api}/schedules/{id}`, `POST {api}/schedules/{id}/run`, and

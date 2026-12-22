@@ -45,6 +45,13 @@ def test_every_web_console_view_has_a_tui_screen() -> None:
     ]
     web = set(re.findall(r'id: "([a-z0-9]+)"', nav))
     assert web, "could not read the console's NAV list"
+    # The web "reach" view is the TUI's query screen. Schedules, integrations and
+    # the audit log are live-API administration screens (the CLI has `trustmesh
+    # schedule`), not views of a report, so the TUI does not mirror them.
+    aliases = {"reach": "query"}
+    api_admin = {"operations", "audit"}
+    assert api_admin <= web, "the console's API admin views were renamed"
+    web = {aliases.get(view, view) for view in web - api_admin}
     tui = {pane_id for pane_id, _, _ in SCREENS}
     assert web <= tui, f"web views without a TUI screen: {sorted(web - tui)}"
     # The policy inspector is a web component rather than a nav view.

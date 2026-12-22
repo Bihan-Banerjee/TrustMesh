@@ -8,7 +8,8 @@ import {
   useState,
 } from "react";
 import { Link, useSearchParams } from "react-router";
-import { isApiMode, loadReport } from "../api";
+import { SAMPLES, currentSample, isApiMode, loadReport } from "../api";
+import type { SampleId } from "../api";
 import type { Finding, GraphEdge, Report } from "../types";
 import { edgeSignature, shortName } from "../types";
 import { Logo } from "../components/Logo";
@@ -26,6 +27,8 @@ import { CommandPalette } from "../components/CommandPalette";
 import type { PaletteAction } from "../components/CommandPalette";
 import { CloudUpload } from "../components/CloudUpload";
 import { ApiKeyDialog, useAuthRequired } from "../components/ApiKeyDialog";
+import { CompliancePanel } from "../components/CompliancePanel";
+import { ReachQuery } from "../components/ReachQuery";
 import { currentTheme, setTheme } from "../lib/theme";
 import { exportFindingsCsv, exportFindingsJson, exportFindingsSarif } from "../lib/export";
 
@@ -37,16 +40,37 @@ const PathView3D = lazy(() =>
 const Topology3D = lazy(() =>
   import("../components/Topology3D").then((m) => ({ default: m.Topology3D })),
 );
+// Schedules and the audit log exist only with a live API: load them on demand.
+const Operations = lazy(() =>
+  import("../components/Operations").then((m) => ({ default: m.Operations })),
+);
+const AuditLog = lazy(() =>
+  import("../components/AuditLog").then((m) => ({ default: m.AuditLog })),
+);
 
-type ViewId = "explorer" | "findings" | "sensitive" | "path3d" | "remediation" | "timeline";
+type ViewId =
+  | "explorer"
+  | "findings"
+  | "sensitive"
+  | "path3d"
+  | "reach"
+  | "compliance"
+  | "remediation"
+  | "timeline"
+  | "operations"
+  | "audit";
 
 const NAV: { id: ViewId; label: string; icon: IconName }[] = [
   { id: "explorer", label: "Topology Explorer", icon: "nodes" },
   { id: "findings", label: "Findings & Flaws", icon: "shield" },
   { id: "sensitive", label: "Sensitive Access", icon: "lock" },
   { id: "path3d", label: "Attack Scenarios", icon: "target" },
+  { id: "reach", label: "Reach Queries", icon: "route" },
+  { id: "compliance", label: "Compliance", icon: "shieldCheck" },
   { id: "remediation", label: "Remediation", icon: "wrench" },
   { id: "timeline", label: "Timeline", icon: "clock" },
+  { id: "operations", label: "Schedules & Alerts", icon: "bell" },
+  { id: "audit", label: "Audit Log", icon: "activity" },
 ];
 
 /** True if any of the given text fields contains the (lowercased) query. */
@@ -148,7 +172,19 @@ function FindingsTable({
             <td className="mono" style={{ color: "var(--rose-text)" }}>
               {shortName(f.target_id)}
             </td>
-            <td className="mono faint">{f.technique_ids.join(", ") || "-"}</td>
+            <td className="mono faint">
+              {f.technique_ids.join(", ") || "-"}
+              {f.usage?.exercised && (
+                <span className="sev critical" style={{ marginLeft: 6 }} title={f.usage.label}>
+                  exercised
+                </span>
+              )}
+              {f.suppressed && (
+                <span className="faint" style={{ marginLeft: 6 }} title={f.suppressed.reason}>
+                  suppressed
+                </span>
+              )}
+            </td>
             <td className="mono">{f.confidence.toFixed(2)}</td>
           </tr>
         ))}
@@ -286,6 +322,14 @@ export function Console() {
     selectView("findings");
   };
 
+  const openSample = (id: SampleId) => {
+    const url = new URL(window.location.href);
+    if (id === "starter") url.searchParams.delete("sample");
+    else url.searchParams.set("sample", id);
+    window.history.replaceState(window.history.state, "", url);
+    load();
+  };
+
   const runExport = (fn: (r: Report) => void, label: string) => {
     if (!report) return;
     fn(report);
@@ -340,6 +384,18 @@ export function Console() {
       keywords: "refresh fetch",
       run: load,
     });
+    if (!isApiMode()) {
+      for (const [id, sample] of Object.entries(SAMPLES)) {
+        acts.push({
+          id: `sample-${id}`,
+          label: `Open sample: ${sample.label}`,
+          group: "Data",
+          icon: "layers",
+          keywords: "offline bundle demo federated kubernetes cloudtrail usage",
+          run: () => openSample(id as SampleId),
+        });
+      }
+    }
     if (isApiMode()) {
       acts.push({
         id: "api-key",
@@ -405,8 +461,25 @@ export function Console() {
 
         <div className="env-pill" title={isApiMode() ? "Connected to live API" : "Offline bundle"}>
           <span className="dot" style={isApiMode() ? undefined : { background: "var(--muted-2)", boxShadow: "none" }} />
-          {report ? shortName(report.environment_id) : "loading"}
-          <span className="faint">&middot; {isApiMode() ? "Live API" : "Offline Bundle"}</span>
+          <span className="env-name" title={report?.environment_id}>
+            {report ? shortName(report.environment_id) : "loading"}
+          </span>
+          {isApiMode() ? (
+            <span className="faint">&middot; Live API</span>
+          ) : (
+            <select
+              className="sample-select"
+              aria-label="Offline sample"
+              value={currentSample()}
+              onChange={(e) => openSample(e.target.value as SampleId)}
+            >
+              {Object.entries(SAMPLES).map(([id, s]) => (
+                <option key={id} value={id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
 
         <form className="searchbar" role="search" onSubmit={(e) => e.preventDefault()}>
@@ -567,8 +640,21 @@ export function Console() {
                   <PathView3D report={report} active={activeFinding} onSelect={setActiveFinding} />
                 </Suspense>
               )}
+              {view === "reach" && <ReachQuery report={report} />}
+              {view === "compliance" && (
+                <CompliancePanel report={report} onOpenFinding={jumpToFinding} />
+              )}
               {view === "remediation" && <Dashboard report={report} />}
               {view === "timeline" && <TimelineView />}
+              {(view === "operations" || view === "audit") && (
+                <Suspense fallback={<div className="center" role="status">Loading...</div>}>
+                  {view === "operations" ? (
+                    <Operations environmentId={report.environment_id} />
+                  ) : (
+                    <AuditLog />
+                  )}
+                </Suspense>
+              )}
             </div>
           )}
         </main>

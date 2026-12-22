@@ -125,6 +125,28 @@ the same views via the API), and light/dark themes. A Grafana dashboard over the
 Prometheus metrics ships in `infra/grafana/` and comes up with the compose stack
 (Grafana on `:3000`, Prometheus on `:9090`; see "Deploying").
 
+The console's other views:
+
+- **Reach Queries:** "who can reach X" and "what can P reach", each hit with its
+  shortest route and the statements that grant each hop. Queries can be saved per
+  browser. With a live API the server answers; offline the same walk runs over
+  the report graph in the browser.
+- **Compliance:** the CIS AWS Foundations 3.0 and NIST SP 800-53 Rev. 5 controls
+  each finding relates to, with links to the official sources. Click a related
+  finding to open it.
+- **CloudTrail usage overlay:** for a report built with `--usage`, a toggle in the
+  graph explorer colors edges as exercised, used, unused or structural.
+- **Clouds and bridges:** in a federated or multi-cloud report, nodes can be
+  colored by cloud, and IRSA, Pod Identity, aws-auth and workload-identity bridge
+  edges are highlighted.
+- **Schedules & Alerts** and **Audit Log** (live API only): create, run, pause and
+  delete scheduled scans, add and test Slack, Teams, PagerDuty, Jira and webhook
+  integrations (secrets are write-only), and page through the tenant's audit
+  trail.
+
+Offline, the sample picker in the top bar switches between three bundled
+reports: the starter org, the starter org with its CloudTrail sample applied, and
+the EKS + IRSA federated scenario (`?sample=usage` or `?sample=federated`).
 ## Install
 
 From a release (1.x releases are on GitHub; PyPI starts with 2.0):
@@ -373,7 +395,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: terraform init && terraform plan -out plan.out && terraform show -json plan.out > plan.json
-      - uses: Bihan-Banerjee/TrustMesh@v1.15.0
+      - uses: Bihan-Banerjee/TrustMesh@v1.16.0
         with:
           command: iac-terraform          # or check (environment JSON), iac-cfn
           target: plan.json

@@ -319,11 +319,16 @@ SQLite is put into WAL mode with a busy timeout so the worker threads do not col
 ### 9. The frontend
 
 `frontend/` is a React, Vite, TypeScript app. It has a marketing landing page and a
-"console" with six views (topology explorer with 2D and 3D graphs, findings,
-sensitive access, 3D attack path, remediation dashboard, and timeline). The 2D graph
-uses Sigma.js over graphology (WebGL); the 3D views use react-three-fiber. The UI
-consumes exactly the `/report` and `/timelines` payloads documented in
-`docs/frontend-contract.md`, and works fully offline from a bundled sample.
+"console" with ten views: topology explorer with 2D and 3D graphs, findings,
+sensitive access, 3D attack path, reach queries (with saved queries), compliance,
+remediation dashboard, timeline, schedules and alert integrations, and the audit log.
+The 2D graph uses Sigma.js over graphology (WebGL), colors nodes by type or cloud,
+highlights cross-cloud bridges, and has a CloudTrail usage overlay; the 3D views use
+react-three-fiber. The UI consumes the payloads documented in
+`docs/frontend-contract.md`, and works fully offline from bundled samples (the starter
+org, the starter org with CloudTrail usage, and the EKS + IRSA federated scenario).
+Vitest covers the API client and components; a Playwright smoke test and an axe
+check run every view in a real browser in CI.
 
 ---
 

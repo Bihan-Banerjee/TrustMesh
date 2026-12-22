@@ -1,4 +1,12 @@
-import type { Report, Timeline } from "./types";
+import type {
+  AuditPage,
+  Integration,
+  ReachDirection,
+  ReachResult,
+  Report,
+  Schedule,
+  Timeline,
+} from "./types";
 
 // Load data either from a running API or, by default, from the bundled offline
 // sample so the UI works with no backend. The API is chosen by, in order:
@@ -100,8 +108,29 @@ function signalAuthRequired(url: string): void {
   window.dispatchEvent(new CustomEvent(AUTH_REQUIRED_EVENT, { detail: { url } }));
 }
 
+/** The problem+json `detail` of an error response, when it has one. */
+async function errorDetail(response: Response): Promise<string | null> {
+  try {
+    const body = (await response.clone().json()) as { detail?: unknown };
+    if (typeof body.detail === "string") return body.detail;
+    if (Array.isArray(body.detail)) {
+      return body.detail
+        .map((d) => (d && typeof d === "object" && "msg" in d ? String(d.msg) : String(d)))
+        .join("; ");
+    }
+  } catch {
+    // not JSON: fall back to the status line
+  }
+  return null;
+}
+
 /** Turn a non-OK response into a clear error (and signal 401s to the UI). */
-function responseError(response: Response, what: string, url: string): Error {
+function responseError(
+  response: Response,
+  what: string,
+  url: string,
+  detail: string | null = null,
+): Error {
   if (response.status === 401) {
     signalAuthRequired(url);
     return new AuthRequiredError(
@@ -116,6 +145,7 @@ function responseError(response: Response, what: string, url: string): Error {
       `${what}: rate limited by the API (HTTP 429)${retry ? `; retry in ${retry}s` : ""}.`,
     );
   }
+  if (detail) return new Error(`${what}: ${detail} (HTTP ${response.status})`);
   return new Error(`${what} request failed (HTTP ${response.status}) from ${url}`);
 }
 
@@ -133,7 +163,11 @@ async function request<T>(
       headers: { ...(headers as Record<string, string> | undefined), ...(auth ? authHeaders() : {}) },
       signal: controller.signal,
     });
-    if (!response.ok) throw responseError(response, what, url);
+    if (!response.ok) {
+      const detail = response.status === 401 ? null : await errorDetail(response);
+      throw responseError(response, what, url, detail);
+    }
+    if (response.status === 204) return undefined as T;
     return (await response.json()) as T;
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") {
@@ -151,9 +185,24 @@ async function request<T>(
   }
 }
 
+/** The offline sample bundles, chosen with ?sample= when no API is connected. */
+export const SAMPLES = {
+  starter: { file: "sample.json", label: "Starter org (AWS)" },
+  usage: { file: "usage.json", label: "Starter org with CloudTrail usage" },
+  federated: { file: "federated.json", label: "EKS + IRSA (federated)" },
+} as const;
+
+export type SampleId = keyof typeof SAMPLES;
+
+/** The offline sample in use: ?sample=, or the starter org. */
+export function currentSample(): SampleId {
+  const wanted = params().get("sample");
+  return wanted && wanted in SAMPLES ? (wanted as SampleId) : "starter";
+}
+
 export async function loadReport(): Promise<Report> {
   const base = apiBase();
-  if (!base) return request<Report>("sample.json", "Report", { auth: false });
+  if (!base) return request<Report>(SAMPLES[currentSample()].file, "Report", { auth: false });
   const env = await resolveEnv(base);
   return request<Report>(`${base}/environments/${encodeURIComponent(env)}/report`, "Report", {
     auth: true,
@@ -184,6 +233,133 @@ export async function loadTimeline(): Promise<Timeline> {
   const scenario = currentEnv();
   if (!base) return request<Timeline>("timeline.json", "Timeline", { auth: false });
   return request<Timeline>(`${base}/timelines/${encodeURIComponent(scenario)}`, "Timeline", {
+    auth: true,
+  });
+}
+
+/** The API base, or a clear error for features that only exist with a live API. */
+function requireApi(feature: string): string {
+  const base = apiBase();
+  if (!base) {
+    throw new Error(`${feature} needs the live API. Open the console with ?api=http://localhost:8000`);
+  }
+  return base;
+}
+
+function jsonBody(method: string, body: unknown): RequestInit & { auth: boolean } {
+  return {
+    auth: true,
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  };
+}
+
+const enc = encodeURIComponent;
+
+/** Who can reach `subject`, or what it can reach, as the server computes it. */
+export async function queryReach(
+  environmentId: string,
+  direction: ReachDirection,
+  subject: string,
+): Promise<ReachResult> {
+  const base = requireApi("Reach queries");
+  const param = direction === "who-can-reach" ? "target" : "source";
+  return request<ReachResult>(
+    `${base}/environments/${enc(environmentId)}/query/reach?${param}=${enc(subject)}`,
+    "Reach query",
+    { auth: true },
+  );
+}
+
+export interface ScheduleCreate {
+  environment_id: string;
+  cron: string;
+  name?: string;
+  enabled?: boolean;
+}
+
+export async function listSchedules(): Promise<Schedule[]> {
+  const base = requireApi("Schedules");
+  const page = await request<{ schedules: Schedule[] }>(`${base}/schedules`, "Schedules", {
+    auth: true,
+  });
+  return page.schedules;
+}
+
+export async function createSchedule(body: ScheduleCreate): Promise<Schedule> {
+  const base = requireApi("Schedules");
+  return request<Schedule>(`${base}/schedules`, "Create schedule", jsonBody("POST", body));
+}
+
+export async function updateSchedule(
+  id: string,
+  patch: Partial<Pick<Schedule, "cron" | "name" | "enabled">>,
+): Promise<Schedule> {
+  const base = requireApi("Schedules");
+  return request<Schedule>(`${base}/schedules/${enc(id)}`, "Update schedule", jsonBody("PATCH", patch));
+}
+
+export async function deleteSchedule(id: string): Promise<void> {
+  const base = requireApi("Schedules");
+  await request<void>(`${base}/schedules/${enc(id)}`, "Delete schedule", {
+    auth: true,
+    method: "DELETE",
+  });
+}
+
+export async function runSchedule(id: string): Promise<Record<string, unknown>> {
+  const base = requireApi("Schedules");
+  return request<Record<string, unknown>>(`${base}/schedules/${enc(id)}/run`, "Run schedule", {
+    auth: true,
+    method: "POST",
+  });
+}
+
+export interface IntegrationCreate {
+  kind: string;
+  name: string;
+  config: Record<string, string>;
+  min_severity: string;
+  renotify_days: number;
+}
+
+export async function listIntegrations(): Promise<Integration[]> {
+  const base = requireApi("Integrations");
+  const page = await request<{ integrations: Integration[] }>(
+    `${base}/integrations`,
+    "Integrations",
+    { auth: true },
+  );
+  return page.integrations;
+}
+
+export async function createIntegration(body: IntegrationCreate): Promise<Integration> {
+  const base = requireApi("Integrations");
+  return request<Integration>(`${base}/integrations`, "Create integration", jsonBody("POST", body));
+}
+
+export async function deleteIntegration(id: string): Promise<void> {
+  const base = requireApi("Integrations");
+  await request<void>(`${base}/integrations/${enc(id)}`, "Delete integration", {
+    auth: true,
+    method: "DELETE",
+  });
+}
+
+export async function testIntegration(id: string): Promise<{ ok: boolean; error: string | null }> {
+  const base = requireApi("Integrations");
+  return request<{ ok: boolean; error: string | null }>(
+    `${base}/integrations/${enc(id)}/test`,
+    "Test integration",
+    { auth: true, method: "POST" },
+  );
+}
+
+/** One page of the caller's audit trail, newest first. */
+export async function listAudit(limit = 50, offset = 0): Promise<AuditPage> {
+  const base = requireApi("The audit log");
+  return request<AuditPage>(`${base}/audit?limit=${limit}&offset=${offset}`, "Audit log", {
     auth: true,
   });
 }

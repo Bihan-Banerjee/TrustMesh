@@ -1,12 +1,26 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Graph from "graphology";
 import forceAtlas2 from "graphology-layout-forceatlas2";
 import Sigma from "sigma";
 import { EdgeArrowProgram } from "sigma/rendering";
-import type { GraphEdge, Report } from "../types";
+import type { EdgeDisplayData, NodeDisplayData } from "sigma/types";
+import type { GraphEdge, Report, UsageStatus } from "../types";
 import { edgeSignature } from "../types";
 import { tileGraph } from "../lib/tiling";
 import { Icon } from "../lib/icons";
+import {
+  CLOUD_COLORS,
+  CLOUD_LABELS,
+  COLORS,
+  USAGE_STYLE,
+  cloudsOf,
+  edgeStyle,
+  hasBridges,
+  hasUsage,
+  nodeColor,
+  usageCounts,
+} from "../lib/graphStyle";
+import type { ColorBy } from "../lib/graphStyle";
 
 // Above this node count the 2D explorer renders a tiled, summarized view so WebGL
 // stays smooth; the escalation-relevant nodes are always kept.
@@ -20,28 +34,6 @@ interface Props {
   onSelectNode?: (nodeId: string) => void;
 }
 
-const IDENTITY = "#38bdf8";
-const ROLE = "#818cf8";
-const SERVICE = "#a855f7";
-const EXTERNAL = "#f59e0b";
-const SUMMARY = "#64748b";
-const RESOURCE = "#34d399";
-const RESOURCE_SENSITIVE = "#f43f5e";
-const MUTED_EDGE = "rgba(71, 85, 105, 0.55)";
-const HIGHLIGHT_EDGE = "#fb923c";
-const EMPHASIS_EDGE = "#f43f5e";
-
-function nodeColor(kind: string, type?: string, sensitivity?: string): string {
-  if (kind === "summary") return SUMMARY;
-  if (kind === "resource") {
-    return sensitivity && sensitivity !== "none" ? RESOURCE_SENSITIVE : RESOURCE;
-  }
-  if (type === "external") return EXTERNAL;
-  if (type === "role") return ROLE;
-  if (type === "service" || type === "federated") return SERVICE;
-  return IDENTITY;
-}
-
 function nodesInSignatures(sigs: Set<string>): Set<string> {
   const out = new Set<string>();
   sigs.forEach((s) => {
@@ -51,6 +43,8 @@ function nodesInSignatures(sigs: Set<string>): Set<string> {
   });
   return out;
 }
+
+const USAGE_ORDER: UsageStatus[] = ["exercised", "used", "unused", "structural"];
 
 export function GraphExplorer({
   report,
@@ -68,6 +62,23 @@ export function GraphExplorer({
   const emphasizedNodes = useMemo(() => nodesInSignatures(emphasized), [emphasized]);
   const emphasizedNodesRef = useRef(emphasizedNodes);
   emphasizedNodesRef.current = emphasizedNodes;
+
+  const clouds = useMemo(() => cloudsOf(report.graph), [report]);
+  const multiCloud = clouds.length > 1;
+  const usageAvailable = useMemo(() => hasUsage(report.graph), [report]);
+  const bridges = useMemo(() => hasBridges(report.graph), [report]);
+  const counts = useMemo(() => usageCounts(report.graph), [report]);
+
+  const [colorBy, setColorBy] = useState<ColorBy>(multiCloud ? "cloud" : "type");
+  const [usageOverlay, setUsageOverlay] = useState(false);
+  useEffect(() => setColorBy(multiCloud ? "cloud" : "type"), [multiCloud]);
+  useEffect(() => {
+    if (!usageAvailable) setUsageOverlay(false);
+  }, [usageAvailable]);
+  const colorByRef = useRef(colorBy);
+  colorByRef.current = colorBy;
+  const usageRef = useRef(usageOverlay);
+  usageRef.current = usageOverlay;
 
   // Tile large graphs to a budget, keeping the escalation-relevant nodes.
   const view = useMemo(() => {
@@ -88,22 +99,26 @@ export function GraphExplorer({
     const graph = new Graph({ multi: true, type: "directed" });
     view.graph.nodes.forEach((n) => {
       const a = n.attributes;
-      const isResource = a.kind === "resource";
       graph.addNode(n.key, {
         label: a.label,
         x: Math.random(),
         y: Math.random(),
-        size: isResource ? 9 : 7,
-        color: nodeColor(a.kind, a.type, a.sensitivity),
-        baseColor: nodeColor(a.kind, a.type, a.sensitivity),
+        size: a.kind === "resource" ? 9 : 7,
+        color: nodeColor(a),
         kind: a.kind,
+        nodeType: a.type,
+        sensitivity: a.sensitivity,
+        cloud: a.cloud,
       });
     });
     view.graph.edges.forEach((e) => {
+      const style = edgeStyle(e.attributes, false);
       graph.addDirectedEdgeWithKey(e.key, e.source, e.target, {
-        size: 1.5,
-        color: MUTED_EDGE,
+        size: style.size,
+        color: style.color,
         sig: edgeSignature(e),
+        bridge: e.attributes.bridge === true,
+        usage: e.attributes.usage,
       });
     });
 
@@ -131,14 +146,21 @@ export function GraphExplorer({
     sigmaRef.current = renderer;
 
     renderer.setSetting("edgeReducer", (edge, data) => {
-      const sig = graph.getEdgeAttribute(edge, "sig") as string;
-      const res = { ...data };
+      const attrs = graph.getEdgeAttributes(edge);
+      const sig = attrs.sig as string;
+      const base = edgeStyle(
+        { bridge: attrs.bridge as boolean, usage: attrs.usage as UsageStatus | undefined },
+        usageRef.current,
+      );
+      const res: Partial<EdgeDisplayData> = { ...data, color: base.color, size: base.size };
       if (emphasizedRef.current.has(sig)) {
-        res.color = EMPHASIS_EDGE;
+        // The selected path keeps its usage color under the overlay, so the
+        // overlay stays readable; it is drawn thicker and on top either way.
+        if (!usageRef.current || !attrs.usage) res.color = COLORS.emphasisEdge;
         res.size = 4.5;
         res.zIndex = 2;
-      } else if (highlighted.has(sig)) {
-        res.color = HIGHLIGHT_EDGE;
+      } else if (!usageRef.current && highlighted.has(sig)) {
+        res.color = COLORS.highlightEdge;
         res.size = 2.6;
         res.zIndex = 1;
       }
@@ -146,7 +168,19 @@ export function GraphExplorer({
     });
 
     renderer.setSetting("nodeReducer", (node, data) => {
-      const res = { ...data };
+      const attrs = graph.getNodeAttributes(node);
+      const res: Partial<NodeDisplayData> = {
+        ...data,
+        color: nodeColor(
+          {
+            kind: attrs.kind as string,
+            type: attrs.nodeType as string | undefined,
+            sensitivity: attrs.sensitivity as string | undefined,
+            cloud: attrs.cloud as string | undefined,
+          },
+          colorByRef.current,
+        ),
+      };
       if (emphasizedNodesRef.current.has(node)) {
         res.size = (data.size as number) * 1.5;
         res.highlighted = true;
@@ -173,7 +207,7 @@ export function GraphExplorer({
 
   useEffect(() => {
     sigmaRef.current?.refresh();
-  }, [emphasized]);
+  }, [emphasized, colorBy, usageOverlay]);
 
   const zoom = (dir: "in" | "out" | "reset") => {
     const cam = sigmaRef.current?.getCamera();
@@ -193,7 +227,7 @@ export function GraphExplorer({
         {view.tiled && (
           <span
             className="badge"
-            style={{ color: SUMMARY, borderColor: "rgba(100,116,139,.4)" }}
+            style={{ color: COLORS.summary, borderColor: "rgba(100,116,139,.4)" }}
             title={`Summarized view of ${view.total} nodes`}
           >
             <Icon name="layers" /> tiled from {view.total}
@@ -202,6 +236,32 @@ export function GraphExplorer({
         <span className="badge" style={{ color: "#fb7185", borderColor: "rgba(244,63,94,.3)" }}>
           <span className="sev-dot" /> attack chains: on
         </span>
+        {clouds.length > 0 && (
+          <div className="segmented" role="group" aria-label="Color nodes by">
+            {(["type", "cloud"] as ColorBy[]).map((c) => (
+              <button
+                key={c}
+                type="button"
+                className={`seg${colorBy === c ? " active" : ""}`}
+                aria-pressed={colorBy === c}
+                onClick={() => setColorBy(c)}
+              >
+                {c === "type" ? "by type" : "by cloud"}
+              </button>
+            ))}
+          </div>
+        )}
+        {usageAvailable && (
+          <button
+            type="button"
+            className={`seg${usageOverlay ? " active" : ""}`}
+            aria-pressed={usageOverlay}
+            title="Color edges by how CloudTrail saw them used"
+            onClick={() => setUsageOverlay((v) => !v)}
+          >
+            <Icon name="activity" /> usage overlay
+          </button>
+        )}
         <div style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
           <button className="iconbtn" aria-label="Zoom in" title="Zoom in" onClick={() => zoom("in")}>
             <Icon name="zoomIn" />
@@ -215,28 +275,59 @@ export function GraphExplorer({
         </div>
       </div>
       <div ref={containerRef} className="sigma-container" />
-      <div className="legend">
+      <div className="legend" aria-label="Graph legend">
+        {colorBy === "cloud" ? (
+          clouds.map((c) => (
+            <div className="row" key={c}>
+              <span className="swatch" style={{ background: CLOUD_COLORS[c] ?? COLORS.identity }} />{" "}
+              {CLOUD_LABELS[c] ?? c}
+            </div>
+          ))
+        ) : (
+          <>
+            <div className="row">
+              <span className="swatch" style={{ background: COLORS.identity }} /> identity / user
+            </div>
+            <div className="row">
+              <span className="swatch" style={{ background: COLORS.role }} /> role / group
+            </div>
+            {clouds.includes("k8s") && (
+              <div className="row">
+                <span className="swatch" style={{ background: COLORS.service }} /> service account
+              </div>
+            )}
+            <div className="row">
+              <span className="swatch" style={{ background: COLORS.external }} /> external principal
+            </div>
+          </>
+        )}
         <div className="row">
-          <span className="swatch" style={{ background: IDENTITY }} /> identity / user
+          <span className="swatch" style={{ background: COLORS.resourceSensitive }} /> sensitive
+          resource
         </div>
+        {usageOverlay ? (
+          USAGE_ORDER.filter((s) => counts[s] > 0).map((s) => (
+            <div className="row" key={s}>
+              <span className="swatch" style={{ background: USAGE_STYLE[s].color }} />{" "}
+              {USAGE_STYLE[s].label} ({counts[s]})
+            </div>
+          ))
+        ) : (
+          <div className="row">
+            <span className="swatch" style={{ background: COLORS.highlightEdge }} /> escalation edge
+          </div>
+        )}
+        {bridges && (
+          <div className="row">
+            <span className="swatch" style={{ background: COLORS.bridgeEdge }} /> cross-cloud bridge
+          </div>
+        )}
         <div className="row">
-          <span className="swatch" style={{ background: ROLE }} /> IAM role
-        </div>
-        <div className="row">
-          <span className="swatch" style={{ background: EXTERNAL }} /> external principal
-        </div>
-        <div className="row">
-          <span className="swatch" style={{ background: RESOURCE_SENSITIVE }} /> sensitive resource
-        </div>
-        <div className="row">
-          <span className="swatch" style={{ background: HIGHLIGHT_EDGE }} /> escalation edge
-        </div>
-        <div className="row">
-          <span className="swatch" style={{ background: EMPHASIS_EDGE }} /> selected path
+          <span className="swatch" style={{ background: COLORS.emphasisEdge }} /> selected path
         </div>
         {view.tiled && (
           <div className="row">
-            <span className="swatch" style={{ background: SUMMARY }} /> summarized cluster
+            <span className="swatch" style={{ background: COLORS.summary }} /> summarized cluster
           </div>
         )}
       </div>

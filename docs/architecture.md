@@ -59,7 +59,9 @@ and remediable privilege-escalation findings.
   packages a plan as a PR body, diff, and patch.
 - Scale: `graph/tiling.py` returns a bounded, summarized subgraph (around a focus
   node or the escalation-relevant core) so the UI never loads the whole graph; the
-  frontend mirrors it.
+  frontend mirrors it. The frontend's offline reach walk (`frontend/src/lib/reach.ts`)
+  mirrors `reach/query.py`, so reach queries give the same answers with or without
+  the API.
 - Multi-cloud: `trustmesh.azure` evaluates Azure RBAC with its own semantics
   (NotActions subtraction, scope inheritance) and `trustmesh.gcp` evaluates GCP Cloud
   IAM (role-to-permission expansion over a curated catalog plus custom roles, and

@@ -1,0 +1,634 @@
+{
+  "environment_id": "federated-eks-irsa-escalation",
+  "name": "Federated: EKS platform account (federated scenario, AWS side)",
+  "cloud": "federated",
+  "sources": [
+    "aws",
+    "k8s"
+  ],
+  "graph": {
+    "nodes": [
+      {
+        "key": "arn:aws:iam::444455556666:role/eks-app-deployer",
+        "attributes": {
+          "label": "eks-app-deployer",
+          "kind": "identity",
+          "type": "role",
+          "account": "444455556666",
+          "externally_assumable": "false",
+          "cloud": "aws"
+        }
+      },
+      {
+        "key": "arn:aws:iam::444455556666:role/metrics-reader",
+        "attributes": {
+          "label": "metrics-reader",
+          "kind": "identity",
+          "type": "role",
+          "account": "444455556666",
+          "externally_assumable": "false",
+          "cloud": "aws"
+        }
+      },
+      {
+        "key": "arn:aws:iam::444455556666:role/platform-admin",
+        "attributes": {
+          "label": "platform-admin",
+          "kind": "identity",
+          "type": "role",
+          "account": "444455556666",
+          "externally_assumable": "false",
+          "cloud": "aws"
+        }
+      },
+      {
+        "key": "arn:aws:iam::444455556666:role/ci-runner",
+        "attributes": {
+          "label": "ci-runner",
+          "kind": "identity",
+          "type": "role",
+          "account": "444455556666",
+          "externally_assumable": "false",
+          "cloud": "aws"
+        }
+      },
+      {
+        "key": "arn:aws:iam::444455556666:user/build-bot",
+        "attributes": {
+          "label": "build-bot",
+          "kind": "identity",
+          "type": "user",
+          "account": "444455556666",
+          "externally_assumable": "false",
+          "cloud": "aws"
+        }
+      },
+      {
+        "key": "k8s:platform-eks:group:system:masters",
+        "attributes": {
+          "label": "system:masters",
+          "kind": "identity",
+          "type": "group",
+          "account": "platform-eks",
+          "cloud": "k8s"
+        }
+      },
+      {
+        "key": "k8s:platform-eks:serviceaccount:apps/default",
+        "attributes": {
+          "label": "apps/default",
+          "kind": "identity",
+          "type": "serviceaccount",
+          "account": "platform-eks",
+          "cloud": "k8s",
+          "namespace": "apps"
+        }
+      },
+      {
+        "key": "k8s:platform-eks:serviceaccount:apps/deployer",
+        "attributes": {
+          "label": "apps/deployer",
+          "kind": "identity",
+          "type": "serviceaccount",
+          "account": "platform-eks",
+          "cloud": "k8s",
+          "namespace": "apps"
+        }
+      },
+      {
+        "key": "k8s:platform-eks:serviceaccount:monitoring/metrics",
+        "attributes": {
+          "label": "monitoring/metrics",
+          "kind": "identity",
+          "type": "serviceaccount",
+          "account": "platform-eks",
+          "cloud": "k8s",
+          "namespace": "monitoring"
+        }
+      },
+      {
+        "key": "k8s:platform-eks:user:ci-runner",
+        "attributes": {
+          "label": "ci-runner",
+          "kind": "identity",
+          "type": "user",
+          "account": "platform-eks",
+          "cloud": "k8s"
+        }
+      },
+      {
+        "key": "k8s:platform-eks:user:dev@example.com",
+        "attributes": {
+          "label": "dev@example.com",
+          "kind": "identity",
+          "type": "user",
+          "account": "platform-eks",
+          "cloud": "k8s"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "key": "e0",
+        "source": "arn:aws:iam::444455556666:role/eks-app-deployer",
+        "target": "arn:aws:iam::444455556666:role/platform-admin",
+        "attributes": {
+          "verb": "can-assume",
+          "action": "sts:AssumeRole",
+          "confidence": "proven",
+          "cross_account": false,
+          "granted_by": [
+            {
+              "policy_id": "arn:aws:iam::444455556666:role/platform-admin::trust",
+              "sid": "AllowDeployer",
+              "kind": "trust"
+            }
+          ],
+          "gating_conditions": [],
+          "bridge": false
+        }
+      },
+      {
+        "key": "e1",
+        "source": "arn:aws:iam::444455556666:user/build-bot",
+        "target": "arn:aws:iam::444455556666:role/ci-runner",
+        "attributes": {
+          "verb": "can-assume",
+          "action": "sts:AssumeRole",
+          "confidence": "proven",
+          "cross_account": false,
+          "granted_by": [
+            {
+              "policy_id": "arn:aws:iam::444455556666:role/ci-runner::trust",
+              "sid": "AllowBuildBot",
+              "kind": "trust"
+            }
+          ],
+          "gating_conditions": [],
+          "bridge": false
+        }
+      },
+      {
+        "key": "e2",
+        "source": "k8s:platform-eks:user:dev@example.com",
+        "target": "k8s:platform-eks:serviceaccount:apps/default",
+        "attributes": {
+          "verb": "can-run-as",
+          "action": "k8s:create pods",
+          "confidence": "proven",
+          "cross_account": false,
+          "granted_by": [
+            {
+              "policy_id": "rolebinding/apps/dev-pod-manager",
+              "sid": "role/pod-manager#rule0",
+              "kind": "k8s-rbac"
+            }
+          ],
+          "gating_conditions": [],
+          "bridge": false
+        }
+      },
+      {
+        "key": "e3",
+        "source": "k8s:platform-eks:user:dev@example.com",
+        "target": "k8s:platform-eks:serviceaccount:apps/deployer",
+        "attributes": {
+          "verb": "can-run-as",
+          "action": "k8s:create pods",
+          "confidence": "proven",
+          "cross_account": false,
+          "granted_by": [
+            {
+              "policy_id": "rolebinding/apps/dev-pod-manager",
+              "sid": "role/pod-manager#rule0",
+              "kind": "k8s-rbac"
+            }
+          ],
+          "gating_conditions": [],
+          "bridge": false
+        }
+      },
+      {
+        "key": "e4",
+        "source": "k8s:platform-eks:serviceaccount:apps/deployer",
+        "target": "arn:aws:iam::444455556666:role/eks-app-deployer",
+        "attributes": {
+          "verb": "can-assume",
+          "action": "sts:AssumeRoleWithWebIdentity",
+          "confidence": "proven",
+          "cross_account": false,
+          "granted_by": [
+            {
+              "policy_id": "arn:aws:iam::444455556666:role/eks-app-deployer::trust",
+              "sid": "IrsaDeployer",
+              "kind": "trust"
+            }
+          ],
+          "gating_conditions": [],
+          "bridge": true
+        }
+      },
+      {
+        "key": "e5",
+        "source": "k8s:platform-eks:serviceaccount:monitoring/metrics",
+        "target": "arn:aws:iam::444455556666:role/metrics-reader",
+        "attributes": {
+          "verb": "can-assume",
+          "action": "sts:AssumeRoleWithWebIdentity",
+          "confidence": "proven",
+          "cross_account": false,
+          "granted_by": [
+            {
+              "policy_id": "arn:aws:iam::444455556666:role/metrics-reader::trust",
+              "sid": "IrsaMetrics",
+              "kind": "trust"
+            }
+          ],
+          "gating_conditions": [],
+          "bridge": true
+        }
+      },
+      {
+        "key": "e6",
+        "source": "arn:aws:iam::444455556666:role/ci-runner",
+        "target": "k8s:platform-eks:user:ci-runner",
+        "attributes": {
+          "verb": "can-assume",
+          "action": "eks:map-iam-identity",
+          "confidence": "proven",
+          "cross_account": false,
+          "granted_by": [
+            {
+              "policy_id": "k8s:platform-eks:aws-auth",
+              "sid": "arn:aws:iam::444455556666:role/ci-runner",
+              "kind": "k8s-rbac"
+            }
+          ],
+          "gating_conditions": [],
+          "bridge": true
+        }
+      }
+    ]
+  },
+  "statements": {},
+  "findings": [
+    {
+      "id": "tm-4c45a3d7c1",
+      "fingerprint": "c8a81668acdf8a10f93efb6f1229b5da",
+      "risk_score": 90.0,
+      "severity": "critical",
+      "confidence": 1.0,
+      "source_id": "arn:aws:iam::444455556666:role/ci-runner",
+      "target_id": "k8s:platform-eks:user:ci-runner",
+      "kind": "reach-admin",
+      "length": 1,
+      "technique_ids": [
+        "eks-iam-mapping"
+      ],
+      "signature": [
+        "arn:aws:iam::444455556666:role/ci-runner|can-assume|k8s:platform-eks:user:ci-runner|eks:map-iam-identity"
+      ],
+      "components": {
+        "blast_radius": 1.0,
+        "target_sensitivity": 1.0,
+        "ease": 1.0,
+        "exposure": 0.5,
+        "reachable_resource_count": 0,
+        "max_sensitivity": "none"
+      },
+      "preconditions": [],
+      "narrative": "ci-runner (role) can escalate to administrative access in 1 step. Step 1: authenticate to the cluster as ci-runner, allowed by the aws-auth ConfigMap or an access entry. Result: full administrative access via ci-runner.",
+      "crosses_boundary": true
+    },
+    {
+      "id": "tm-0b89efe3d2",
+      "fingerprint": "4c6b280e2182385067e19dc333ae0805",
+      "risk_score": 90.0,
+      "severity": "critical",
+      "confidence": 1.0,
+      "source_id": "arn:aws:iam::444455556666:role/eks-app-deployer",
+      "target_id": "arn:aws:iam::444455556666:role/platform-admin",
+      "kind": "reach-admin",
+      "length": 1,
+      "technique_ids": [
+        "sts-assume-role"
+      ],
+      "signature": [
+        "arn:aws:iam::444455556666:role/eks-app-deployer|can-assume|arn:aws:iam::444455556666:role/platform-admin|sts:AssumeRole"
+      ],
+      "components": {
+        "blast_radius": 1.0,
+        "target_sensitivity": 1.0,
+        "ease": 1.0,
+        "exposure": 0.5,
+        "reachable_resource_count": 0,
+        "max_sensitivity": "none"
+      },
+      "preconditions": [],
+      "narrative": "eks-app-deployer (role) can escalate to administrative access in 1 step. Step 1: assume role platform-admin, allowed by statement Sid AllowDeployer. Result: full administrative access via platform-admin over account 444455556666.",
+      "crosses_boundary": false
+    },
+    {
+      "id": "tm-d8791e5b85",
+      "fingerprint": "b211022944d4f1757fb0ed569601efaf",
+      "risk_score": 83.3,
+      "severity": "critical",
+      "confidence": 1.0,
+      "source_id": "arn:aws:iam::444455556666:user/build-bot",
+      "target_id": "k8s:platform-eks:user:ci-runner",
+      "kind": "reach-admin",
+      "length": 2,
+      "technique_ids": [
+        "sts-assume-role",
+        "eks-iam-mapping"
+      ],
+      "signature": [
+        "arn:aws:iam::444455556666:user/build-bot|can-assume|arn:aws:iam::444455556666:role/ci-runner|sts:AssumeRole",
+        "arn:aws:iam::444455556666:role/ci-runner|can-assume|k8s:platform-eks:user:ci-runner|eks:map-iam-identity"
+      ],
+      "components": {
+        "blast_radius": 1.0,
+        "target_sensitivity": 1.0,
+        "ease": 0.6667,
+        "exposure": 0.5,
+        "reachable_resource_count": 0,
+        "max_sensitivity": "none"
+      },
+      "preconditions": [],
+      "narrative": "build-bot (user) can escalate to administrative access in 2 steps. Step 1: assume role ci-runner, allowed by statement Sid AllowBuildBot. Step 2: authenticate to the cluster as ci-runner, allowed by the aws-auth ConfigMap or an access entry. Result: full administrative access via ci-runner.",
+      "crosses_boundary": true
+    },
+    {
+      "id": "tm-bf9e112f5d",
+      "fingerprint": "49dc4ff7b8d21edddb325668fc6bcb54",
+      "risk_score": 83.3,
+      "severity": "critical",
+      "confidence": 1.0,
+      "source_id": "k8s:platform-eks:serviceaccount:apps/deployer",
+      "target_id": "arn:aws:iam::444455556666:role/platform-admin",
+      "kind": "reach-admin",
+      "length": 2,
+      "technique_ids": [
+        "eks-irsa",
+        "sts-assume-role"
+      ],
+      "signature": [
+        "k8s:platform-eks:serviceaccount:apps/deployer|can-assume|arn:aws:iam::444455556666:role/eks-app-deployer|sts:AssumeRoleWithWebIdentity",
+        "arn:aws:iam::444455556666:role/eks-app-deployer|can-assume|arn:aws:iam::444455556666:role/platform-admin|sts:AssumeRole"
+      ],
+      "components": {
+        "blast_radius": 1.0,
+        "target_sensitivity": 1.0,
+        "ease": 0.6667,
+        "exposure": 0.5,
+        "reachable_resource_count": 0,
+        "max_sensitivity": "none"
+      },
+      "preconditions": [],
+      "narrative": "apps/deployer (service) can escalate to administrative access in 2 steps. Step 1: exchange the service-account token for role eks-app-deployer (EKS IRSA), allowed by statement Sid IrsaDeployer. Step 2: assume role platform-admin, allowed by statement Sid AllowDeployer. Result: full administrative access via platform-admin over account 444455556666.",
+      "crosses_boundary": true
+    },
+    {
+      "id": "tm-12141c6e6f",
+      "fingerprint": "99c145ee57f0a8b0da6bac510e204827",
+      "risk_score": 80.0,
+      "severity": "critical",
+      "confidence": 1.0,
+      "source_id": "k8s:platform-eks:user:dev@example.com",
+      "target_id": "arn:aws:iam::444455556666:role/platform-admin",
+      "kind": "reach-admin",
+      "length": 3,
+      "technique_ids": [
+        "k8s-pod-create",
+        "eks-irsa",
+        "sts-assume-role"
+      ],
+      "signature": [
+        "k8s:platform-eks:user:dev@example.com|can-run-as|k8s:platform-eks:serviceaccount:apps/deployer|k8s:create pods",
+        "k8s:platform-eks:serviceaccount:apps/deployer|can-assume|arn:aws:iam::444455556666:role/eks-app-deployer|sts:AssumeRoleWithWebIdentity",
+        "arn:aws:iam::444455556666:role/eks-app-deployer|can-assume|arn:aws:iam::444455556666:role/platform-admin|sts:AssumeRole"
+      ],
+      "components": {
+        "blast_radius": 1.0,
+        "target_sensitivity": 1.0,
+        "ease": 0.5,
+        "exposure": 0.5,
+        "reachable_resource_count": 0,
+        "max_sensitivity": "none"
+      },
+      "preconditions": [],
+      "narrative": "dev@example.com (user) can escalate to administrative access in 3 steps. Step 1: create pods that run as service account apps/deployer, allowed by rolebinding/apps/dev-pod-manager granting role/pod-manager rule0. Step 2: exchange the service-account token for role eks-app-deployer (EKS IRSA), allowed by statement Sid IrsaDeployer. Step 3: assume role platform-admin, allowed by statement Sid AllowDeployer. Result: full administrative access via platform-admin over account 444455556666.",
+      "crosses_boundary": true
+    }
+  ],
+  "severity_counts": {
+    "critical": 5,
+    "high": 0,
+    "medium": 0,
+    "low": 0
+  },
+  "sensitive_access": [],
+  "bridges": {
+    "iam-mapping": 1,
+    "irsa": 2
+  },
+  "remediation": {
+    "initial_paths": 5,
+    "final_paths": 5,
+    "reduction_pct": 0.0,
+    "edits": [
+      {
+        "op": "review-bridge",
+        "policy_id": "arn:aws:iam::444455556666:role/eks-app-deployer::trust",
+        "sid": "IrsaDeployer"
+      },
+      {
+        "op": "review-bridge",
+        "policy_id": "k8s:platform-eks:aws-auth",
+        "sid": "arn:aws:iam::444455556666:role/ci-runner"
+      }
+    ],
+    "steps": []
+  },
+  "compliance": [
+    {
+      "framework": "cis-aws-3.0",
+      "title": "CIS Amazon Web Services Foundations Benchmark",
+      "version": "3.0.0",
+      "source": "https://www.cisecurity.org/benchmark/amazon_web_services",
+      "notice": "Control identifiers refer to the CIS benchmark; the short titles are TrustMesh's own paraphrases. Read the benchmark at the source for the official recommendations. A control listed as clear only means TrustMesh found no escalation path related to it, not that the control is met.",
+      "controls": 3,
+      "environment_id": "federated-eks-irsa-escalation",
+      "findings_in_scope": 3,
+      "controls_with_findings": 1,
+      "controls_clear": 2,
+      "results": [
+        {
+          "id": "1.15",
+          "title": "Give users permissions through groups rather than directly",
+          "status": "clear",
+          "finding_ids": [],
+          "open": 0,
+          "suppressed": 0,
+          "max_severity": null
+        },
+        {
+          "id": "1.16",
+          "title": "Do not attach full administrative (*:*) policies where they are not needed",
+          "status": "findings",
+          "finding_ids": [
+            "tm-0b89efe3d2",
+            "tm-bf9e112f5d",
+            "tm-12141c6e6f"
+          ],
+          "open": 3,
+          "suppressed": 0,
+          "max_severity": "critical"
+        },
+        {
+          "id": "1.20",
+          "title": "Turn on IAM Access Analyzer to surface access from outside the account",
+          "status": "clear",
+          "finding_ids": [],
+          "open": 0,
+          "suppressed": 0,
+          "max_severity": null
+        }
+      ]
+    },
+    {
+      "framework": "nist-800-53-r5",
+      "title": "NIST SP 800-53 Security and Privacy Controls",
+      "version": "Revision 5",
+      "source": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final",
+      "notice": "Control identifiers refer to NIST SP 800-53 Rev. 5; the short titles are TrustMesh's own summaries. Read the publication at the source for the control text. A control listed as clear only means TrustMesh found no escalation path related to it, not that the control is implemented.",
+      "controls": 10,
+      "environment_id": "federated-eks-irsa-escalation",
+      "findings_in_scope": 5,
+      "controls_with_findings": 6,
+      "controls_clear": 4,
+      "results": [
+        {
+          "id": "AC-2",
+          "title": "Account management: control who can create credentials for other accounts",
+          "status": "clear",
+          "finding_ids": [],
+          "open": 0,
+          "suppressed": 0,
+          "max_severity": null
+        },
+        {
+          "id": "AC-3",
+          "title": "Access enforcement: identities act only within the access they were given",
+          "status": "findings",
+          "finding_ids": [
+            "tm-0b89efe3d2",
+            "tm-d8791e5b85",
+            "tm-bf9e112f5d",
+            "tm-12141c6e6f"
+          ],
+          "open": 4,
+          "suppressed": 0,
+          "max_severity": "critical"
+        },
+        {
+          "id": "AC-5",
+          "title": "Separation of duties: deploying workloads should not confer their privileges",
+          "status": "findings",
+          "finding_ids": [
+            "tm-12141c6e6f"
+          ],
+          "open": 1,
+          "suppressed": 0,
+          "max_severity": "critical"
+        },
+        {
+          "id": "AC-6",
+          "title": "Least privilege: grant only the access each identity needs",
+          "status": "findings",
+          "finding_ids": [
+            "tm-4c45a3d7c1",
+            "tm-0b89efe3d2",
+            "tm-d8791e5b85",
+            "tm-bf9e112f5d",
+            "tm-12141c6e6f"
+          ],
+          "open": 5,
+          "suppressed": 0,
+          "max_severity": "critical"
+        },
+        {
+          "id": "AC-6(5)",
+          "title": "Privileged accounts: keep administrative access to the identities meant to hold it",
+          "status": "findings",
+          "finding_ids": [
+            "tm-4c45a3d7c1",
+            "tm-0b89efe3d2",
+            "tm-d8791e5b85",
+            "tm-bf9e112f5d",
+            "tm-12141c6e6f"
+          ],
+          "open": 5,
+          "suppressed": 0,
+          "max_severity": "critical"
+        },
+        {
+          "id": "AC-6(10)",
+          "title": "Non-privileged identities cannot carry out privileged functions",
+          "status": "findings",
+          "finding_ids": [
+            "tm-4c45a3d7c1",
+            "tm-0b89efe3d2",
+            "tm-d8791e5b85",
+            "tm-bf9e112f5d",
+            "tm-12141c6e6f"
+          ],
+          "open": 5,
+          "suppressed": 0,
+          "max_severity": "critical"
+        },
+        {
+          "id": "AC-20",
+          "title": "External systems: limit what identities outside the organization can reach",
+          "status": "clear",
+          "finding_ids": [],
+          "open": 0,
+          "suppressed": 0,
+          "max_severity": null
+        },
+        {
+          "id": "CM-5",
+          "title": "Access restrictions for change: limit who can rewrite access policy",
+          "status": "clear",
+          "finding_ids": [],
+          "open": 0,
+          "suppressed": 0,
+          "max_severity": null
+        },
+        {
+          "id": "IA-5",
+          "title": "Authenticator management: control who can mint keys, passwords and tokens",
+          "status": "clear",
+          "finding_ids": [],
+          "open": 0,
+          "suppressed": 0,
+          "max_severity": null
+        },
+        {
+          "id": "IA-9",
+          "title": "Service identification and authentication: workload identities map to the intended cloud roles",
+          "status": "findings",
+          "finding_ids": [
+            "tm-4c45a3d7c1",
+            "tm-d8791e5b85",
+            "tm-bf9e112f5d",
+            "tm-12141c6e6f"
+          ],
+          "open": 4,
+          "suppressed": 0,
+          "max_severity": "critical"
+        }
+      ]
+    }
+  ]
+}

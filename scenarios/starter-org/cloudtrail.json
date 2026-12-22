@@ -1,0 +1,134 @@
+{
+  "Records": [
+    {
+      "eventTime": "2026-12-01T09:00:00Z",
+      "eventSource": "sts.amazonaws.com",
+      "eventName": "AssumeRole",
+      "userIdentity": {
+        "type": "IAMUser",
+        "arn": "arn:aws:iam::111122223333:user/alice",
+        "accountId": "111122223333",
+        "userName": "alice"
+      },
+      "requestParameters": {
+        "roleArn": "arn:aws:iam::111122223333:role/ci-deployer",
+        "roleSessionName": "alice-1",
+        "sourceIdentity": "alice"
+      },
+      "responseElements": {
+        "assumedRoleUser": {
+          "arn": "arn:aws:sts::111122223333:assumed-role/ci-deployer/alice-1",
+          "assumedRoleId": "AROA:alice-1"
+        },
+        "sourceIdentity": "alice"
+      }
+    },
+    {
+      "eventTime": "2026-12-01T09:05:00Z",
+      "eventSource": "sts.amazonaws.com",
+      "eventName": "AssumeRole",
+      "userIdentity": {
+        "type": "AssumedRole",
+        "arn": "arn:aws:sts::111122223333:assumed-role/ci-deployer/alice-1",
+        "accountId": "111122223333",
+        "sessionContext": {
+          "sessionIssuer": {
+            "type": "Role",
+            "arn": "arn:aws:iam::111122223333:role/ci-deployer",
+            "userName": "ci-deployer"
+          },
+          "attributes": {
+            "creationDate": "2026-12-01T09:00:00Z"
+          },
+          "sourceIdentity": "alice"
+        }
+      },
+      "requestParameters": {
+        "roleArn": "arn:aws:iam::111122223333:role/admin",
+        "roleSessionName": "alice-2",
+        "sourceIdentity": "alice"
+      },
+      "responseElements": {
+        "assumedRoleUser": {
+          "arn": "arn:aws:sts::111122223333:assumed-role/admin/alice-2",
+          "assumedRoleId": "AROA:alice-2"
+        },
+        "sourceIdentity": "alice"
+      }
+    },
+    {
+      "eventTime": "2026-12-01T09:10:00Z",
+      "eventSource": "iam.amazonaws.com",
+      "eventName": "ListUsers",
+      "userIdentity": {
+        "type": "AssumedRole",
+        "arn": "arn:aws:sts::111122223333:assumed-role/admin/alice-2",
+        "accountId": "111122223333",
+        "sessionContext": {
+          "sessionIssuer": {
+            "type": "Role",
+            "arn": "arn:aws:iam::111122223333:role/admin",
+            "userName": "admin"
+          },
+          "attributes": {
+            "creationDate": "2026-12-01T09:00:00Z"
+          },
+          "sourceIdentity": "alice"
+        }
+      },
+      "requestParameters": null
+    },
+    {
+      "eventTime": "2026-12-01T09:30:00Z",
+      "eventSource": "lambda.amazonaws.com",
+      "eventName": "CreateFunction20150331",
+      "userIdentity": {
+        "type": "AssumedRole",
+        "arn": "arn:aws:sts::111122223333:assumed-role/ci-deployer/build",
+        "accountId": "111122223333",
+        "sessionContext": {
+          "sessionIssuer": {
+            "type": "Role",
+            "arn": "arn:aws:iam::111122223333:role/ci-deployer",
+            "userName": "ci-deployer"
+          },
+          "attributes": {
+            "creationDate": "2026-12-01T09:00:00Z"
+          }
+        }
+      },
+      "requestParameters": {
+        "functionName": "build",
+        "role": "arn:aws:iam::111122223333:role/build-runner"
+      }
+    },
+    {
+      "eventTime": "2026-12-01T09:40:00Z",
+      "eventSource": "iam.amazonaws.com",
+      "eventName": "AttachUserPolicy",
+      "userIdentity": {
+        "type": "IAMUser",
+        "arn": "arn:aws:iam::111122223333:user/alice",
+        "accountId": "111122223333",
+        "userName": "alice"
+      },
+      "requestParameters": {
+        "userName": "alice",
+        "policyArn": "arn:aws:iam::aws:policy/AdministratorAccess"
+      },
+      "errorCode": "AccessDenied"
+    },
+    {
+      "eventTime": "2026-12-01T09:50:00Z",
+      "eventSource": "sts.amazonaws.com",
+      "eventName": "AssumeRole",
+      "userIdentity": {
+        "type": "AWSService",
+        "invokedBy": "lambda.amazonaws.com"
+      },
+      "requestParameters": {
+        "roleArn": "arn:aws:iam::111122223333:role/ci-deployer"
+      }
+    }
+  ]
+}

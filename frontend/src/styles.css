@@ -467,7 +467,9 @@ pre,
 /* form controls */
 select,
 input[type="text"],
-input[type="search"] {
+input[type="search"],
+input[type="password"],
+input[type="number"] {
   background: var(--canvas);
   border: 1px solid var(--line-2);
   color: var(--text);
@@ -1975,4 +1977,92 @@ tr.selectable td {
 .apikey-actions .btn[disabled] {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* reach queries, compliance, schedules and audit views */
+.env-pill .env-name {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.env-pill .sample-select {
+  padding: 2px 6px;
+  font-size: 11px;
+  background: transparent;
+  max-width: 190px;
+}
+.reach-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.field input,
+.field select {
+  width: 100%;
+}
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+.saved-queries {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 0;
+}
+.saved-query {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.saved-query .chip {
+  cursor: pointer;
+  background: var(--surface-1);
+}
+.saved-query .chip:hover {
+  border-color: var(--line-3);
+}
+.reach-error,
+.ops-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+  font-size: 13px;
+}
+.reach-error {
+  color: var(--rose-text);
+}
+.ops-status {
+  color: var(--emerald);
+}
+.hop-chain {
+  font-size: 12px;
+  line-height: 1.7;
+}
+.hop-chain > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 4px;
+}
+.row-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+/* faint text on a selected row needs a little more contrast (WCAG AA 4.5:1) */
+tr.selectable.active .faint {
+  color: var(--muted);
 }

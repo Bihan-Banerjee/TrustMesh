@@ -18,6 +18,52 @@ Every pull request that changes `packages/` must add an entry under
 
 ## [Unreleased]
 
+## [1.16.0] - 2026-12-22
+
+### Added
+
+- Web console views:
+  - **Reach Queries**: who can reach a node and what a principal can reach, each
+    hit with its shortest route and the granting statements, and saved queries
+    per browser. With a live API the server answers
+    (`/environments/{id}/query/reach`); offline the same breadth-first walk runs
+    over the report graph in the browser and gives the same answers.
+  - **Compliance**: the report's CIS AWS 3.0 and NIST SP 800-53 Rev. 5 mapping,
+    with each control's related findings (click to open one) and the source link.
+  - **Schedules & Alerts** (live API): list, create, run, pause and delete
+    scheduled scans; add, test and delete Slack, Teams, PagerDuty, Jira and webhook
+    integrations. Secret fields are password inputs, cleared once stored, and
+    never shown back.
+  - **Audit Log** (live API): the tenant's audit trail, paginated and filterable.
+- Graph explorer: a CloudTrail usage overlay (exercised, used, unused and
+  structural edges) for reports built with `--usage`; color nodes by type or by
+  cloud, with Kubernetes service accounts and groups styled and cross-cloud bridge
+  edges highlighted. Findings show an "exercised" badge when CloudTrail saw the
+  whole path, and a "suppressed" marker.
+- Offline samples: `usage.json` (starter org with
+  `scenarios/starter-org/cloudtrail.json` applied) and `federated.json` (EKS +
+  IRSA), chosen with `?sample=` or the picker in the top bar.
+  `scripts/regen_bundles.py` writes every bundle, and a Python test fails when a
+  bundle is stale.
+- Tests: Vitest component tests (compliance, reach queries, schedules and
+  integrations, audit log) and unit tests for the reach walk, graph styles,
+  saved queries and the API client. A Playwright smoke test
+  (`scripts/e2e-smoke.mjs`) covers the landing page, every view, the samples, the
+  API-key dialog and the live-API screens against a mocked API. It runs in CI with
+  the axe check, which now audits every console view.
+
+### Changed
+
+- The API client reports the problem+json `detail` of an error response and
+  accepts `204 No Content`.
+- Schedules and the audit log load on demand, outside the initial bundle.
+- `PLAYWRIGHT_CHANNEL=chrome|msedge` lets the browser checks use an installed
+  browser.
+
+### Fixed
+
+- Faint text on a selected table row now meets the WCAG AA contrast ratio.
+
 ## [1.15.0] - 2026-12-22
 
 ### Added
