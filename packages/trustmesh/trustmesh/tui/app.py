@@ -19,6 +19,7 @@ from textual.widgets import Footer, Header, TabbedContent, TabPane
 
 from trustmesh.tui.canvas import GraphCanvas
 from trustmesh.tui.panes import (
+    CompliancePane,
     DashboardPane,
     ExplorerPane,
     FindingsPane,
@@ -45,7 +46,15 @@ SCREENS: list[tuple[str, str, type[Pane]]] = [
     ("timeline", "Timeline", TimelinePane),
     ("policies", "Policies", PoliciesPane),
     ("query", "Query", QueryPane),
+    ("compliance", "Compliance", CompliancePane),
 ]
+
+
+def screen_key(position: int) -> str:
+    """The number key for the 1-based `position`-th screen (the tenth is 0)."""
+
+    return str(position % 10)
+
 
 ANIMATION_FPS = 8
 
@@ -97,7 +106,9 @@ class TrustMeshApp(App[None]):
     COMMANDS = App.COMMANDS | {TrustMeshCommands}
     CSS = """
     TabPane { padding: 0 1; }
-    #findings-summary, #sensitive-summary, #remediation-summary, #explorer-status { height: auto; margin: 0 0 1 0; }
+    #findings-summary, #sensitive-summary, #remediation-summary, #explorer-status, #compliance-summary { height: auto; margin: 0 0 1 0; }
+    #compliance-table { width: 44; }
+    #compliance-detail { padding: 0 1; }
     #path-detail { width: 2fr; min-width: 40; }
     #path-canvas { width: 3fr; }
     #remediation-table, #policies-table { width: 2fr; }
@@ -106,7 +117,7 @@ class TrustMeshApp(App[None]):
     """
     BINDINGS: ClassVar[list[BindingType]] = [
         *(
-            Binding(str(i), f"show('{pane_id}')", title, show=False)
+            Binding(screen_key(i), f"show('{pane_id}')", title, show=False)
             for i, (pane_id, title, _) in enumerate(SCREENS, 1)
         ),
         Binding("slash", "search", "Search"),
@@ -140,7 +151,7 @@ class TrustMeshApp(App[None]):
         yield Header()
         with TabbedContent(initial="dashboard"):
             for i, (pane_id, title, cls) in enumerate(SCREENS, 1):
-                with TabPane(f"{i} {title}", id=pane_id):
+                with TabPane(f"{screen_key(i)} {title}", id=pane_id):
                     yield cls(id=f"{pane_id}-pane")
         yield Footer()
 

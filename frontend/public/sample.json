@@ -631,5 +631,195 @@
         "paths_eliminated": 6
       }
     ]
-  }
+  },
+  "compliance": [
+    {
+      "framework": "cis-aws-3.0",
+      "title": "CIS Amazon Web Services Foundations Benchmark",
+      "version": "3.0.0",
+      "source": "https://www.cisecurity.org/benchmark/amazon_web_services",
+      "notice": "Control identifiers refer to the CIS benchmark; the short titles are TrustMesh's own paraphrases. Read the benchmark at the source for the official recommendations. A control listed as clear only means TrustMesh found no escalation path related to it, not that the control is met.",
+      "controls": 3,
+      "environment_id": "starter-org",
+      "findings_in_scope": 6,
+      "controls_with_findings": 3,
+      "controls_clear": 0,
+      "results": [
+        {
+          "id": "1.15",
+          "title": "Give users permissions through groups rather than directly",
+          "status": "findings",
+          "finding_ids": [
+            "tm-00a431fc14"
+          ],
+          "open": 1,
+          "suppressed": 0,
+          "max_severity": "critical"
+        },
+        {
+          "id": "1.16",
+          "title": "Do not attach full administrative (*:*) policies where they are not needed",
+          "status": "findings",
+          "finding_ids": [
+            "tm-fa58b11ee9",
+            "tm-3cbebcdd71",
+            "tm-685be0fa09",
+            "tm-00a431fc14",
+            "tm-7844f5907a",
+            "tm-b92088b617"
+          ],
+          "open": 6,
+          "suppressed": 0,
+          "max_severity": "critical"
+        },
+        {
+          "id": "1.20",
+          "title": "Turn on IAM Access Analyzer to surface access from outside the account",
+          "status": "findings",
+          "finding_ids": [
+            "tm-fa58b11ee9"
+          ],
+          "open": 1,
+          "suppressed": 0,
+          "max_severity": "critical"
+        }
+      ]
+    },
+    {
+      "framework": "nist-800-53-r5",
+      "title": "NIST SP 800-53 Security and Privacy Controls",
+      "version": "Revision 5",
+      "source": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final",
+      "notice": "Control identifiers refer to NIST SP 800-53 Rev. 5; the short titles are TrustMesh's own summaries. Read the publication at the source for the control text. A control listed as clear only means TrustMesh found no escalation path related to it, not that the control is implemented.",
+      "controls": 10,
+      "environment_id": "starter-org",
+      "findings_in_scope": 6,
+      "controls_with_findings": 7,
+      "controls_clear": 3,
+      "results": [
+        {
+          "id": "AC-2",
+          "title": "Account management: control who can create credentials for other accounts",
+          "status": "clear",
+          "finding_ids": [],
+          "open": 0,
+          "suppressed": 0,
+          "max_severity": null
+        },
+        {
+          "id": "AC-3",
+          "title": "Access enforcement: identities act only within the access they were given",
+          "status": "findings",
+          "finding_ids": [
+            "tm-fa58b11ee9",
+            "tm-3cbebcdd71",
+            "tm-7844f5907a",
+            "tm-b92088b617"
+          ],
+          "open": 4,
+          "suppressed": 0,
+          "max_severity": "critical"
+        },
+        {
+          "id": "AC-5",
+          "title": "Separation of duties: deploying workloads should not confer their privileges",
+          "status": "findings",
+          "finding_ids": [
+            "tm-685be0fa09",
+            "tm-b92088b617"
+          ],
+          "open": 2,
+          "suppressed": 0,
+          "max_severity": "critical"
+        },
+        {
+          "id": "AC-6",
+          "title": "Least privilege: grant only the access each identity needs",
+          "status": "findings",
+          "finding_ids": [
+            "tm-fa58b11ee9",
+            "tm-3cbebcdd71",
+            "tm-685be0fa09",
+            "tm-00a431fc14",
+            "tm-7844f5907a",
+            "tm-b92088b617"
+          ],
+          "open": 6,
+          "suppressed": 0,
+          "max_severity": "critical"
+        },
+        {
+          "id": "AC-6(5)",
+          "title": "Privileged accounts: keep administrative access to the identities meant to hold it",
+          "status": "findings",
+          "finding_ids": [
+            "tm-fa58b11ee9",
+            "tm-3cbebcdd71",
+            "tm-685be0fa09",
+            "tm-7844f5907a",
+            "tm-b92088b617"
+          ],
+          "open": 5,
+          "suppressed": 0,
+          "max_severity": "critical"
+        },
+        {
+          "id": "AC-6(10)",
+          "title": "Non-privileged identities cannot carry out privileged functions",
+          "status": "findings",
+          "finding_ids": [
+            "tm-fa58b11ee9",
+            "tm-3cbebcdd71",
+            "tm-685be0fa09",
+            "tm-00a431fc14",
+            "tm-7844f5907a",
+            "tm-b92088b617"
+          ],
+          "open": 6,
+          "suppressed": 0,
+          "max_severity": "critical"
+        },
+        {
+          "id": "AC-20",
+          "title": "External systems: limit what identities outside the organization can reach",
+          "status": "findings",
+          "finding_ids": [
+            "tm-fa58b11ee9"
+          ],
+          "open": 1,
+          "suppressed": 0,
+          "max_severity": "critical"
+        },
+        {
+          "id": "CM-5",
+          "title": "Access restrictions for change: limit who can rewrite access policy",
+          "status": "findings",
+          "finding_ids": [
+            "tm-00a431fc14"
+          ],
+          "open": 1,
+          "suppressed": 0,
+          "max_severity": "critical"
+        },
+        {
+          "id": "IA-5",
+          "title": "Authenticator management: control who can mint keys, passwords and tokens",
+          "status": "clear",
+          "finding_ids": [],
+          "open": 0,
+          "suppressed": 0,
+          "max_severity": null
+        },
+        {
+          "id": "IA-9",
+          "title": "Service identification and authentication: workload identities map to the intended cloud roles",
+          "status": "clear",
+          "finding_ids": [],
+          "open": 0,
+          "suppressed": 0,
+          "max_severity": null
+        }
+      ]
+    }
+  ]
 }

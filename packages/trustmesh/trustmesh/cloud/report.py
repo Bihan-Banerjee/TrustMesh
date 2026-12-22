@@ -158,7 +158,7 @@ def build_cloud_report(cloud: str, export: dict[str, Any]) -> dict[str, Any]:
     result, scored = score_cloud(cloud, export)
     graph = _graph_for(cloud, export)
     findings = scored_findings_to_dict(result.environment_id, scored)["findings"]
-    return {
+    report: dict[str, Any] = {
         "environment_id": result.environment_id,
         "name": result.environment_id,
         "cloud": cloud,
@@ -177,3 +177,6 @@ def build_cloud_report(cloud: str, export: dict[str, Any]) -> dict[str, Any]:
         ],
         "remediation": _remediate(cloud, export, scored),
     }
+    from trustmesh.compliance import with_compliance
+
+    return with_compliance(report)

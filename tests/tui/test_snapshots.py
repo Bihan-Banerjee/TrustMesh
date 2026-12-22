@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from tests.tui.conftest import STARTER
-from trustmesh.tui.app import SCREENS, TrustMeshApp
+from trustmesh.tui.app import SCREENS, TrustMeshApp, screen_key
 from trustmesh.tui.source import FileSource
 from trustmesh.views import build_view
 
@@ -20,7 +20,7 @@ pytest.importorskip("pytest_textual_snapshot")
 
 
 @pytest.mark.parametrize(
-    ("key", "pane_id"), [(str(i), s[0]) for i, s in enumerate(SCREENS, 1)]
+    ("key", "pane_id"), [(screen_key(i), s[0]) for i, s in enumerate(SCREENS, 1)]
 )
 def test_view_snapshot(snap_compare: Any, key: str, pane_id: str, tmp_path: Path) -> None:
     source = FileSource(STARTER)

@@ -1,0 +1,31 @@
+{
+  "framework": "cis-aws-3.0",
+  "title": "CIS Amazon Web Services Foundations Benchmark",
+  "version": "3.0.0",
+  "source": "https://www.cisecurity.org/benchmark/amazon_web_services",
+  "notice": "Control identifiers refer to the CIS benchmark; the short titles are TrustMesh's own paraphrases. Read the benchmark at the source for the official recommendations. A control listed as clear only means TrustMesh found no escalation path related to it, not that the control is met.",
+  "clouds": ["aws"],
+  "controls": [
+    {
+      "id": "1.15",
+      "title": "Give users permissions through groups rather than directly",
+      "match": {
+        "techniques": ["iam-attach-user-policy", "iam-put-user-policy"]
+      }
+    },
+    {
+      "id": "1.16",
+      "title": "Do not attach full administrative (*:*) policies where they are not needed",
+      "match": {
+        "kinds": ["reach-admin", "self-escalation"]
+      }
+    },
+    {
+      "id": "1.20",
+      "title": "Turn on IAM Access Analyzer to surface access from outside the account",
+      "match": {
+        "external_source": true
+      }
+    }
+  ]
+}

@@ -16,6 +16,8 @@ Endpoints:
 - ``POST /clouds/{azure|gcp|k8s}/report``    analyze an uploaded cloud export
 - ``POST /federate/report``          analyze several exports as one cross-cloud graph
 - ``GET  /timelines/{scenario}``    the attack-surface timeline of a scenario
+- ``GET  /environments/{id}/compliance``  findings mapped to CIS AWS / NIST controls
+- ``GET  /environments/{id}/export``  ocsf|asff|csv|md|html|junit|splunk|sarif
 - ``GET|POST /schedules``, ``/schedules/{id}``, ``POST /schedules/{id}/run``  scans
 - ``GET|POST /integrations``, ``POST /integrations/{id}/test``  alert destinations
 - ``GET  /audit``                   this tenant's audit trail (newest first)
@@ -426,6 +428,71 @@ def create_app(
         if env is None:
             raise HTTPException(status_code=404, detail="environment not found")
         return build_report(env)
+
+    @app.get("/environments/{environment_id}/compliance")
+    def environment_compliance(
+        environment_id: str,
+        framework: str = "nist-800-53-r5",
+        tenant: str = Depends(current_tenant),
+    ) -> dict[str, Any]:
+        """Findings related to each control of ``framework`` (or ``all``)."""
+
+        from trustmesh.compliance import FRAMEWORKS, ComplianceError, assess
+        from trustmesh.reporting import build_report
+
+        env = load_environment(database, environment_id, tenant)
+        if env is None:
+            raise HTTPException(status_code=404, detail="environment not found")
+        report = build_report(env)
+        if framework == "all":
+            return {"frameworks": [assess(report, f) for f in FRAMEWORKS]}
+        try:
+            return assess(report, framework)
+        except ComplianceError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.get("/environments/{environment_id}/export")
+    def environment_export(
+        environment_id: str,
+        format: str,
+        account_id: str | None = None,
+        region: str = "us-east-1",
+        fail_on: str = "high",
+        tenant: str = Depends(current_tenant),
+    ) -> Response:
+        """The environment's findings as ocsf|asff|csv|md|html|junit|splunk|sarif."""
+
+        from trustmesh.formats.asff import AsffError
+        from trustmesh.formats.export import FORMATS, render
+        from trustmesh.reporting import build_report
+
+        spec = FORMATS.get(format)
+        if spec is None:
+            raise HTTPException(
+                status_code=422, detail=f"unknown format ({'|'.join(FORMATS)})"
+            )
+        env = load_environment(database, environment_id, tenant)
+        if env is None:
+            raise HTTPException(status_code=404, detail="environment not found")
+        try:
+            body = render(
+                build_report(env),
+                format,
+                account_id=account_id,
+                region=region,
+                fail_on=fail_on,
+            )
+        except (AsffError, ValueError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        import re
+
+        safe = re.sub(r"[^A-Za-z0-9._-]", "_", environment_id)[:100]
+        filename = f"trustmesh-{safe}.{spec.extension}"
+        return Response(
+            content=body,
+            media_type=spec.media_type,
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
 
     @app.post("/clouds/{cloud}/report")
     def cloud_report(cloud: str, export: dict[str, Any]) -> dict[str, Any]:

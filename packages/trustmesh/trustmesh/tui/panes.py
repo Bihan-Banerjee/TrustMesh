@@ -747,3 +747,109 @@ class QueryPane(Pane):
     def on_data_table_row_highlighted(self, event: DataTable.RowHighlighted) -> None:
         if event.row_key.value is not None:
             self._detail(int(str(event.row_key.value)))
+
+
+# -- compliance -----------------------------------------------------------------
+
+
+class CompliancePane(Pane):
+    """Findings related to each control of CIS AWS 3.0 and NIST 800-53 r5."""
+
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("t", "next_framework", "Framework"),
+    ]
+
+    framework_index: reactive[int] = reactive(0)
+
+    def compose(self) -> ComposeResult:
+        yield Static(id="compliance-mode")
+        yield Static(id="compliance-summary")
+        with Horizontal():
+            yield DataTable(id="compliance-table", cursor_type="row", zebra_stripes=True)
+            with VerticalScroll():
+                yield Static(id="compliance-detail")
+
+    def on_mount(self) -> None:
+        self.query_one(DataTable).add_columns("control", "status", "open", "worst")
+        self.refresh_data()
+
+    def results(self) -> list[dict[str, Any]]:
+        # Mapped from the findings shown, so it always agrees with them (a
+        # payload's own ``compliance`` section could be from another version).
+        from trustmesh.compliance import assess_all
+
+        return assess_all(self.report.raw)
+
+    def current(self) -> dict[str, Any]:
+        results = self.results()
+        return results[self.framework_index % len(results)]
+
+    def action_next_framework(self) -> None:
+        self.framework_index = (self.framework_index + 1) % len(self.results())
+
+    def watch_framework_index(self) -> None:
+        if self.is_mounted:
+            self.refresh_data()
+
+    def refresh_data(self) -> None:
+        results = self.results()
+        result = self.current()
+        mode = Text()
+        for i, item in enumerate(results):
+            active = i == self.framework_index % len(results)
+            mode.append(f" {item['title']} ", style="bold reverse" if active else "dim")
+            mode.append(" ")
+        mode.append("  t switches", style="dim")
+        self.query_one("#compliance-mode", Static).update(mode)
+        self.query_one("#compliance-summary", Static).update(
+            Text(
+                f"{result['controls_with_findings']} of {len(result['results'])} controls have "
+                f"related findings; {result['findings_in_scope']} finding(s) in scope. "
+                "None found means no related escalation path, not that a control is met.",
+                style="dim",
+            )
+        )
+        table = self.query_one(DataTable)
+        table.clear()
+        for control in result["results"]:
+            table.add_row(
+                control["id"],
+                Text("findings", style="red")
+                if control["status"] == "findings"
+                else Text("none found", style="green"),
+                str(control["open"]),
+                _severity(control["max_severity"]) if control["max_severity"] else "-",
+                key=control["id"],
+            )
+        self._detail(result["results"][0]["id"] if result["results"] else None)
+
+    def _detail(self, control_id: str | None) -> None:
+        target = self.query_one("#compliance-detail", Static)
+        result = self.current()
+        control = next((c for c in result["results"] if c["id"] == control_id), None)
+        if control is None:
+            target.update(Text("No controls.", style="dim"))
+            return
+        text = Text()
+        text.append(f"{result['title']} {control['id']}\n", style="bold cyan")
+        text.append(control["title"] + "\n\n")
+        if not control["finding_ids"]:
+            text.append("No related findings.\n", style="green")
+        known = {f.id for f in self.report.findings}
+        for finding_id in control["finding_ids"]:
+            if finding_id not in known:
+                continue
+            finding = self.report.finding(finding_id)
+            text.append(f"  {finding_id} ", style="dim")
+            text.append_text(_severity(finding.severity))
+            text.append(
+                f" {self.report.name_of(finding.source)} -> {self.report.name_of(finding.target)}"
+                + ("  (suppressed)" if finding.suppressed else "")
+                + "\n"
+            )
+        text.append(f"\nSource: {result['source']}\n", style="dim")
+        target.update(text)
+
+    def on_data_table_row_highlighted(self, event: DataTable.RowHighlighted) -> None:
+        if event.row_key.value is not None:
+            self._detail(str(event.row_key.value))

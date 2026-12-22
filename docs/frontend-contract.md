@@ -35,6 +35,13 @@ Azure and GCP use the same Report shape (plus a `cloud` field): `POST` an export
 A cloud selector that posts an uploaded export to that endpoint is all a multi-cloud
 UI needs; the backend already produces the graph, findings, and a measured remediation.
 
+Every report also carries `compliance`: one entry per framework (`framework`, `title`,
+`version`, `source`, `notice`, `controls_with_findings`, and `results`, a list of
+`{id, title, status: findings|clear, finding_ids, open, suppressed, max_severity}`). Show the
+`notice`: `clear` means no related escalation path was found, not that a control is met.
+`{api}/environments/{id}/export?format=` downloads the findings as ocsf, asff (with
+`account_id`), csv, md, html, junit, splunk or sarif.
+
 Schedules and alert integrations are plain tenant-scoped JSON: `GET|POST {api}/schedules`,
 `GET|PATCH|DELETE {api}/schedules/{id}`, `POST {api}/schedules/{id}/run`, and
 `GET|POST {api}/integrations`, `DELETE {api}/integrations/{id}`,

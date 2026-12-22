@@ -1,0 +1,125 @@
+{
+  "framework": "nist-800-53-r5",
+  "title": "NIST SP 800-53 Security and Privacy Controls",
+  "version": "Revision 5",
+  "source": "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final",
+  "notice": "Control identifiers refer to NIST SP 800-53 Rev. 5; the short titles are TrustMesh's own summaries. Read the publication at the source for the control text. A control listed as clear only means TrustMesh found no escalation path related to it, not that the control is implemented.",
+  "clouds": ["aws", "azure", "gcp", "k8s", "federated"],
+  "controls": [
+    {
+      "id": "AC-2",
+      "title": "Account management: control who can create credentials for other accounts",
+      "match": {
+        "techniques": [
+          "iam-create-access-key",
+          "iam-create-login-profile",
+          "iam-update-login-profile",
+          "gcp-service-account-key-create",
+          "k8s-sa-token-create",
+          "k8s-secret-token"
+        ]
+      }
+    },
+    {
+      "id": "AC-3",
+      "title": "Access enforcement: identities act only within the access they were given",
+      "match": {
+        "techniques": [
+          "sts-assume-role",
+          "gcp-impersonate-service-account",
+          "k8s-impersonate",
+          "k8s-nodes-proxy"
+        ]
+      }
+    },
+    {
+      "id": "AC-5",
+      "title": "Separation of duties: deploying workloads should not confer their privileges",
+      "match": {
+        "techniques": [
+          "gcp-actas-compute",
+          "azure-managed-identity-runas",
+          "k8s-pod-create",
+          "k8s-pod-exec"
+        ],
+        "technique_prefixes": ["passrole-"]
+      }
+    },
+    {
+      "id": "AC-6",
+      "title": "Least privilege: grant only the access each identity needs",
+      "match": {
+        "all": true
+      }
+    },
+    {
+      "id": "AC-6(5)",
+      "title": "Privileged accounts: keep administrative access to the identities meant to hold it",
+      "match": {
+        "kinds": ["reach-admin"]
+      }
+    },
+    {
+      "id": "AC-6(10)",
+      "title": "Non-privileged identities cannot carry out privileged functions",
+      "match": {
+        "kinds": ["reach-admin", "self-escalation"]
+      }
+    },
+    {
+      "id": "AC-20",
+      "title": "External systems: limit what identities outside the organization can reach",
+      "match": {
+        "external_source": true
+      }
+    },
+    {
+      "id": "CM-5",
+      "title": "Access restrictions for change: limit who can rewrite access policy",
+      "match": {
+        "techniques": [
+          "iam-attach-user-policy",
+          "iam-put-user-policy",
+          "iam-attach-role-policy",
+          "iam-put-role-policy",
+          "iam-attach-group-policy",
+          "iam-put-group-policy",
+          "iam-update-assume-role-policy",
+          "azure-role-assignment-write",
+          "gcp-set-iam-policy",
+          "gcp-update-role",
+          "k8s-rbac-bind",
+          "k8s-rbac-escalate"
+        ]
+      }
+    },
+    {
+      "id": "IA-5",
+      "title": "Authenticator management: control who can mint keys, passwords and tokens",
+      "match": {
+        "techniques": [
+          "iam-create-access-key",
+          "iam-create-login-profile",
+          "iam-update-login-profile",
+          "gcp-service-account-key-create",
+          "k8s-sa-token-create",
+          "k8s-secret-token"
+        ]
+      }
+    },
+    {
+      "id": "IA-9",
+      "title": "Service identification and authentication: workload identities map to the intended cloud roles",
+      "match": {
+        "techniques": [
+          "eks-irsa",
+          "eks-pod-identity",
+          "eks-iam-mapping",
+          "gke-workload-identity",
+          "aks-workload-identity"
+        ],
+        "crosses_boundary": true
+      }
+    }
+  ]
+}

@@ -18,6 +18,38 @@ Every pull request that changes `packages/` must add an entry under
 
 ## [Unreleased]
 
+## [1.15.0] - 2026-12-22
+
+### Added
+
+- `trustmesh export --format ocsf|asff|csv|md|html|junit|splunk|sarif`, for one
+  export of any cloud or several analyzed as a federated graph, honoring
+  `.trustmesh.yml`:
+  - OCSF 1.3 Detection Finding (class 2004) events, with the fingerprint as
+    `finding_info.uid`, ATT&CK tactic TA0004, the source and target as resources,
+    and status `Suppressed` for accepted findings;
+  - AWS Security Hub ASFF with stable ids (a re-import updates the record),
+    mapped controls in `Compliance.RelatedRequirements` and workflow status
+    `SUPPRESSED` for accepted findings; `--push` imports them with
+    `BatchImportFindings` in batches of 100 and reports failed records;
+  - CSV (formula cells neutralized), Markdown, a self-contained HTML report (no
+    scripts or external assets, a restrictive Content-Security-Policy, every
+    value escaped) and JUnit XML (`--fail-on`, suppressed findings skipped);
+  - Splunk HEC events wrapping the OCSF finding; `--push --hec-url` sends them in
+    batches with the token from `TRUSTMESH_SPLUNK_HEC_TOKEN`.
+- Compliance mapping (`trustmesh.compliance`) to CIS AWS Foundations Benchmark
+  3.0.0 (AWS paths only) and NIST SP 800-53 Rev. 5, by technique, finding kind,
+  external source or cross-cloud bridge. The data files hold control IDs, short
+  titles in TrustMesh's own words and a link to each source; no benchmark text.
+  `trustmesh compliance --framework cis-aws-3.0|nist-800-53-r5|all [--json]`.
+- Every report payload (AWS, cloud and federated) carries a `compliance` section;
+  the HTML export includes it.
+- API: `GET /environments/{id}/compliance?framework=` and
+  `GET /environments/{id}/export?format=` (with `account_id`, `region` and
+  `fail_on`), served as a download with the format's media type.
+- Terminal UI: a Compliance view on key `0` (`t` switches framework). The tenth
+  view takes `0`, and its tab label shows the key.
+
 ## [1.14.0] - 2026-12-22
 
 ### Added

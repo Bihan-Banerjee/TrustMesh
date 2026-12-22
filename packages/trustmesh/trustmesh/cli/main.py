@@ -18,6 +18,7 @@ from rich.table import Table
 from trustmesh import __version__
 from trustmesh.cli.catalog import catalog_app
 from trustmesh.cli.db import db_app
+from trustmesh.cli.export import compliance_command, export_command
 from trustmesh.cli.federation import FEDERATE_HELP, analyze_federated, k8s_command
 from trustmesh.cli.github import github_app
 from trustmesh.cli.iac import iac_app
@@ -63,6 +64,8 @@ app.add_typer(schedule_app, name="schedule")
 app.add_typer(integrations_app, name="integrations")
 app.command("worker")(worker_command)
 app.command("k8s")(k8s_command)
+app.command("export")(export_command)
+app.command("compliance")(compliance_command)
 
 console = Console()
 

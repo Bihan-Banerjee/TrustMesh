@@ -2,8 +2,8 @@
 
 Assembles everything a client needs to render an environment in one payload: the
 graphology graph, the scored and explained findings, sensitive-resource access,
-the severity summary, and the remediation plan with its measured before and
-after. Keeping this in one place means the frontend and the ``/report`` endpoint
+the severity summary, the remediation plan with its measured before and
+after, and the findings mapped to compliance controls. Keeping this in one place means the frontend and the ``/report`` endpoint
 return the exact same shape, and the offline sample bundle is generated from it
 too.
 """
@@ -67,10 +67,14 @@ def build_report(
             if key in statuses:
                 attrs["usage"] = statuses[key]
         extra["usage"] = usage.summary()
-    return {
-        **_report_body(env, graphology, findings, scored, applied, result, plan),
-        **extra,
-    }
+    from trustmesh.compliance import with_compliance
+
+    return with_compliance(
+        {
+            **_report_body(env, graphology, findings, scored, applied, result, plan),
+            **extra,
+        }
+    )
 
 
 def _report_body(

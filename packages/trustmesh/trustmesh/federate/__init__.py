@@ -228,7 +228,7 @@ def build_federated_report(exports: list[Any]) -> dict[str, Any]:
             for ref in edge.granted_by
         }
     )
-    return {
+    report: dict[str, Any] = {
         "environment_id": analysis.env.environment_id,
         "name": analysis.env.name,
         "cloud": "federated",
@@ -258,6 +258,9 @@ def build_federated_report(exports: list[Any]) -> dict[str, Any]:
             "steps": [],
         },
     }
+    from trustmesh.compliance import with_compliance
+
+    return with_compliance(report)
 
 
 _GCP_MEMBERS = ("serviceAccount:", "user:", "group:", "domain:", "principal", "allUsers")

@@ -126,6 +126,11 @@ What TrustMesh covers today:
   HMAC-signed webhook, deduplicated per fingerprint with a re-notify window,
   with integration secrets encrypted at rest (Fernet) and no cloud credentials
   stored.
+- Exports and compliance (`trustmesh export`, `trustmesh compliance`): OCSF
+  Detection Findings, Security Hub ASFF (with `--push`), CSV, Markdown, HTML,
+  JUnit and Splunk HEC; findings related to CIS AWS Foundations 3.0 and NIST SP
+  800-53 Rev. 5 controls, from data files that hold only control IDs and our own
+  short titles.
 
 What is intentionally out of scope (today):
 

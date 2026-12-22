@@ -68,6 +68,9 @@ and remediable privilege-escalation findings.
   payload for Azure and GCP and runs a measured remediation by removing enabling
   grants and re-scoring, served at `POST /clouds/{azure|gcp|k8s}/report`.
 - Pipeline and operations: `formats/sarif.py` emits SARIF for the `check` CI gate,
+  `formats/` renders any report payload as OCSF, ASFF, CSV, Markdown, HTML, JUnit or
+  Splunk HEC (`formats/export.py` picks by name), `compliance/` relates findings to
+  CIS AWS and NIST 800-53 controls from data files,
   `monitor/` detects attack-surface drift and notifies (console, webhook, and
   through `monitor/integrations.py` Slack, Teams, PagerDuty, Jira or a signed
   webhook), `schedule/` runs per-tenant cron scans that claim due runs

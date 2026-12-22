@@ -10,7 +10,7 @@ import pytest
 from textual.widgets import DataTable, Input, TabbedContent
 
 from tests.tui.conftest import ROOT, STARTER, pilot
-from trustmesh.tui.app import SCREENS, TrustMeshApp, TrustMeshCommands
+from trustmesh.tui.app import SCREENS, TrustMeshApp, TrustMeshCommands, screen_key
 from trustmesh.tui.canvas import GraphCanvas
 from trustmesh.tui.panes import (
     ExplorerPane,
@@ -57,7 +57,7 @@ async def test_number_keys_switch_views(starter_view: ReportView, tmp_path: Path
     app = make_app(starter_view, tmp_path)
     async with app.run_test(size=SIZE) as pilot:
         for i, (pane_id, _, _) in enumerate(SCREENS, 1):
-            await pilot.press(str(i))
+            await pilot.press(screen_key(i))
             await pilot.pause()
             assert app.query_one(TabbedContent).active == pane_id
             assert app.focused is not None

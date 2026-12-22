@@ -78,6 +78,10 @@ it measures by re-running the analysis.
   environment and send only new findings to Slack, Microsoft Teams, PagerDuty,
   Jira or an HMAC-signed webhook, deduplicated per fingerprint, with integration
   secrets encrypted at rest and no cloud credentials stored.
+- **Exports and compliance mapping.** `trustmesh export` writes OCSF Detection
+  Findings, Security Hub ASFF (and imports them with `--push`), CSV, Markdown, a
+  self-contained HTML report, JUnit XML and Splunk HEC events; every finding is
+  related to CIS AWS Foundations 3.0 and NIST SP 800-53 Rev. 5 controls.
 - **A demo you remember.** A React + WebGL frontend: a Sigma.js graph explorer with
   tiling, a react-three-fiber 3D attack-path view with a step-by-step replay, a
   command palette, grouped findings, a dashboard with a before/after remediation
@@ -369,7 +373,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: terraform init && terraform plan -out plan.out && terraform show -json plan.out > plan.json
-      - uses: Bihan-Banerjee/TrustMesh@v1.14.0
+      - uses: Bihan-Banerjee/TrustMesh@v1.15.0
         with:
           command: iac-terraform          # or check (environment JSON), iac-cfn
           target: plan.json
@@ -496,6 +500,38 @@ replicas are safe. The API has the same operations per tenant: `/schedules`
 (CRUD and `POST /schedules/{id}/run`) and `/integrations` (create, list masked,
 delete, `POST /integrations/{id}/test`). With Helm, set `scheduler.enabled`,
 `secrets.existingSecret` and an external database.
+### Exports and compliance mapping
+
+`trustmesh export` takes the same inputs as `analyze` (one export of any cloud,
+or several for a federated graph), honors `.trustmesh.yml`, and writes one of:
+
+| `--format` | What |
+|---|---|
+| `ocsf` | OCSF 1.3 Detection Finding events (class 2004), the fingerprint as `finding_info.uid`, ATT&CK tactic TA0004 |
+| `asff` | AWS Security Hub findings (`--account-id`, `--region`); `--push` calls `BatchImportFindings` with your AWS credentials, 100 at a time, and re-imports update the same records |
+| `csv` | one row per finding (cells that a spreadsheet would run as a formula are neutralized) |
+| `md` | a Markdown summary for a ticket or a pull request |
+| `html` | a self-contained report: no scripts, no external assets, every value escaped |
+| `junit` | JUnit XML; findings at or above `--fail-on` are failing tests, suppressed ones are skipped |
+| `splunk` | Splunk HEC events wrapping the OCSF finding; `--push --hec-url URL` sends them with the token from `TRUSTMESH_SPLUNK_HEC_TOKEN` |
+| `sarif` | SARIF 2.1.0, as `check --sarif` writes |
+
+```bash
+trustmesh export scenarios/starter-org/environment.json --format html -o report.html
+trustmesh export env.json --format asff --account-id 111122223333 --push
+trustmesh compliance env.json --framework cis-aws-3.0
+trustmesh compliance aws.json k8s.json --framework all --json
+```
+
+`trustmesh compliance` relates each finding to the controls of
+`cis-aws-3.0` (AWS paths only) and `nist-800-53-r5`, by technique, finding kind,
+external source, or a cross-cloud bridge. The mapping files
+(`trustmesh/data/compliance/`) hold control IDs, short titles in TrustMesh's own
+words, and a link to each official source; no benchmark text is included. "None
+found" means TrustMesh found no related escalation path, not that a control is
+met. The same mapping is in every report (`compliance`), in the HTML export, in
+the terminal UI (key `0`), and at `GET /environments/{id}/compliance` and
+`GET /environments/{id}/export?format=...`.
 ### The terminal UI
 
 `trustmesh tui` has every view of the web console, in the terminal:
@@ -516,6 +552,7 @@ TRUSTMESH_API_KEY=... trustmesh tui --api https://trustmesh.example --env <id>
 | `7` | Timeline | left and right to scrub |
 | `8` | Policies | every granting statement and the paths it enables |
 | `9` | Query | who can reach a node, or what a principal can reach; `t` switches |
+| `0` | Compliance | findings related to each CIS AWS and NIST 800-53 control; `t` switches framework |
 
 `Ctrl+P` opens the command palette, `Ctrl+R` reloads, and `q` quits. In API mode
 the key goes only in the `X-API-Key` header; pass it with `TRUSTMESH_API_KEY`
