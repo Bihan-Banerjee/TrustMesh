@@ -120,6 +120,12 @@ What TrustMesh covers today:
   one graph over AWS, Kubernetes, GCP and Azure, bridged by EKS IRSA (the OIDC
   trust evaluated per service account), Pod Identity, aws-auth and access entries,
   GKE Workload Identity and AKS federated credentials.
+- Scheduled scans and alerting (`trustmesh.schedule`, `trustmesh schedule`,
+  `trustmesh integrations`, `/schedules`, `/integrations`): per-tenant cron
+  schedules that send only new findings to Slack, Teams, PagerDuty, Jira or an
+  HMAC-signed webhook, deduplicated per fingerprint with a re-notify window,
+  with integration secrets encrypted at rest (Fernet) and no cloud credentials
+  stored.
 
 What is intentionally out of scope (today):
 

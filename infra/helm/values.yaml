@@ -171,6 +171,35 @@ worker:
     enabled: true
     minAvailable: 1
 
+# Encryption key for stored integration secrets (Slack webhooks, PagerDuty
+# routing keys, Jira tokens). Create the Secret yourself, for example from
+# 'trustmesh integrations key'; the chart never takes the key as a value.
+# Comma-separated keys rotate: the first encrypts, all decrypt.
+secrets:
+  existingSecret: ""
+  existingSecretKey: TRUSTMESH_SECRET_KEY
+
+# Scheduled scans ('trustmesh schedule serve'). Needs an external database
+# (database.url or database.existingSecret) and secrets.existingSecret.
+# Replicas claim due schedules atomically, so more than one is safe.
+scheduler:
+  enabled: false
+  replicaCount: 1
+  # Seconds between checks for due schedules.
+  interval: 30
+  # Allow schedules with a live AWS source. They scan with this pod's own
+  # identity (IRSA or EKS Pod Identity on serviceAccount); no cloud
+  # credentials are stored.
+  liveSources: false
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+  podAnnotations: {}
+  podLabels: {}
+
 serviceAccount:
   create: true
   name: ""

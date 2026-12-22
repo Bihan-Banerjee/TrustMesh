@@ -28,7 +28,7 @@ def _url(tmp_path: Path, name: str = "db.sqlite") -> str:
 
 
 def test_head_is_the_newest_packaged_migration() -> None:
-    assert head_revision() == "0003_run_jobs"
+    assert head_revision() == "0004_schedules"
 
 
 def test_upgrade_builds_an_empty_database(tmp_path: Path) -> None:

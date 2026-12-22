@@ -20,6 +20,9 @@ TABLES = {
     "remediations",
     "snapshots",
     "audit_events",
+    "schedules",
+    "integrations",
+    "notifications",
 }
 
 

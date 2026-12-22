@@ -74,6 +74,10 @@ it measures by re-running the analysis.
   or high-severity paths and emits SARIF for GitHub code scanning; continuous
   monitoring that alerts (console or webhook) when the attack surface drifts; and
   cross-validation against AWS Access Analyzer and last-accessed data.
+- **Scheduled scans with real alerting.** Per-tenant cron schedules rescan an
+  environment and send only new findings to Slack, Microsoft Teams, PagerDuty,
+  Jira or an HMAC-signed webhook, deduplicated per fingerprint, with integration
+  secrets encrypted at rest and no cloud credentials stored.
 - **A demo you remember.** A React + WebGL frontend: a Sigma.js graph explorer with
   tiling, a react-three-fiber 3D attack-path view with a step-by-step replay, a
   command palette, grouped findings, a dashboard with a before/after remediation
@@ -365,7 +369,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: terraform init && terraform plan -out plan.out && terraform show -json plan.out > plan.json
-      - uses: Bihan-Banerjee/TrustMesh@v1.13.0
+      - uses: Bihan-Banerjee/TrustMesh@v1.14.0
         with:
           command: iac-terraform          # or check (environment JSON), iac-cfn
           target: plan.json
@@ -449,6 +453,49 @@ node, a `bridge` flag on bridge edges, and `crosses_boundary` on each finding.
 [scenarios/eks-irsa-escalation](https://github.com/Bihan-Banerjee/TrustMesh/tree/main/scenarios/eks-irsa-escalation)
 is a worked example.
 
+### Scheduled scans and alert integrations
+
+A schedule rescans a stored environment on a five-field cron expression (UTC, or
+`@hourly`, `@daily`, `@weekly`, `@monthly`). The first run records a baseline;
+every later run sends only the findings whose fingerprint is new to each of the
+tenant's integrations. Each integration has a severity floor, and a ledger of
+what it has received: a finding still open after `renotify_days` (default 7; 0
+means never again) is sent once more.
+
+```powershell
+$env:TRUSTMESH_SECRET_KEY = (trustmesh integrations key)   # keep it in your secret store
+$env:SLACK_HOOK = "https://hooks.slack.com/services/..."
+trustmesh integrations add slack --name security --secret webhook_url=SLACK_HOOK --min-severity high
+trustmesh schedule add --env acme-prod --cron "0 */6 * * *"
+trustmesh schedule serve --interval 30        # or 'schedule run-due' from cron
+```
+
+| Kind | Settings (secret ones in bold) |
+|---|---|
+| `slack` | **`webhook_url`** (an incoming webhook; Block Kit message) |
+| `teams` | **`webhook_url`** (a Workflows webhook; Adaptive Card) |
+| `pagerduty` | **`routing_key`**, optional `url`; Events API v2, one event per path, `dedup_key` is the fingerprint |
+| `jira` | `url`, `project`, **`api_token`**, optional `email` (Cloud, basic auth; without it a bearer token) and `issue_type`; one issue per path, labelled `trustmesh-<fingerprint>` |
+| `webhook` | `url`, **`secret`**; JSON body signed as `X-TrustMesh-Signature: sha256=HMAC(secret, "<timestamp>.<body>")` with `X-TrustMesh-Timestamp` |
+
+Secrets go in with `--secret KEY=ENVVAR`, so they never reach shell history, and
+are stored encrypted (Fernet) with `TRUSTMESH_SECRET_KEY`. List several
+comma-separated keys to rotate: the first encrypts, all decrypt, and
+`trustmesh integrations rotate` re-encrypts everything with the first. Listings
+mask secrets. Destinations must be `https` and may not point at loopback,
+private, link-local or metadata addresses (checked again against the resolved
+addresses before every delivery; redirects are not followed) unless
+`TRUSTMESH_ALLOW_PRIVATE_WEBHOOKS=1` (a lab). `trustmesh integrations test ID`
+sends a harmless sample alert.
+
+A schedule's source is the stored document (`environment`, the default) or a
+live read (`--source aws --profile --region`), which uses the scheduler's own
+credentials and is refused unless `TRUSTMESH_SCHEDULE_LIVE_SOURCES=1`. No cloud
+credentials are ever stored. Schedulers claim due runs atomically, so several
+replicas are safe. The API has the same operations per tenant: `/schedules`
+(CRUD and `POST /schedules/{id}/run`) and `/integrations` (create, list masked,
+delete, `POST /integrations/{id}/test`). With Helm, set `scheduler.enabled`,
+`secrets.existingSecret` and an external database.
 ### The terminal UI
 
 `trustmesh tui` has every view of the web console, in the terminal:

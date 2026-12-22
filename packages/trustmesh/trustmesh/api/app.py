@@ -16,6 +16,8 @@ Endpoints:
 - ``POST /clouds/{azure|gcp|k8s}/report``    analyze an uploaded cloud export
 - ``POST /federate/report``          analyze several exports as one cross-cloud graph
 - ``GET  /timelines/{scenario}``    the attack-surface timeline of a scenario
+- ``GET|POST /schedules``, ``/schedules/{id}``, ``POST /schedules/{id}/run``  scans
+- ``GET|POST /integrations``, ``POST /integrations/{id}/test``  alert destinations
 - ``GET  /audit``                   this tenant's audit trail (newest first)
 - ``GET  /metrics``                 Prometheus metrics
 - ``GET  /healthz`` ``/readyz`` ``/version``  liveness, readiness, build info
@@ -450,6 +452,10 @@ def create_app(
             return build_federated_report(exports)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    from trustmesh.api.schedules import register as register_schedules
+
+    register_schedules(app, database, current_tenant)
 
     @app.get("/timelines/{scenario}")
     def scenario_timeline(scenario: str) -> dict[str, Any]:

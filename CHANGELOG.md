@@ -18,6 +18,55 @@ Every pull request that changes `packages/` must add an entry under
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-22
+
+### Added
+
+- Scheduled scans (`trustmesh.schedule`). Per-tenant schedules with a five-field
+  cron expression in UTC (names, ranges, steps, lists, and `@hourly`, `@daily`,
+  `@weekly`, `@monthly`, `@yearly`) rescan a stored environment, or a live AWS
+  read with the scheduler's own credentials when
+  `TRUSTMESH_SCHEDULE_LIVE_SOURCES=1`. The first run records a baseline; later
+  runs alert on new fingerprints only. Due runs are claimed atomically, so
+  several schedulers can run side by side.
+- Alert integrations (`trustmesh.monitor.integrations`): Slack (Block Kit),
+  Microsoft Teams (Adaptive Card), PagerDuty Events API v2 (one event per path,
+  the fingerprint as `dedup_key`), Jira (one issue per path, labelled by
+  fingerprint, basic or bearer auth) and a generic webhook signed with HMAC-SHA256
+  (`X-TrustMesh-Signature` over the timestamp and body, with
+  `verify_signature` for receivers). Each has a severity floor and a delivery
+  ledger: a fingerprint is not sent to the same integration again until
+  `renotify_days` pass (0: never). A failing integration is recorded and does not
+  stop the others.
+- Integration secrets encrypted at rest with Fernet (`TRUSTMESH_SECRET_KEY`;
+  comma-separated keys rotate, and `trustmesh integrations rotate` re-encrypts
+  with the newest). Secrets are write-only: the API and CLI list them masked.
+- `trustmesh schedule add|list|remove|run|run-due|serve` and
+  `trustmesh integrations add|list|remove|test|rotate|key`. Secrets are passed
+  as `--secret KEY=ENVVAR`, so the value is read from the environment.
+- API: `GET|POST /schedules`, `GET|PATCH|DELETE /schedules/{id}`,
+  `POST /schedules/{id}/run`, `GET|POST /integrations`,
+  `DELETE /integrations/{id}` and `POST /integrations/{id}/test`, all scoped to
+  the caller's tenant.
+- Database migration `0004_schedules` (the `schedules`, `integrations` and
+  `notifications` tables).
+- Helm: an optional scheduler Deployment (`scheduler.enabled`, `interval`,
+  `replicaCount`, `liveSources`) and `secrets.existingSecret` for the encryption
+  key. The chart refuses a scheduler without an external database or the key
+  Secret, and never takes the key as a value.
+
+### Security
+
+- Integration destinations must be `https` and may not resolve to loopback,
+  private, link-local or cloud metadata addresses, checked when saved and again
+  against the resolved addresses before every delivery, with redirects not
+  followed (`TRUSTMESH_ALLOW_PRIVATE_WEBHOOKS=1` allows them in a lab), so a
+  tenant cannot point the server at internal services.
+
+### Changed
+
+- The `api` extra now includes `cryptography`.
+
 ## [1.13.0] - 2026-12-22
 
 ### Added

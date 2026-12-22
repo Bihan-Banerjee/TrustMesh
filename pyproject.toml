@@ -69,6 +69,8 @@ api = [
     "prometheus-client>=0.20",
     "structlog>=24.1",
     "httpx>=0.27",
+    # Integration secrets at rest (Fernet), scheduled scans and alerts.
+    "cryptography>=42",
 ]
 # Read-only live ingestion from a real cloud account (opt-in, scoped to the
 # credentials you provide). AWS tests use moto; Azure/GCP use an injectable reader

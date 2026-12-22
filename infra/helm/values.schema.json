@@ -337,6 +337,27 @@
       },
       "additionalProperties": false
     },
+    "secrets": {
+      "type": "object",
+      "properties": {
+        "existingSecret": { "type": "string" },
+        "existingSecretKey": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "scheduler": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "replicaCount": { "type": "integer", "minimum": 0 },
+        "interval": { "type": "integer", "minimum": 1 },
+        "liveSources": { "type": "boolean" },
+        "resources": { "type": "object" },
+        "podAnnotations": { "type": "object" },
+        "podLabels": { "type": "object" }
+      },
+      "additionalProperties": false
+    },
     "worker": {
       "type": "object",
       "properties": {

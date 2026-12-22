@@ -35,6 +35,12 @@ Azure and GCP use the same Report shape (plus a `cloud` field): `POST` an export
 A cloud selector that posts an uploaded export to that endpoint is all a multi-cloud
 UI needs; the backend already produces the graph, findings, and a measured remediation.
 
+Schedules and alert integrations are plain tenant-scoped JSON: `GET|POST {api}/schedules`,
+`GET|PATCH|DELETE {api}/schedules/{id}`, `POST {api}/schedules/{id}/run`, and
+`GET|POST {api}/integrations`, `DELETE {api}/integrations/{id}`,
+`POST {api}/integrations/{id}/test`. Integration listings mask every secret (`********`), so a
+management screen can show them but never needs, or receives, the values.
+
 ## 2. The Report payload
 
 The central object. Shape (from `types.ts`, `Report`):

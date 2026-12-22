@@ -128,6 +128,7 @@ def test_scaled_shape_objects(scaled: list[dict[str, Any]]) -> None:
     for expected in [
         ("Deployment", "tm-trustmesh"),
         ("Deployment", "tm-trustmesh-worker"),
+        ("Deployment", "tm-trustmesh-scheduler"),
         ("StatefulSet", "tm-trustmesh-redis"),
         ("Service", "tm-trustmesh-redis"),
         ("Service", "tm-trustmesh-worker-metrics"),
@@ -332,6 +333,16 @@ def test_legacy_postgres_url_becomes_the_database_url() -> None:
             "scaled-values.yaml",
             "must exceed worker.shutdownGrace",
         ),
+        (
+            ("--set", "scheduler.enabled=true"),
+            "sqlite-values.yaml",
+            "needs an external database",
+        ),
+        (
+            ("--set", "scheduler.enabled=true", "--set", "secrets.existingSecret="),
+            "scaled-values.yaml",
+            "needs secrets.existingSecret",
+        ),
         (("--set", "queue.bakend=redis"), "sqlite-values.yaml", "schema"),
         (("--set", "queue.backend=kafka"), "sqlite-values.yaml", "schema"),
         (("--set", "config.LOG_LEVEL=debug"), "sqlite-values.yaml", "schema"),
@@ -341,6 +352,31 @@ def test_unworkable_values_are_refused(
     args: tuple[str, ...], values: str | None, message: str
 ) -> None:
     assert message in refused(*args, values=values)
+
+
+def test_scheduler_runs_serve_with_the_secret_key(scaled: list[dict[str, Any]]) -> None:
+    scheduler = one(scaled, "Deployment", "tm-trustmesh-scheduler")
+    assert scheduler["spec"]["replicas"] == 2
+    (container,) = scheduler["spec"]["template"]["spec"]["containers"]
+    assert container["command"][:3] == ["trustmesh", "schedule", "serve"]
+    key = next(e for e in container["env"] if e["name"] == "TRUSTMESH_SECRET_KEY")
+    assert key["valueFrom"]["secretKeyRef"] == {
+        "name": "trustmesh-secret-key",
+        "key": "TRUSTMESH_SECRET_KEY",
+    }
+    config = one(scaled, "ConfigMap", "tm-trustmesh")["data"]
+    assert config["TRUSTMESH_SCHEDULE_LIVE_SOURCES"] == "1"
+    secret = one(scaled, "Secret", "tm-trustmesh")
+    assert "TRUSTMESH_SECRET_KEY" not in secret.get("stringData", {}) | secret.get(
+        "data", {}
+    )
+
+
+def test_scheduler_is_off_by_default(small: list[dict[str, Any]]) -> None:
+    names = {d["metadata"]["name"] for d in small}
+    assert "tm-trustmesh-scheduler" not in names
+    config = one(small, "ConfigMap", "tm-trustmesh")["data"]
+    assert "TRUSTMESH_SCHEDULE_LIVE_SOURCES" not in config
 
 
 def test_values_schema_is_valid_json() -> None:

@@ -21,6 +21,10 @@ data:
   TRUSTMESH_WORKER_CONCURRENCY: {{ .Values.worker.concurrency | quote }}
   TRUSTMESH_WORKER_ISOLATION: {{ .Values.worker.isolation | quote }}
   TRUSTMESH_WORKER_SHUTDOWN_GRACE: {{ .Values.worker.shutdownGrace | quote }}
+  {{- if .Values.scheduler.liveSources }}
+  {{- /* Read by the API (accepting live schedules) and the scheduler (running them). */}}
+  TRUSTMESH_SCHEDULE_LIVE_SOURCES: "1"
+  {{- end }}
   {{- if not (include "trustmesh.externalDatabase" .) }}
   TRUSTMESH_DATABASE_URL: "sqlite:////data/trustmesh.db"
   {{- end }}

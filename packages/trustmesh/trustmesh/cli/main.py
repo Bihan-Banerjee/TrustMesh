@@ -23,6 +23,7 @@ from trustmesh.cli.github import github_app
 from trustmesh.cli.iac import iac_app
 from trustmesh.cli.keys import keys_app
 from trustmesh.cli.query import query_app
+from trustmesh.cli.schedule import integrations_app, schedule_app
 from trustmesh.cli.usage import USAGE_OPTION_HELP, ingest_cloudtrail, load_usage
 from trustmesh.cli.worker import queue_app
 
@@ -58,6 +59,8 @@ app.add_typer(query_app, name="query")
 app.add_typer(catalog_app, name="catalog")
 app.add_typer(iac_app, name="iac")
 app.add_typer(github_app, name="github")
+app.add_typer(schedule_app, name="schedule")
+app.add_typer(integrations_app, name="integrations")
 app.command("worker")(worker_command)
 app.command("k8s")(k8s_command)
 

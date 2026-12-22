@@ -120,6 +120,14 @@ app.kubernetes.io/part-of: trustmesh
 {{- fail "auth.apiKeys entries must be hashed (sha256:<64 hex>:<tenant>, from 'trustmesh keys generate'); plaintext keys do not belong in values files" }}
 {{- end }}
 {{- end }}
+{{- if .Values.scheduler.enabled }}
+{{- if not (include "trustmesh.externalDatabase" .) }}
+{{- fail "scheduler.enabled needs an external database shared with the API; set database.url or database.existingSecret" }}
+{{- end }}
+{{- if not .Values.secrets.existingSecret }}
+{{- fail "scheduler.enabled needs secrets.existingSecret (a Secret holding TRUSTMESH_SECRET_KEY) to decrypt integration secrets" }}
+{{- end }}
+{{- end }}
 {{- if le (int .Values.jobs.staleAfter) (int .Values.jobs.timeout) }}
 {{- fail "jobs.staleAfter must be greater than jobs.timeout" }}
 {{- end }}
@@ -157,6 +165,13 @@ env:
       secretKeyRef:
         name: {{ default (include "trustmesh.fullname" .) .Values.queue.existingSecret }}
         key: {{ ternary .Values.queue.existingSecretKey "TRUSTMESH_REDIS_URL" (not (empty .Values.queue.existingSecret)) }}
+  {{- end }}
+  {{- if .Values.secrets.existingSecret }}
+  - name: TRUSTMESH_SECRET_KEY
+    valueFrom:
+      secretKeyRef:
+        name: {{ .Values.secrets.existingSecret }}
+        key: {{ .Values.secrets.existingSecretKey }}
   {{- end }}
   {{- with .Values.extraEnv }}
   {{- toYaml . | nindent 2 }}

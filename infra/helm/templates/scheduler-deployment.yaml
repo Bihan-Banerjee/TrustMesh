@@ -1,0 +1,63 @@
+{{- include "trustmesh.legacyValues" . }}
+{{- if .Values.scheduler.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "trustmesh.fullname" . }}-scheduler
+  labels:
+    {{- include "trustmesh.labels" . | nindent 4 }}
+    app.kubernetes.io/component: scheduler
+spec:
+  replicas: {{ .Values.scheduler.replicaCount }}
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      {{- include "trustmesh.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: scheduler
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- with .Values.scheduler.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "trustmesh.labels" . | nindent 8 }}
+        app.kubernetes.io/component: scheduler
+        {{- with .Values.scheduler.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "trustmesh.serviceAccountName" . }}
+      # A live AWS source uses IRSA or EKS Pod Identity, which mount their own
+      # projected token; the Kubernetes API token is never needed.
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- include "trustmesh.migrateInit" . | nindent 6 }}
+      containers:
+        - name: scheduler
+          image: {{ include "trustmesh.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - trustmesh
+            - schedule
+            - serve
+            - --interval
+            - {{ .Values.scheduler.interval | quote }}
+          {{- include "trustmesh.env" . | nindent 10 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.scheduler.resources | nindent 12 }}
+          volumeMounts:
+            {{- include "trustmesh.volumeMounts" . | nindent 12 }}
+      volumes:
+        {{- include "trustmesh.volumes" . | nindent 8 }}
+      {{- include "trustmesh.scheduling" . | nindent 6 }}
+{{- end }}

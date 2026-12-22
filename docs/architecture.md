@@ -68,7 +68,11 @@ and remediable privilege-escalation findings.
   payload for Azure and GCP and runs a measured remediation by removing enabling
   grants and re-scoring, served at `POST /clouds/{azure|gcp|k8s}/report`.
 - Pipeline and operations: `formats/sarif.py` emits SARIF for the `check` CI gate,
-  `monitor/` detects attack-surface drift and notifies (console or webhook),
+  `monitor/` detects attack-surface drift and notifies (console, webhook, and
+  through `monitor/integrations.py` Slack, Teams, PagerDuty, Jira or a signed
+  webhook), `schedule/` runs per-tenant cron scans that claim due runs
+  atomically, diff fingerprints against the previous run and deliver new ones
+  through a per-integration ledger (secrets Fernet-encrypted at rest),
   `validate/` reconciles against AWS Access Analyzer and last-accessed data, and the
   API authenticates by API key with per-tenant isolation of environments and runs.
 - Backend robustness: configuration is one validated `Settings` object (`config.py`)

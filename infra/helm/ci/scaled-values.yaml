@@ -1,5 +1,5 @@
-# Lint and test values: Postgres, the bundled Redis, workers, and every optional
-# object (ingress, autoscaling, disruption budgets, monitoring, network policy).
+# Lint and test values: Postgres, the bundled Redis, workers, the scheduler, and every
+# optional object (ingress, autoscaling, disruption budgets, monitoring, network policy).
 auth:
   apiKeys:
     - sha256:63bf08655f3a91b9d2cef96bf98ac3e4341da2c21c31bbe60ac9a9f9969bff1b:team-a
@@ -20,6 +20,12 @@ worker:
   replicaCount: 2
   autoscaling:
     enabled: true
+secrets:
+  existingSecret: trustmesh-secret-key
+scheduler:
+  enabled: true
+  replicaCount: 2
+  liveSources: true
 ingress:
   enabled: true
   className: nginx
