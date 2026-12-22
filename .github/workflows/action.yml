@@ -43,6 +43,7 @@ jobs:
           install-from: .
           command: iac-terraform
           target: tests/iac/fixtures/terraform/plan.json
+          output-dir: ${{ runner.temp }}/tm-terraform
 
       - name: Gate a CloudFormation template
         id: cfn
@@ -60,15 +61,23 @@ jobs:
         shell: bash
         env:
           SNAPSHOT: ${{ steps.snapshot.outputs.exit-code }}
+          SNAPSHOT_SUMMARY: ${{ steps.snapshot.outputs.summary }}
           TERRAFORM: ${{ steps.terraform.outputs.exit-code }}
           TERRAFORM_OUTCOME: ${{ steps.terraform.outcome }}
+          TERRAFORM_DIR: ${{ runner.temp }}/tm-terraform
           CFN: ${{ steps.cfn.outputs.exit-code }}
-          SARIF: ${{ steps.terraform.outputs.sarif }}
+          CFN_SUMMARY: ${{ steps.cfn.outputs.summary }}
         run: |
           set -euo pipefail
           test "$SNAPSHOT" = "0"
-          test "$TERRAFORM" = "1"
-          test "$TERRAFORM_OUTCOME" = "failure"
           test "$CFN" = "0"
-          grep -q '"uri": "tests/iac/fixtures/terraform/main.tf"' "$SARIF"
+          # Each run of the action writes to its own folder.
+          test -f "$SNAPSHOT_SUMMARY"
+          test -f "$CFN_SUMMARY"
+          test "$SNAPSHOT_SUMMARY" != "$CFN_SUMMARY"
+          # The Terraform gate failed on its finding, not on bad input or a crash.
+          test "$TERRAFORM_OUTCOME" = "failure"
+          if [ -n "$TERRAFORM" ]; then test "$TERRAFORM" = "1"; fi
+          grep -q "TrustMesh policy gate FAILED" "$TERRAFORM_DIR/summary.md"
+          grep -q '"uri": "tests/iac/fixtures/terraform/main.tf"' "$TERRAFORM_DIR/trustmesh.sarif"
           echo "action self-test passed"

@@ -358,7 +358,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: terraform init && terraform plan -out plan.out && terraform show -json plan.out > plan.json
-      - uses: Bihan-Banerjee/TrustMesh@v1.11.0
+      - uses: Bihan-Banerjee/TrustMesh@v1.11.1
         with:
           command: iac-terraform          # or check (environment JSON), iac-cfn
           target: plan.json
@@ -368,7 +368,8 @@ jobs:
 
 The action uploads SARIF (findings annotate the Terraform lines), keeps one
 comment on the pull request up to date, and writes the job summary. Its outputs
-are `exit-code`, `sarif` and `summary`.
+are `exit-code`, `sarif` and `summary`; set `output-dir` to keep the files in a
+known folder, for example to upload them as an artifact.
 
 To turn a remediation into a pull request (token from `GITHUB_TOKEN` or `GH_TOKEN`):
 

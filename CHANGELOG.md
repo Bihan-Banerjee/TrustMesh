@@ -18,6 +18,25 @@ Every pull request that changes `packages/` must add an entry under
 
 ## [Unreleased]
 
+## [1.11.1] - 2026-12-22
+
+### Added
+
+- Action input `output-dir`: where the SARIF file and the summary are written.
+
+### Fixed
+
+- The GitHub Action's gate step stopped as soon as the gate failed, because
+  GitHub runs bash steps with `-e`. The exit code and the paths were never
+  recorded, so SARIF was not uploaded, no PR comment was posted, and the action's
+  outputs were empty. The step now records the exit code, and the last step
+  fails the job with it.
+- SARIF upload was skipped even when a SARIF file was written: the condition used
+  `hashFiles`, which only looks inside the workspace. It now checks the step's
+  `sarif` output.
+- Each run of the action now writes to its own folder, so a second gate in the
+  same job no longer overwrites the first one's SARIF and summary.
+
 ## [1.11.0] - 2026-12-22
 
 ### Added

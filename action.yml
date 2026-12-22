@@ -33,6 +33,9 @@ inputs:
   install-from:
     description: "Where to install TrustMesh from: pypi, or a local path such as . for this repository."
     default: pypi
+  output-dir:
+    description: Folder for the SARIF file and the summary. Empty means a new folder under RUNNER_TEMP for each run of the action.
+    default: ""
   python-version:
     description: Python version to run TrustMesh with.
     default: "3.12"
@@ -90,30 +93,43 @@ runs:
         TM_FAIL_ON: ${{ inputs.fail-on }}
         TM_SUPPRESSIONS: ${{ inputs.suppressions }}
         TM_ARGS: ${{ inputs.args }}
+        TM_OUTPUT_DIR: ${{ inputs.output-dir }}
       run: |
+        # GitHub runs bash steps with -e. The gate's exit code is recorded here and
+        # enforced by the last step, so this step must not stop when the gate fails.
         set -uo pipefail
-        out="${RUNNER_TEMP}/trustmesh"
-        mkdir -p "$out"
+        if [ -n "$TM_OUTPUT_DIR" ]; then
+          out="$TM_OUTPUT_DIR"
+          mkdir -p "$out"
+        else
+          out="$(mktemp -d "${RUNNER_TEMP}/trustmesh.XXXXXX")"
+        fi
         case "$TM_COMMAND" in
           check) cmd=(trustmesh check "$TM_TARGET") ;;
           iac-terraform) cmd=(trustmesh iac terraform "$TM_TARGET") ;;
           iac-cfn) cmd=(trustmesh iac cfn "$TM_TARGET") ;;
-          *) echo "::error::command must be check, iac-terraform or iac-cfn"; exit 2 ;;
+          *)
+            echo "::error::command must be check, iac-terraform or iac-cfn"
+            echo "exit-code=2" >> "$GITHUB_OUTPUT"
+            exit 2
+            ;;
         esac
         cmd+=(--fail-on "$TM_FAIL_ON" --sarif "$out/trustmesh.sarif" --summary "$out/summary.md")
         if [ -n "$TM_BASELINE" ]; then cmd+=(--baseline "$TM_BASELINE"); fi
         if [ -n "$TM_SUPPRESSIONS" ]; then cmd+=(--suppressions "$TM_SUPPRESSIONS"); fi
         if [ -n "$TM_ARGS" ]; then read -r -a extra <<< "$TM_ARGS"; cmd+=("${extra[@]}"); fi
-        COLUMNS=200 "${cmd[@]}"
-        code=$?
+        code=0
+        COLUMNS=200 "${cmd[@]}" || code=$?
         echo "exit-code=$code" >> "$GITHUB_OUTPUT"
-        echo "sarif=$out/trustmesh.sarif" >> "$GITHUB_OUTPUT"
-        echo "summary=$out/summary.md" >> "$GITHUB_OUTPUT"
-        if [ -f "$out/summary.md" ]; then cat "$out/summary.md" >> "$GITHUB_STEP_SUMMARY"; fi
+        if [ -f "$out/trustmesh.sarif" ]; then echo "sarif=$out/trustmesh.sarif" >> "$GITHUB_OUTPUT"; fi
+        if [ -f "$out/summary.md" ]; then
+          echo "summary=$out/summary.md" >> "$GITHUB_OUTPUT"
+          cat "$out/summary.md" >> "$GITHUB_STEP_SUMMARY"
+        fi
         exit 0
 
     - name: Upload SARIF
-      if: ${{ inputs.upload-sarif == 'true' && hashFiles(format('{0}/trustmesh/trustmesh.sarif', runner.temp)) != '' }}
+      if: ${{ inputs.upload-sarif == 'true' && steps.gate.outputs.sarif != '' }}
       uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
       with:
         sarif_file: ${{ steps.gate.outputs.sarif }}
@@ -127,7 +143,7 @@ runs:
         TM_SUMMARY: ${{ steps.gate.outputs.summary }}
         TM_PR: ${{ github.event.pull_request.number }}
       run: |
-        if [ ! -f "$TM_SUMMARY" ]; then exit 0; fi
+        if [ -z "$TM_SUMMARY" ] || [ ! -f "$TM_SUMMARY" ]; then exit 0; fi
         trustmesh github comment "$TM_SUMMARY" --repo "$GITHUB_REPOSITORY" --pr "$TM_PR" \
           || echo "::warning::could not comment on the pull request (pull requests from forks get a read-only token)"
 
