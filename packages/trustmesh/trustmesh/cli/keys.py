@@ -76,7 +76,7 @@ def keys_hash(
 ) -> None:
     """Print the hashed config entry for an existing key read from stdin.
 
-    Use this to migrate deprecated plaintext entries without rotating the key:
+    Use this to convert a 1.x plaintext entry without rotating the key:
     `echo -n "$KEY" | trustmesh keys hash --tenant team-a`. The key is read from
     standard input so it never appears in the shell history or process list.
     """

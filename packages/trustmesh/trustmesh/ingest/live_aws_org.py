@@ -78,7 +78,7 @@ class _Configured:
 def _retry_config() -> Any:
     try:
         from botocore.config import Config
-    except ImportError:  # pragma: no cover - botocore ships with boto3
+    except ImportError:
         return None
     return Config(retries={"mode": "adaptive", "max_attempts": 10})
 

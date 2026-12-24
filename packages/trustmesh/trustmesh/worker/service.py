@@ -478,13 +478,18 @@ class Worker:
             if not finished:
                 _terminate(process)
                 return JobResult(JobOutcome.TIMED_OUT)
-            if receiver.poll():
+            # The child has exited, so this returns its report or hits end of
+            # file at once. A child that died first (OOM kill, crash) closed its
+            # end without writing: EOFError on POSIX, BrokenPipeError on Windows.
+            try:
                 outcome, error = receiver.recv()
-                return JobResult(JobOutcome(outcome), error)
-            return JobResult(
-                JobOutcome.RETRY,
-                f"job process exited with code {process.exitcode} before reporting a result",
-            )
+            except (EOFError, OSError):
+                return JobResult(
+                    JobOutcome.RETRY,
+                    f"job process exited with code {process.exitcode} "
+                    "before reporting a result",
+                )
+            return JobResult(JobOutcome(outcome), error)
         finally:
             receiver.close()
 

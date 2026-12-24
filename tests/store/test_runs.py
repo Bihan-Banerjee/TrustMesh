@@ -129,3 +129,15 @@ def test_requeue_resets_a_failed_run(db: Database) -> None:
     assert (run["status"], run["attempts"], run["error"]) == ("queued", 0, None)
     assert not requeue_run(db, "r1")  # only failed runs
     assert claim_run(db, "r1", "w1") == 1
+
+
+def test_a_run_finished_while_reaping_is_left_alone(
+    db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from trustmesh.store import runs
+
+    create_run(db, "racing", "starter-org")
+    _age(db, "racing", 7200)
+    # Another process moved the run on between the scan and the update.
+    monkeypatch.setattr(runs, "_rowcount", lambda result: 0)
+    assert reap_stale_runs(db, 3600) == []

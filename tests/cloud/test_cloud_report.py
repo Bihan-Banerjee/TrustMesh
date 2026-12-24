@@ -86,3 +86,14 @@ def test_cloud_report_endpoints(client: TestClient) -> None:
 
     bad = client.post("/clouds/aws/report", json={})
     assert bad.status_code == 404
+
+
+def test_grants_whose_removal_does_not_help_are_skipped() -> None:
+    import json
+
+    scenario = Path(__file__).parents[2] / "scenarios" / "gcp-iam" / "export.json"
+    export = json.loads(scenario.read_text(encoding="utf-8"))
+    rem = build_cloud_report("gcp", export)["remediation"]
+    # Four grants back the findings; one of them does not reduce the count alone.
+    assert (rem["initial_paths"], rem["final_paths"]) == (4, 1)
+    assert [step["paths_after"] for step in rem["steps"]] == [3, 2, 1]

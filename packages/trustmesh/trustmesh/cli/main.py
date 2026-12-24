@@ -924,13 +924,14 @@ def serve(
     """Run the TrustMesh HTTP API (requires the 'api' extra).
 
     Configure API keys with TRUSTMESH_API_KEYS (see 'trustmesh keys generate').
-    Without keys the API is open, which is deprecated outside --dev. With --ui the
+    Without keys the server refuses to start, except with --dev (loopback only) or
+    TRUSTMESH_REQUIRE_AUTH=false behind an authenticating gateway. With --ui the
     web console is served at http://HOST:PORT/ui/ and calls this server.
     """
 
     try:
         import uvicorn
-    except ImportError as exc:  # pragma: no cover
+    except ImportError as exc:
         raise typer.BadParameter(
             "the API server needs the 'api' extra: pip install 'trustmesh[api]'"
         ) from exc
@@ -1272,7 +1273,7 @@ def ingest_aws_org_command(
 
     try:
         from trustmesh.ingest.live_aws_org import ingest_aws_org
-    except ImportError as exc:  # pragma: no cover - needs the aws extra missing
+    except ImportError as exc:
         raise typer.BadParameter(
             "live AWS ingestion needs the 'aws' extra: pip install 'trustmesh[aws]'"
         ) from exc

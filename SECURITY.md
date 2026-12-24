@@ -1,5 +1,6 @@
 # Security Policy
 
+<!-- --8<-- [start:posture] -->
 TrustMesh is a security tool. Please treat vulnerabilities in it with the same care
 you would want for the cloud environments it analyzes.
 
@@ -7,8 +8,9 @@ you would want for the cloud environments it analyzes.
 
 | Version | Supported |
 |---------|-----------|
-| 1.x     | Yes: security fixes ship as patch releases (`1.N.x`) |
-| < 1.0   | No |
+| 2.x     | Yes: security fixes ship as patch releases (`2.N.x`) |
+| 1.16.x  | Security fixes only, until 2027-06-30 |
+| < 1.16  | No |
 
 ## Reporting a vulnerability
 
@@ -30,7 +32,7 @@ We aim to:
 - ship a fix or mitigation as a patch release, credited in `CHANGELOG.md` unless you
   ask us not to.
 
-## Deployment posture (1.x)
+## Deployment posture
 
 - **Analysis is read-only.** TrustMesh never changes your cloud. Live ingestion uses
   only the read-only credentials you supply. Remediations are produced as diffs,
@@ -42,13 +44,13 @@ We aim to:
 - **Always configure API keys.**
   - Generate keys with `trustmesh keys generate`. Configure only their hashed
     `sha256:` entries in `TRUSTMESH_API_KEYS`.
-  - Set `TRUSTMESH_REQUIRE_AUTH=true` (available from 1.1.0) so the service
-    refuses to start without keys.
-  - In 1.x a service started without keys still accepts unauthenticated requests,
-    with a deprecation warning. Use this for local work only (`trustmesh serve
-    --dev`).
-  - 2.0.0 refuses to start without keys.
-- **Built-in edge protections (1.1.0 and later):**
+  - Since 2.0.0 the service refuses to start without keys, and refuses
+    plaintext entries. `trustmesh serve --dev` runs without keys on the
+    loopback interface only, for local work.
+  - `TRUSTMESH_REQUIRE_AUTH=false` runs the API without keys. Use it only
+    behind a gateway that authenticates every request; it logs a warning at
+    startup.
+- **Built-in edge protections:**
   - API keys are compared in constant time against SHA-256 digests.
   - Rate limits apply per key.
   - Failed authentications are throttled per client IP.
@@ -122,3 +124,4 @@ In scope:
 Findings about the deliberately vulnerable Terraform organization in
 `infra/terraform` (it exists to be vulnerable) and about the synthetic scenarios are
 out of scope.
+<!-- --8<-- [end:posture] -->

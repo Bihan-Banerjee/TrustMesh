@@ -15,7 +15,7 @@ from __future__ import annotations
 
 try:
     import numpy  # noqa: F401
-except ImportError as exc:  # pragma: no cover - exercised without the extra
+except ImportError as exc:
     raise ImportError(
         "terminal 3D rendering needs the 'tui' extra: pip install 'trustmesh[tui]'"
     ) from exc

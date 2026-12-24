@@ -1,4 +1,4 @@
-{{- include "trustmesh.legacyValues" . }}
+{{- include "trustmesh.rejectLegacyValues" . }}
 {{- if .Values.scheduler.enabled }}
 apiVersion: apps/v1
 kind: Deployment

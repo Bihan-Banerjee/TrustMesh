@@ -112,6 +112,7 @@ def _trust_outcome(
     """The Allow trust statement that admits the caller, unless a Deny applies."""
 
     allowed: tuple[Statement, tuple[str, ...]] | None = None
+    deny_gates: list[str] = []
     for statement in role.trust_policy:
         if not _allows(statement, action):
             continue
@@ -123,10 +124,15 @@ def _trust_outcome(
         if statement.effect is Effect.DENY:
             if not result.unproven:
                 return None
+            # A deny that might apply gates the edge on its conditions.
+            deny_gates.extend(result.unproven)
             continue
         if allowed is None or (allowed[1] and not result.unproven):
             allowed = (statement, result.unproven)
-    return allowed
+    if allowed is None:
+        return None
+    statement, unproven = allowed
+    return statement, tuple(dict.fromkeys([*unproven, *deny_gates]))
 
 
 def _trust_edge(
@@ -268,13 +274,11 @@ def iam_mapping_edges(
 
 
 def _gcp_sa_targets(binding: dict[str, Any], service_accounts: set[str]) -> list[str]:
-    resource = str(binding.get("resource") or "")
-    if resource.lower().startswith("serviceaccount:"):
-        return [resource.split(":", 1)[1]]
-    if "@" in resource and "/" not in resource:
-        return [resource]
-    if "/serviceAccounts/" in resource:
-        return [resource.rsplit("/", 1)[1]]
+    from trustmesh.gcp.iam import binding_email
+
+    email = binding_email(binding.get("resource"))
+    if email is not None:
+        return [email]
     return sorted(service_accounts)  # a project-level binding covers every SA
 
 

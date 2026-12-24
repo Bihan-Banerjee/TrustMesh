@@ -69,3 +69,16 @@ def test_action_match_examples(pattern: str, action: str, expected: bool) -> Non
 def test_arn_match_is_case_sensitive() -> None:
     assert matching.arn_match("arn:aws:s3:::bucket/*", "arn:aws:s3:::bucket/key")
     assert not matching.arn_match("arn:aws:s3:::Bucket/*", "arn:aws:s3:::bucket/key")
+
+
+@pytest.mark.parametrize(
+    ("pattern", "text", "expected"),
+    [
+        ("s3:Get*", "s3:Get", True),  # trailing stars match the empty rest
+        ("a**", "a", True),
+        ("a*?", "a", False),  # a trailing star then a required character
+        ("a*b", "a", False),
+    ],
+)
+def test_trailing_wildcards(pattern: str, text: str, expected: bool) -> None:
+    assert matching.py_wildcard_match(pattern, text) is expected

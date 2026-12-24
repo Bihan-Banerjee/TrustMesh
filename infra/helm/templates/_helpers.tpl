@@ -237,35 +237,15 @@ tolerations:
 {{- end }}
 
 {{/*
-Values from the 1.2 chart, still accepted in 1.x (removed in 2.0):
-  replicaCount -> api.replicaCount, service -> api.service,
-  resources -> api.resources, env.TRUSTMESH_DATABASE_URL -> database.url.
-A SQLite URL from the old chart is ignored: the chart now keeps SQLite on its own
-volume. Included at the top of every template; setting the same values again is
-harmless.
+Values from the 1.2 chart (replicaCount, service, resources, env) were accepted
+with a warning in 1.x and are refused since 2.0. Included at the top of every
+template, so a values file that still sets one fails with the new name to use.
 */}}
-{{- define "trustmesh.legacyValues" -}}
-{{- if hasKey .Values "replicaCount" }}
-{{- $_ := set .Values.api "replicaCount" .Values.replicaCount }}
-{{- end }}
-{{- if .Values.service }}
-{{- $_ := set .Values.api "service" (merge (deepCopy .Values.service) .Values.api.service) }}
-{{- end }}
-{{- if .Values.resources }}
-{{- $_ := set .Values.api "resources" .Values.resources }}
-{{- end }}
-{{- with .Values.env }}
-{{- $url := default "" .TRUSTMESH_DATABASE_URL }}
-{{- if and $url (not (hasPrefix "sqlite" $url)) (not $.Values.database.url) (not $.Values.database.existingSecret) }}
-{{- $_ := set $.Values.database "url" $url }}
-{{- end }}
-{{- end }}
-{{- end }}
-
-{{- define "trustmesh.legacyKeysInUse" -}}
-{{- $used := list }}
+{{- define "trustmesh.rejectLegacyValues" -}}
+{{- $moved := dict "replicaCount" "api.replicaCount" "service" "api.service" "resources" "api.resources" "env" "database.url (and config for other settings)" }}
 {{- range $key := list "replicaCount" "service" "resources" "env" }}
-{{- if hasKey $.Values $key }}{{ $used = append $used $key }}{{ end }}
+{{- if hasKey $.Values $key }}
+{{- fail (printf "the 1.2 chart value %q was removed in 2.0: set %s instead (see docs/migration-2.0.md)" $key (get $moved $key)) }}
 {{- end }}
-{{- join ", " $used }}
+{{- end }}
 {{- end }}

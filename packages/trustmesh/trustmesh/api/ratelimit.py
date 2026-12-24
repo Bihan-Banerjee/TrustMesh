@@ -126,7 +126,7 @@ class RedisRateLimiter:
     def from_url(cls, url: str, limit: int, window: int) -> RedisRateLimiter:
         try:
             from redis.asyncio import Redis
-        except ImportError as exc:  # pragma: no cover - exercised without the extra
+        except ImportError as exc:
             raise RuntimeError(
                 "TRUSTMESH_RATE_LIMIT_BACKEND=redis needs the 'redis' extra: "
                 "pip install 'trustmesh[redis]'"

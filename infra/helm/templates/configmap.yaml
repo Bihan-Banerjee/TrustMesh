@@ -1,4 +1,4 @@
-{{- include "trustmesh.legacyValues" . }}
+{{- include "trustmesh.rejectLegacyValues" . }}
 {{- include "trustmesh.validate" . -}}
 apiVersion: v1
 kind: ConfigMap

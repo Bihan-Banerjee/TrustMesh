@@ -476,8 +476,8 @@ middlewares):
     ``trustmesh keys generate``) and verified in constant time.
   - Logs and the audit trail show a non-secret key id.
   - A tenant can hold several keys, for rotation.
-  - ``TRUSTMESH_REQUIRE_AUTH`` makes the service refuse to start without keys.
-    This is opt-in in 1.x and the default in 2.0.
+  - The service refuses to start without keys (``TRUSTMESH_REQUIRE_AUTH``, on by
+    default since 2.0); ``--dev`` runs without keys on the loopback interface.
 - **Rate limiting** (``api/ratelimit.py``):
   - Applied after authentication, per key id.
   - Failed authentications are throttled per client IP, so invented keys can

@@ -1,0 +1,79 @@
+site_name: TrustMesh
+site_description: Find, explain, and fix privilege-escalation paths across AWS, Azure, GCP and Kubernetes.
+site_url: https://bihan-banerjee.github.io/TrustMesh/
+repo_url: https://github.com/Bihan-Banerjee/TrustMesh
+repo_name: Bihan-Banerjee/TrustMesh
+edit_uri: edit/main/docs/
+docs_dir: docs
+strict: true
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+    - search.suggest
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      toggle:
+        icon: material/weather-night
+        name: Dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      toggle:
+        icon: material/weather-sunny
+        name: Light mode
+
+# Notes for maintainers, not pages for users.
+exclude_docs: |
+  resume-bullets.md
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight
+  - pymdownx.superfences
+  # Guide pages include sections of the README (one source for both).
+  - pymdownx.snippets:
+      base_path: ["."]
+      check_paths: true
+
+nav:
+  - Home: index.md
+  - Getting started:
+      - Install: install.md
+      - Quick start: quickstart.md
+      - Migrating to 2.0: migration-2.0.md
+  - Guides:
+      - The CLI: guides/cli.md
+      - Terminal UI and 3D graph: guides/tui.md
+      - Web console: guides/web-console.md
+      - Suppressions and reach queries: guides/findings.md
+      - A whole AWS Organization: guides/aws-organizations.md
+      - The AWS action catalog: guides/action-catalog.md
+      - Terraform and CloudFormation: guides/iac.md
+      - GitHub Action and remediation PRs: guides/github-action.md
+      - CloudTrail-aware prioritization: guides/cloudtrail.md
+      - Kubernetes and federation: guides/kubernetes.md
+      - Scheduled scans and alerts: guides/schedules.md
+      - Exports and compliance: guides/exports.md
+  - Deploying:
+      - HTTP API and configuration: deploy/api.md
+      - Container, Compose and Helm: deploy/deployment.md
+      - Security model: security.md
+  - Reference:
+      - CLI: reference/cli.md
+      - HTTP API: reference/api.md
+      - Architecture: architecture.md
+      - Evaluation logic: evaluation-logic.md
+      - Frontend contract: frontend-contract.md
+      - Project overview: PROJECT.md
+  - Changelog: changelog.md

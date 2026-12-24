@@ -394,10 +394,8 @@ def _lines(text: str, path: Path, json_mode: bool) -> dict[str, Location]:
                 match.group(1), (display, text.count("\n", 0, match.start(1)) + 1)
             )
         return lines
-    try:
-        root = yaml.compose(text, Loader=_Loader)
-    except yaml.YAMLError:
-        return lines
+    # The caller has already loaded ``text`` with this loader, so it composes.
+    root = yaml.compose(text, Loader=_Loader)
     if isinstance(root, yaml.MappingNode):
         for key, value in root.value:
             if key.value == "Resources" and isinstance(value, yaml.MappingNode):

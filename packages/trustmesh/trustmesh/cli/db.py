@@ -13,12 +13,9 @@ db_app = typer.Typer(help="Inspect and migrate the database schema.")
 
 
 def _safe(url: str) -> str:
-    from sqlalchemy.engine import make_url
+    from trustmesh.store.db import _redact
 
-    try:
-        return make_url(url).render_as_string(hide_password=True)
-    except Exception:  # an unparsable URL is not worth echoing at all
-        return "<invalid database URL>"
+    return _redact(url)
 
 
 def _database_url(url: str | None) -> str:

@@ -195,8 +195,7 @@ def schedule_serve(
 
     stop = threading.Event()
     signal.signal(signal.SIGINT, lambda *_: stop.set())
-    if hasattr(signal, "SIGTERM"):
-        signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())  # defined on Windows too
     console.print(f"scheduler checking every {interval:g}s; Ctrl+C to stop")
 
     def report(results: list[Any]) -> None:

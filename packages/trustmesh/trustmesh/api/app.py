@@ -113,8 +113,8 @@ def create_app(
 ) -> FastAPI:
     """Build the API.
 
-    ``dev`` is local development mode (``trustmesh serve --dev``): it allows running
-    without API keys even when ``TRUSTMESH_REQUIRE_AUTH`` is set, with a warning.
+    ``dev`` is local development mode (``trustmesh serve --dev``): it runs without
+    API keys, which ``TRUSTMESH_REQUIRE_AUTH`` (the default) otherwise refuses.
     ``runner`` overrides the job runner chosen from settings (for tests).
     ``ui`` serves the bundled web console at ``/ui/`` (default: ``TRUSTMESH_UI``);
     it raises ``UIBundleMissingError`` when the installation has no console.
@@ -217,8 +217,15 @@ def create_app(
             with database.session() as session:
                 session.execute(text("SELECT 1"))
         except Exception as exc:  # database unreachable: not ready
+            # The probe is unauthenticated: name the failure, keep its text (hosts,
+            # SQL, driver messages) in the server log.
+            log.warning("readiness_database_error", error=str(exc))
             return JSONResponse(
-                {"status": "not ready", "detail": str(exc)}, status_code=503
+                {
+                    "status": "not ready",
+                    "detail": f"database unreachable: {type(exc).__name__}",
+                },
+                status_code=503,
             )
         problems = job_runner.problems()
         if problems:

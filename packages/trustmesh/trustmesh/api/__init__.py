@@ -23,6 +23,11 @@ def create_app(*args: Any, **kwargs: Any) -> FastAPI:
 
 
 def app() -> FastAPI:
-    """ASGI entrypoint for `uvicorn trustmesh.api:app --factory`."""
+    """ASGI factory, kept for `uvicorn trustmesh.api:app --factory`.
+
+    Prefer `trustmesh.api.app:create_app`: once the :mod:`trustmesh.api.app`
+    submodule is imported, Python rebinds this package's `app` attribute to it,
+    so this name works only when it is resolved before anything imports the app.
+    """
 
     return create_app()

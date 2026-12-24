@@ -1,4 +1,4 @@
-{{- include "trustmesh.legacyValues" . }}
+{{- include "trustmesh.rejectLegacyValues" . }}
 TrustMesh {{ .Chart.AppVersion }} is installed as {{ include "trustmesh.fullname" . }}.
 
 Shape:
@@ -20,9 +20,4 @@ Check readiness (database{{ if include "trustmesh.workerEnabled" . }} and queue{
   kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/instance={{ .Release.Name }}
 {{- if include "trustmesh.workerEnabled" . }}
   kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "trustmesh.fullname" . }}-worker -- trustmesh queue status
-{{- end }}
-{{- with include "trustmesh.legacyKeysInUse" . }}
-
-DEPRECATED values in use ({{ . }}): they still work in 1.x and are removed in 2.0.
-Move them to api.replicaCount, api.service, api.resources, and database.url.
 {{- end }}

@@ -35,7 +35,7 @@ from trustmesh.ir.models import (
 def _require_boto3() -> Any:
     try:
         import boto3
-    except ImportError as exc:  # pragma: no cover - exercised only without the extra
+    except ImportError as exc:
         raise ImportError(
             "live AWS ingestion needs the 'aws' extra: pip install 'trustmesh[aws]'"
         ) from exc
@@ -154,14 +154,16 @@ def _ingest_users(iam: Any, account: str, cache: dict[str, Policy]) -> list[Iden
                 ]
             ]
             groups = [g["Arn"] for g in iam.list_groups_for_user(UserName=name)["Groups"]]
-            boundary = _boundary_id(iam, user.get("PermissionsBoundary"), cache)
+            # ListUsers leaves out the boundary and the tags: GetUser has them.
+            detail = iam.get_user(UserName=name)["User"]
+            boundary = _boundary_id(iam, detail.get("PermissionsBoundary"), cache)
             users.append(
                 Identity(
                     identity_id=user["Arn"],
                     name=name,
                     type=IdentityType.USER,
                     account=account,
-                    tags=_tags(user.get("Tags")),
+                    tags=_tags(detail.get("Tags")),
                     attached_policy_ids=attached,
                     inline_policies=_inline_policies(
                         iam, "list_user_policies", "get_user_policy", "UserName", name
@@ -188,14 +190,16 @@ def _ingest_roles(iam: Any, account: str, cache: dict[str, Policy]) -> list[Iden
                 _decode_document(role["AssumeRolePolicyDocument"]),
                 role_id=role["Arn"],
             )
-            boundary = _boundary_id(iam, role.get("PermissionsBoundary"), cache)
+            # ListRoles leaves out the boundary and the tags: GetRole has them.
+            detail = iam.get_role(RoleName=name)["Role"]
+            boundary = _boundary_id(iam, detail.get("PermissionsBoundary"), cache)
             roles.append(
                 Identity(
                     identity_id=role["Arn"],
                     name=name,
                     type=IdentityType.ROLE,
                     account=account,
-                    tags=_tags(role.get("Tags")),
+                    tags=_tags(detail.get("Tags")),
                     attached_policy_ids=attached,
                     inline_policies=_inline_policies(
                         iam, "list_role_policies", "get_role_policy", "RoleName", name
@@ -308,7 +312,8 @@ def _ingest_s3(session: Any, account: str, cache: dict[str, Policy]) -> list[Res
 def _ingest_kms(session: Any, account: str, cache: dict[str, Policy]) -> list[Resource]:
     kms = session.client("kms")
     out: list[Resource] = []
-    for key in kms.list_keys().get("Keys", []):
+    keys = (k for page in kms.get_paginator("list_keys").paginate() for k in page["Keys"])
+    for key in keys:
         key_id = key["KeyId"]
         arn = key.get("KeyArn", f"arn:aws:kms:*:{account}:key/{key_id}")
         policy_id = None

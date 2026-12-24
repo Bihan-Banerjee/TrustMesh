@@ -238,7 +238,7 @@ class _HttpNotifier:
             raise IntegrationError(f"delivery failed: HTTP {response.status_code}")
         return response
 
-    def notify(self, alert: DriftAlert) -> None:  # pragma: no cover - overridden
+    def notify(self, alert: DriftAlert) -> None:
         raise NotImplementedError
 
 

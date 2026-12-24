@@ -1,0 +1,2223 @@
+{
+  "components": {
+    "schemas": {
+      "Account": {
+        "additionalProperties": false,
+        "description": "An AWS account and the org-level controls that apply to it.\n\n``scp_levels`` holds the SCPs at each level of the hierarchy, from the root\ndown to the account itself: ``[[root SCPs], [OU SCPs], ..., [account SCPs]]``.\nAn action is allowed only if, at every level, some SCP allows it (and no SCP\nanywhere denies it). ``rcp_levels`` is the same for resource control policies,\nwhich apply to requests made to this account's resources.\n\n``scp_ids`` is the 1.x single-level form, still read: when ``scp_levels`` is\nempty it counts as one level (see :meth:`effective_scp_levels`).",
+        "properties": {
+          "account_id": {
+            "title": "Account Id",
+            "type": "string"
+          },
+          "is_management": {
+            "default": false,
+            "description": "the organization's management account: SCPs and RCPs do not apply",
+            "title": "Is Management",
+            "type": "boolean"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          },
+          "org_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "AWS Organizations id (o-xxxx) this account belongs to, if known",
+            "title": "Org Id"
+          },
+          "ou_path": {
+            "description": "root id, then each OU id down to the account",
+            "items": {
+              "type": "string"
+            },
+            "title": "Ou Path",
+            "type": "array"
+          },
+          "rcp_levels": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Rcp Levels",
+            "type": "array"
+          },
+          "scp_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scp Ids",
+            "type": "array"
+          },
+          "scp_levels": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Scp Levels",
+            "type": "array"
+          }
+        },
+        "required": [
+          "account_id"
+        ],
+        "title": "Account",
+        "type": "object"
+      },
+      "AnalyzeResponse": {
+        "properties": {
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "status"
+        ],
+        "title": "AnalyzeResponse",
+        "type": "object"
+      },
+      "Condition": {
+        "additionalProperties": false,
+        "description": "A single condition operator entry from a statement ``Condition`` block.\n\nAWS conditions are ``{operator: {key: [values]}}``. We flatten each\noperator/key pair into one ``Condition`` so the evaluator can iterate a list\nand clearly report which entries it can prove, which it treats as unproven,\nand which use an operator TrustMesh does not yet support.",
+        "properties": {
+          "key": {
+            "description": "condition key, e.g. aws:SourceIp, aws:PrincipalOrgID",
+            "title": "Key",
+            "type": "string"
+          },
+          "operator": {
+            "description": "e.g. StringEquals, IpAddress, ArnLike, Bool",
+            "title": "Operator",
+            "type": "string"
+          },
+          "values": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Values",
+            "type": "array"
+          }
+        },
+        "required": [
+          "operator",
+          "key"
+        ],
+        "title": "Condition",
+        "type": "object"
+      },
+      "Effect": {
+        "enum": [
+          "Allow",
+          "Deny"
+        ],
+        "title": "Effect",
+        "type": "string"
+      },
+      "Environment": {
+        "additionalProperties": false,
+        "description": "A complete snapshot of an environment: the analyzer's top-level input.\n\nPolicies are stored in a lookup so identities and resources reference them by\nid, avoiding duplication of managed policies attached to many principals.",
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/Account"
+            },
+            "title": "Accounts",
+            "type": "array"
+          },
+          "captured_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO-8601 capture time, used for temporal snapshots",
+            "title": "Captured At"
+          },
+          "environment_id": {
+            "title": "Environment Id",
+            "type": "string"
+          },
+          "identities": {
+            "items": {
+              "$ref": "#/components/schemas/Identity"
+            },
+            "title": "Identities",
+            "type": "array"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          },
+          "organizational_units": {
+            "items": {
+              "$ref": "#/components/schemas/OrganizationalUnit"
+            },
+            "title": "Organizational Units",
+            "type": "array"
+          },
+          "policies": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Policy"
+            },
+            "description": "policy_id -> Policy",
+            "title": "Policies",
+            "type": "object"
+          },
+          "resources": {
+            "items": {
+              "$ref": "#/components/schemas/Resource"
+            },
+            "title": "Resources",
+            "type": "array"
+          },
+          "trusts": {
+            "items": {
+              "$ref": "#/components/schemas/TrustRelationship"
+            },
+            "title": "Trusts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "environment_id"
+        ],
+        "title": "Environment",
+        "type": "object"
+      },
+      "EnvironmentSummary": {
+        "properties": {
+          "environment_id": {
+            "title": "Environment Id",
+            "type": "string"
+          },
+          "identities": {
+            "title": "Identities",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "resources": {
+            "title": "Resources",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "environment_id",
+          "name",
+          "identities",
+          "resources"
+        ],
+        "title": "EnvironmentSummary",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "Identity": {
+        "additionalProperties": false,
+        "description": "A user, role, group, or federated/service principal.",
+        "properties": {
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "attached_policy_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Attached Policy Ids",
+            "type": "array"
+          },
+          "externally_assumable": {
+            "default": false,
+            "description": "true if a principal outside this account or the public can assume it",
+            "title": "Externally Assumable",
+            "type": "boolean"
+          },
+          "group_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Group Ids",
+            "type": "array"
+          },
+          "identity_id": {
+            "description": "stable id, ARN for AWS principals",
+            "title": "Identity Id",
+            "type": "string"
+          },
+          "inline_policies": {
+            "items": {
+              "$ref": "#/components/schemas/InlinePolicy"
+            },
+            "title": "Inline Policies",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "permission_boundary_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Permission Boundary Id"
+          },
+          "tags": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "object"
+          },
+          "trust_policy": {
+            "description": "assume-role policy statements (roles only)",
+            "items": {
+              "$ref": "#/components/schemas/Statement"
+            },
+            "title": "Trust Policy",
+            "type": "array"
+          },
+          "type": {
+            "$ref": "#/components/schemas/IdentityType"
+          }
+        },
+        "required": [
+          "identity_id",
+          "name",
+          "type",
+          "account"
+        ],
+        "title": "Identity",
+        "type": "object"
+      },
+      "IdentityType": {
+        "description": "The kind of principal a node represents.",
+        "enum": [
+          "user",
+          "role",
+          "group",
+          "federated",
+          "service",
+          "root"
+        ],
+        "title": "IdentityType",
+        "type": "string"
+      },
+      "InlinePolicy": {
+        "additionalProperties": false,
+        "description": "An inline policy embedded directly on an identity.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "statements": {
+            "items": {
+              "$ref": "#/components/schemas/Statement"
+            },
+            "title": "Statements",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "InlinePolicy",
+        "type": "object"
+      },
+      "IntegrationCreate": {
+        "properties": {
+          "config": {
+            "additionalProperties": true,
+            "title": "Config",
+            "type": "object"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "min_severity": {
+            "default": "high",
+            "title": "Min Severity",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "renotify_days": {
+            "default": 7,
+            "title": "Renotify Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "config"
+        ],
+        "title": "IntegrationCreate",
+        "type": "object"
+      },
+      "JobRequest": {
+        "properties": {
+          "kind": {
+            "default": "analyze",
+            "enum": [
+              "analyze",
+              "graph",
+              "report"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "title": "JobRequest",
+        "type": "object"
+      },
+      "JobResponse": {
+        "properties": {
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "status",
+          "kind"
+        ],
+        "title": "JobResponse",
+        "type": "object"
+      },
+      "OrganizationalUnit": {
+        "additionalProperties": false,
+        "description": "A node of the AWS Organizations tree: the root (``r-...``) or an OU.",
+        "properties": {
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          },
+          "ou_id": {
+            "title": "Ou Id",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None for the root",
+            "title": "Parent Id"
+          },
+          "rcp_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Rcp Ids",
+            "type": "array"
+          },
+          "scp_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scp Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ou_id"
+        ],
+        "title": "OrganizationalUnit",
+        "type": "object"
+      },
+      "Policy": {
+        "additionalProperties": false,
+        "description": "A policy document. ``attached_to`` names what this document governs.",
+        "properties": {
+          "attached_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "identity id or resource arn this document is attached to",
+            "title": "Attached To"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PolicyKind"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "policy_id": {
+            "title": "Policy Id",
+            "type": "string"
+          },
+          "statements": {
+            "items": {
+              "$ref": "#/components/schemas/Statement"
+            },
+            "title": "Statements",
+            "type": "array"
+          },
+          "version": {
+            "default": "2012-10-17",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "policy_id",
+          "name",
+          "kind"
+        ],
+        "title": "Policy",
+        "type": "object"
+      },
+      "PolicyKind": {
+        "description": "Where a policy document comes from, which changes how it is evaluated.",
+        "enum": [
+          "managed",
+          "inline",
+          "resource",
+          "trust",
+          "scp",
+          "rcp",
+          "boundary"
+        ],
+        "title": "PolicyKind",
+        "type": "string"
+      },
+      "Resource": {
+        "additionalProperties": false,
+        "description": "A non-identity resource such as an S3 bucket, KMS key, or Lambda.",
+        "properties": {
+          "account": {
+            "title": "Account",
+            "type": "string"
+          },
+          "arn": {
+            "title": "Arn",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner"
+          },
+          "resource_policy_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Policy Id"
+          },
+          "resource_type": {
+            "title": "Resource Type",
+            "type": "string"
+          },
+          "sensitivity": {
+            "$ref": "#/components/schemas/Sensitivity",
+            "default": "none"
+          },
+          "service": {
+            "title": "Service",
+            "type": "string"
+          },
+          "tags": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "object"
+          }
+        },
+        "required": [
+          "arn",
+          "name",
+          "service",
+          "resource_type",
+          "account"
+        ],
+        "title": "Resource",
+        "type": "object"
+      },
+      "ScheduleCreate": {
+        "properties": {
+          "cron": {
+            "title": "Cron",
+            "type": "string"
+          },
+          "enabled": {
+            "default": true,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "environment_id": {
+            "title": "Environment Id",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ScheduleSource"
+          }
+        },
+        "required": [
+          "environment_id",
+          "cron"
+        ],
+        "title": "ScheduleCreate",
+        "type": "object"
+      },
+      "ScheduleSource": {
+        "properties": {
+          "kind": {
+            "default": "environment",
+            "enum": [
+              "environment",
+              "aws"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region"
+          }
+        },
+        "title": "ScheduleSource",
+        "type": "object"
+      },
+      "ScheduleUpdate": {
+        "properties": {
+          "cron": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cron"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "ScheduleUpdate",
+        "type": "object"
+      },
+      "Sensitivity": {
+        "description": "Tag-based sensitivity of a resource, used by the risk scoring engine.",
+        "enum": [
+          "none",
+          "internal",
+          "prod",
+          "pii",
+          "financial",
+          "secrets"
+        ],
+        "title": "Sensitivity",
+        "type": "string"
+      },
+      "Statement": {
+        "additionalProperties": false,
+        "description": "One statement inside a policy document, with provenance preserved.",
+        "properties": {
+          "actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/Condition"
+            },
+            "title": "Conditions",
+            "type": "array"
+          },
+          "effect": {
+            "$ref": "#/components/schemas/Effect"
+          },
+          "not_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Not Actions",
+            "type": "array"
+          },
+          "not_principals": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Not Principals",
+            "type": "array"
+          },
+          "not_resources": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Not Resources",
+            "type": "array"
+          },
+          "principals": {
+            "description": "principal ARNs for resource-based and trust policies",
+            "items": {
+              "type": "string"
+            },
+            "title": "Principals",
+            "type": "array"
+          },
+          "resources": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Resources",
+            "type": "array"
+          },
+          "sid": {
+            "description": "stable statement id, synthesized if absent in source",
+            "title": "Sid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sid",
+          "effect"
+        ],
+        "title": "Statement",
+        "type": "object"
+      },
+      "TrustRelationship": {
+        "additionalProperties": false,
+        "description": "A resolved edge from a trusting principal to an assumable role.\n\nDerived from a role's trust (assume-role) policy during ingestion so the\ngraph builder does not have to re-parse trust documents.",
+        "properties": {
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/Condition"
+            },
+            "title": "Conditions",
+            "type": "array"
+          },
+          "cross_account": {
+            "default": false,
+            "title": "Cross Account",
+            "type": "boolean"
+          },
+          "from_principal": {
+            "title": "From Principal",
+            "type": "string"
+          },
+          "sid": {
+            "title": "Sid",
+            "type": "string"
+          },
+          "to_role": {
+            "title": "To Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from_principal",
+          "to_role",
+          "sid"
+        ],
+        "title": "TrustRelationship",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "Graph-based cloud IAM privilege-escalation analyzer.",
+    "title": "TrustMesh",
+    "version": "2"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/audit": {
+      "get": {
+        "description": "The caller's audit trail, newest first (tenant scoped, paginated).",
+        "operationId": "audit_events_audit_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Audit Events Audit Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Audit Events",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
+    "/clouds/{cloud}/report": {
+      "post": {
+        "description": "Analyze an Azure, GCP or Kubernetes export and return a report-shaped payload.",
+        "operationId": "cloud_report_clouds__cloud__report_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cloud",
+            "required": true,
+            "schema": {
+              "title": "Cloud",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Export",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Cloud Report Clouds  Cloud  Report Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cloud Report"
+      }
+    },
+    "/environments": {
+      "get": {
+        "operationId": "list_environments_endpoint_environments_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Environments Endpoint Environments Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Environments Endpoint"
+      },
+      "post": {
+        "operationId": "post_environment_environments_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Environment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Environment"
+      }
+    },
+    "/environments/{environment_id}": {
+      "get": {
+        "operationId": "get_environment_environments__environment_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "environment_id",
+            "required": true,
+            "schema": {
+              "title": "Environment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Environment"
+      }
+    },
+    "/environments/{environment_id}/analyze": {
+      "post": {
+        "operationId": "analyze_environment_environments__environment_id__analyze_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "environment_id",
+            "required": true,
+            "schema": {
+              "title": "Environment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyzeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Analyze Environment"
+      }
+    },
+    "/environments/{environment_id}/compliance": {
+      "get": {
+        "description": "Findings related to each control of ``framework`` (or ``all``).",
+        "operationId": "environment_compliance_environments__environment_id__compliance_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "environment_id",
+            "required": true,
+            "schema": {
+              "title": "Environment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "framework",
+            "required": false,
+            "schema": {
+              "default": "nist-800-53-r5",
+              "title": "Framework",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Environment Compliance Environments  Environment Id  Compliance Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Environment Compliance"
+      }
+    },
+    "/environments/{environment_id}/export": {
+      "get": {
+        "description": "The environment's findings as ocsf|asff|csv|md|html|junit|splunk|sarif.",
+        "operationId": "environment_export_environments__environment_id__export_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "environment_id",
+            "required": true,
+            "schema": {
+              "title": "Environment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": true,
+            "schema": {
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "account_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "region",
+            "required": false,
+            "schema": {
+              "default": "us-east-1",
+              "title": "Region",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fail_on",
+            "required": false,
+            "schema": {
+              "default": "high",
+              "title": "Fail On",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Environment Export"
+      }
+    },
+    "/environments/{environment_id}/graph": {
+      "get": {
+        "operationId": "environment_graph_environments__environment_id__graph_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "environment_id",
+            "required": true,
+            "schema": {
+              "title": "Environment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Environment Graph Environments  Environment Id  Graph Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Environment Graph"
+      }
+    },
+    "/environments/{environment_id}/graph/tile": {
+      "get": {
+        "operationId": "environment_graph_tile_environments__environment_id__graph_tile_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "environment_id",
+            "required": true,
+            "schema": {
+              "title": "Environment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "focus",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Focus"
+            }
+          },
+          {
+            "in": "query",
+            "name": "radius",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "title": "Radius",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 400,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Environment Graph Tile Environments  Environment Id  Graph Tile Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Environment Graph Tile"
+      }
+    },
+    "/environments/{environment_id}/jobs": {
+      "post": {
+        "description": "Queue an analyze, graph, or report build off the request path.\n\nFor very large environments, use this instead of the synchronous\n``/graph`` and ``/report`` endpoints: it returns a run id to poll via\n``GET /runs/{id}``, whose ``findings`` field holds the finished result.",
+        "operationId": "submit_job_environments__environment_id__jobs_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "environment_id",
+            "required": true,
+            "schema": {
+              "title": "Environment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit Job"
+      }
+    },
+    "/environments/{environment_id}/query/reach": {
+      "get": {
+        "description": "Who can reach ``target``, or what ``source`` can reach (give exactly one).\n\nEither takes a full ARN or a name that matches exactly one node.",
+        "operationId": "environment_reach_query_environments__environment_id__query_reach_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "environment_id",
+            "required": true,
+            "schema": {
+              "title": "Environment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "target",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Target"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Environment Reach Query Environments  Environment Id  Query Reach Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Environment Reach Query"
+      }
+    },
+    "/environments/{environment_id}/remediate": {
+      "post": {
+        "operationId": "remediate_environment_environments__environment_id__remediate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "environment_id",
+            "required": true,
+            "schema": {
+              "title": "Environment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Remediate Environment Environments  Environment Id  Remediate Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remediate Environment"
+      }
+    },
+    "/environments/{environment_id}/report": {
+      "get": {
+        "operationId": "environment_report_environments__environment_id__report_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "environment_id",
+            "required": true,
+            "schema": {
+              "title": "Environment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Environment Report Environments  Environment Id  Report Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Environment Report"
+      }
+    },
+    "/federate/report": {
+      "post": {
+        "description": "Analyze several exports (``{\"exports\": [...]}``) as one federated graph.",
+        "operationId": "federated_report_federate_report_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "title": "Body",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Federated Report Federate Report Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Federated Report"
+      }
+    },
+    "/healthz": {
+      "get": {
+        "operationId": "healthz_healthz_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Healthz Healthz Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Healthz",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
+    "/integrations": {
+      "get": {
+        "operationId": "list_integrations_integrations_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Integrations Integrations Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Integrations",
+        "tags": [
+          "schedules"
+        ]
+      },
+      "post": {
+        "operationId": "create_integration_integrations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntegrationCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Create Integration Integrations Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Integration",
+        "tags": [
+          "schedules"
+        ]
+      }
+    },
+    "/integrations/{integration_id}": {
+      "delete": {
+        "operationId": "delete_integration_integrations__integration_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "integration_id",
+            "required": true,
+            "schema": {
+              "title": "Integration Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Integration",
+        "tags": [
+          "schedules"
+        ]
+      }
+    },
+    "/integrations/{integration_id}/test": {
+      "post": {
+        "operationId": "test_integration_integrations__integration_id__test_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "integration_id",
+            "required": true,
+            "schema": {
+              "title": "Integration Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Test Integration Integrations  Integration Id  Test Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Test Integration",
+        "tags": [
+          "schedules"
+        ]
+      }
+    },
+    "/metrics": {
+      "get": {
+        "operationId": "metrics_metrics_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Metrics"
+      }
+    },
+    "/readyz": {
+      "get": {
+        "operationId": "readyz_readyz_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Readyz",
+        "tags": [
+          "ops"
+        ]
+      }
+    },
+    "/runs/{run_id}": {
+      "get": {
+        "operationId": "read_run_runs__run_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Read Run Runs  Run Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Run"
+      }
+    },
+    "/schedules": {
+      "get": {
+        "operationId": "list_schedules_schedules_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response List Schedules Schedules Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Schedules",
+        "tags": [
+          "schedules"
+        ]
+      },
+      "post": {
+        "operationId": "create_schedule_schedules_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Create Schedule Schedules Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Schedule",
+        "tags": [
+          "schedules"
+        ]
+      }
+    },
+    "/schedules/{schedule_id}": {
+      "delete": {
+        "operationId": "delete_schedule_schedules__schedule_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "schedule_id",
+            "required": true,
+            "schema": {
+              "title": "Schedule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Schedule",
+        "tags": [
+          "schedules"
+        ]
+      },
+      "get": {
+        "operationId": "read_schedule_schedules__schedule_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "schedule_id",
+            "required": true,
+            "schema": {
+              "title": "Schedule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Read Schedule Schedules  Schedule Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Schedule",
+        "tags": [
+          "schedules"
+        ]
+      },
+      "patch": {
+        "operationId": "update_schedule_schedules__schedule_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "schedule_id",
+            "required": true,
+            "schema": {
+              "title": "Schedule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Update Schedule Schedules  Schedule Id  Patch",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Schedule",
+        "tags": [
+          "schedules"
+        ]
+      }
+    },
+    "/schedules/{schedule_id}/run": {
+      "post": {
+        "operationId": "run_schedule_schedules__schedule_id__run_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "schedule_id",
+            "required": true,
+            "schema": {
+              "title": "Schedule Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Run Schedule Schedules  Schedule Id  Run Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Schedule",
+        "tags": [
+          "schedules"
+        ]
+      }
+    },
+    "/timelines/{scenario}": {
+      "get": {
+        "operationId": "scenario_timeline_timelines__scenario__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario",
+            "required": true,
+            "schema": {
+              "title": "Scenario",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Scenario Timeline Timelines  Scenario  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Scenario Timeline"
+      }
+    },
+    "/version": {
+      "get": {
+        "operationId": "version_version_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Version Version Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Version",
+        "tags": [
+          "ops"
+        ]
+      }
+    }
+  }
+}

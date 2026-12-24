@@ -6,6 +6,8 @@ __pycache__/
 build/
 dist/
 dist-*/
+# MkDocs output (mkdocs build)
+/site/
 .venv/
 venv/
 .mypy_cache/

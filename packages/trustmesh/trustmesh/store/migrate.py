@@ -14,6 +14,7 @@ once (for example as init containers) and exactly one does the work.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 import sqlalchemy as sa
 from alembic import command
@@ -67,7 +68,7 @@ def alembic_config(url: str | None = None) -> Config:
 
 def head_revision() -> str:
     head = ScriptDirectory.from_config(alembic_config()).get_current_head()
-    if head is None:  # pragma: no cover - the package always ships migrations
+    if head is None:  # the package always ships migrations
         raise RuntimeError("no migrations found in trustmesh/migrations")
     return head
 
@@ -120,12 +121,7 @@ def upgrade_database(url: str | None = None, revision: str = "head") -> UpgradeR
     engine = _engine(resolved)
     try:
         with engine.begin() as connection:
-            if connection.dialect.name == "postgresql":
-                # Held until this transaction ends; concurrent upgraders wait here.
-                connection.execute(
-                    sa.text("SELECT pg_advisory_xact_lock(:key)"),
-                    {"key": ADVISORY_LOCK_KEY},
-                )
+            _serialize_upgrades(connection)
             config.attributes["connection"] = connection
             before = MigrationContext.configure(connection).get_current_revision()
             tables = set(sa.inspect(connection).get_table_names())
@@ -137,3 +133,17 @@ def upgrade_database(url: str | None = None, revision: str = "head") -> UpgradeR
     finally:
         engine.dispose()
     return UpgradeResult(before=before, after=after, adopted=adopted)
+
+
+def _serialize_upgrades(connection: Any) -> None:
+    """On Postgres, make concurrent upgraders wait for each other.
+
+    The advisory lock is held until the transaction ends. SQLite serializes
+    writers on its own, so other dialects need nothing here.
+    """
+
+    if connection.dialect.name == "postgresql":
+        connection.execute(
+            sa.text("SELECT pg_advisory_xact_lock(:key)"),
+            {"key": ADVISORY_LOCK_KEY},
+        )

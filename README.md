@@ -1,20 +1,28 @@
 # TrustMesh
 
 [![CI](https://github.com/Bihan-Banerjee/TrustMesh/actions/workflows/ci.yml/badge.svg)](https://github.com/Bihan-Banerjee/TrustMesh/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/trustmesh)](https://pypi.org/project/trustmesh/)
 
 Graph-based cloud IAM privilege-escalation analyzer. TrustMesh ingests AWS IAM
-configuration (and Azure RBAC), models identities and resources as a graph,
+configuration (with Azure RBAC, GCP IAM, Kubernetes RBAC, and Terraform or
+CloudFormation), models identities and resources as a graph,
 evaluates policy semantics correctly, and finds privilege-escalation paths: chains
 of permissions that let a low-privilege identity reach a sensitive resource or
 escalate to administrator. For every path it produces a risk score, a plain-language
 explanation traced to the exact policy statements, and a remediation whose effect
 it measures by re-running the analysis.
 
+**Documentation:** [bihan-banerjee.github.io/TrustMesh](https://bihan-banerjee.github.io/TrustMesh/)
+(guides, CLI and API reference). Upgrading from 1.x? Read the
+[2.0 migration guide](https://github.com/Bihan-Banerjee/TrustMesh/blob/main/docs/migration-2.0.md).
+
 ![TrustMesh landing](https://raw.githubusercontent.com/Bihan-Banerjee/TrustMesh/main/docs/screenshots/landing.png)
 
 ![Architecture](https://raw.githubusercontent.com/Bihan-Banerjee/TrustMesh/main/docs/architecture.svg)
 
 ## Highlights
+
+<!-- --8<-- [start:highlights] -->
 
 - **Correct policy evaluation.** Explicit-deny precedence, identity plus
   resource-based combination, permission boundaries, SCPs and RCPs per level of
@@ -86,8 +94,11 @@ it measures by re-running the analysis.
   tiling, a react-three-fiber 3D attack-path view with a step-by-step replay, a
   command palette, grouped findings, a dashboard with a before/after remediation
   toggle, and a time-travel timeline of the attack surface.
+<!-- --8<-- [end:highlights] -->
 
 ## Measured results
+
+<!-- --8<-- [start:measured] -->
 
 | Metric | Value |
 | --- | --- |
@@ -100,8 +111,11 @@ it measures by re-running the analysis.
 
 Reproduce with `python benchmarks/run.py` (writes `matcher.png`, `scale.png`,
 `whatif.png`) and `pwsh scripts/demo.ps1`.
+<!-- --8<-- [end:measured] -->
 
 ## The UI
+
+<!-- --8<-- [start:ui] -->
 
 Generate the screenshots below with `node scripts/capture_screenshots.mjs`
 (see [docs/screenshots/](https://github.com/Bihan-Banerjee/TrustMesh/tree/main/docs/screenshots)).
@@ -147,7 +161,10 @@ The console's other views:
 Offline, the sample picker in the top bar switches between three bundled
 reports: the starter org, the starter org with its CloudTrail sample applied, and
 the EKS + IRSA federated scenario (`?sample=usage` or `?sample=federated`).
+<!-- --8<-- [end:ui] -->
 ## Install
+
+<!-- --8<-- [start:install] -->
 
 From a release (1.x releases are on GitHub; PyPI starts with 2.0):
 
@@ -172,8 +189,11 @@ pure-Python implementation. Pick only the extras you need:
 | `llm` | the LLM-assisted stakeholder report |
 | `tui` | `trustmesh graph render` and `trustmesh tui`: the 3D graph and the interactive terminal UI (numpy, Textual) |
 | `all` | all of the above |
+<!-- --8<-- [end:install] -->
 
 ## Quick start (from source)
+
+<!-- --8<-- [start:quickstart] -->
 
 ```bash
 python -m venv .venv
@@ -197,23 +217,28 @@ bash scripts/demo.sh       # Linux / macOS
 Serve the API together with the web console:
 
 ```bash
-trustmesh serve --ui                 # API and console on http://localhost:8000
+trustmesh serve --dev --ui           # local: API and console on http://localhost:8000
 ```
 
 `--ui` serves the console bundled in the release wheel at `/ui/`, already pointed
-at the same server; it asks for an API key when the server needs one. In a source
+at the same server; it asks for an API key when the server needs one. `--dev`
+runs without keys on the loopback interface only; anywhere else, configure keys
+first (see "Authentication and edge protection"). In a source
 checkout, build the bundle first with `python scripts/bundle_ui.py`, or run the
 console's dev server instead:
 
 ```bash
-trustmesh serve                              # http://localhost:8000
+trustmesh serve --dev                        # http://localhost:8000
 cd frontend && npm install && npm run dev    # http://localhost:5173
 ```
 
 The dev server loads a bundled sample by default (no backend needed); point it at
 the API with `http://localhost:5173/?api=http://localhost:8000&env=starter-org`.
+<!-- --8<-- [end:quickstart] -->
 
 ## CLI
+
+<!-- --8<-- [start:cli] -->
 
 ```
 trustmesh scenarios list | emit             # the built-in CTF scenario library
@@ -262,8 +287,11 @@ trustmesh worker [--concurrency N] [--burst] # run queued jobs (needs TRUSTMESH_
 trustmesh queue status | dead | requeue-dead # inspect and manage the job queue
 trustmesh db upgrade | status [--check]      # migrate or inspect the database schema
 ```
+<!-- --8<-- [end:cli] -->
 
 ### The graph in the terminal
+
+<!-- --8<-- [start:terminal-graph] -->
 
 `trustmesh graph render` draws the identity graph in 3D, with attack paths lit and
 a pulse running along each one toward the admin it reaches:
@@ -280,8 +308,11 @@ graphics protocol, iTerm2 inline images, or Sixel; otherwise braille, half-block
 or plain ASCII text cells, in truecolor, 256 colors, or none. Piped or logged
 output is plain ASCII. `trustmesh doctor` shows the choice, and `--renderer`
 overrides it.
+<!-- --8<-- [end:terminal-graph] -->
 
 ### The AWS action catalog
+
+<!-- --8<-- [start:catalog] -->
 
 TrustMesh ships the full AWS action catalog (24k actions across 477 services,
 with access levels, resource types, and condition keys), generated from AWS's
@@ -297,7 +328,23 @@ TRUSTMESH_CATALOG=actions.json trustmesh analyze env.json
 A condition on a key no service defines, such as the typo `aws:SorceIp`, is
 reported as an "unknown condition key".
 
+GCP predefined roles expand over a curated set of escalation-relevant roles by
+default. To cover every predefined role, build a catalog from the IAM API with
+your own read-only credentials (or from a saved `gcloud iam roles list
+--format=json`):
+
+```bash
+trustmesh catalog gcp-roles -o gcp-roles.json            # live, needs google-auth
+trustmesh catalog gcp-roles --from roles.json -o gcp-roles.json
+TRUSTMESH_GCP_ROLES=gcp-roles.json trustmesh gcp export.json
+```
+
+Azure exports carry their role definitions in full, so Azure needs no catalog.
+<!-- --8<-- [end:catalog] -->
+
 ### A whole AWS Organization
+
+<!-- --8<-- [start:aws-org] -->
 
 `trustmesh ingest aws-org` runs with credentials in the management account (or a
 delegated administrator). It reads the OU tree and every SCP and RCP with where
@@ -323,8 +370,11 @@ trustmesh ingest aws-org --role-name TrustMeshReadOnly --exclude "ou-*-sandbox*"
 `TRUSTMESH_EXTERNAL_ID` instead of the command line. An account that cannot be
 read (no role, access denied) is reported and skipped; its SCPs are still
 recorded. The command exits 1 only when no account could be read.
+<!-- --8<-- [end:aws-org] -->
 
 ### Fingerprints and suppressions
+
+<!-- --8<-- [start:suppressions] -->
 
 Every finding has a `fingerprint`: a hash of the nodes, edge verbs, and techniques
 on its path. It stays the same when a policy is reworded or a score changes, so
@@ -354,8 +404,11 @@ Every entry needs a justification, an owner, and an expiry date. A suppressed
 finding never fails the gate, and SARIF marks it accepted with the reason. After
 its expiry date a suppression stops applying, the findings come back, and `check`
 says which rule expired. A rule of only wildcards is refused.
+<!-- --8<-- [end:suppressions] -->
 
 ### Reachability queries
+
+<!-- --8<-- [start:reach] -->
 
 ```bash
 trustmesh query who-can-reach env.json acme-data-lake    # by name or full ARN
@@ -365,8 +418,11 @@ curl -H "X-API-Key: $KEY" "$API/environments/<id>/query/reach?target=<arn>"   # 
 
 Each hit carries a shortest route with the statements that grant every step.
 Admin-equivalent principals reach everything and are listed as such.
+<!-- --8<-- [end:reach] -->
 
 ### Scanning Terraform and CloudFormation
+
+<!-- --8<-- [start:iac] -->
 
 ```bash
 terraform plan -out plan.out && terraform show -json plan.out > plan.json
@@ -380,8 +436,11 @@ through the same gate as `check` (`--fail-on`, suppressions, `--out`). Each
 finding names the `file:line` of the resource that grants its first step, and
 SARIF results carry that location. Values the plan cannot know (generated names,
 `ImportValue`, unknown documents) are listed rather than guessed.
+<!-- --8<-- [end:iac] -->
 
 ### GitHub Action and remediation pull requests
+
+<!-- --8<-- [start:github-action] -->
 
 ```yaml
 # .github/workflows/trustmesh.yml
@@ -395,7 +454,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: terraform init && terraform plan -out plan.out && terraform show -json plan.out > plan.json
-      - uses: Bihan-Banerjee/TrustMesh@v1.16.1
+      - uses: Bihan-Banerjee/TrustMesh@v2.0.0
         with:
           command: iac-terraform          # or check (environment JSON), iac-cfn
           target: plan.json
@@ -418,8 +477,11 @@ trustmesh remediate env.json --open-pr --repo acme/infra --policy-map policy-map
 
 The JSON patch and diff go under `.trustmesh/remediation/`, and mapped policy files
 are patched in place. Re-running updates the same branch and pull request.
+<!-- --8<-- [end:github-action] -->
 
 ### CloudTrail-aware prioritization
+
+<!-- --8<-- [start:cloudtrail] -->
 
 Read CloudTrail once into a usage index, then pass it to `analyze`, `check` or
 `remediate`:
@@ -441,8 +503,11 @@ Used paths score higher (an end-to-end exercised path closes 40% of the gap to
 `--access-advisor` folds in IAM last-accessed data at service granularity. The
 read-only permissions are in
 [docs/permissions/aws-cloudtrail-reader.json](https://github.com/Bihan-Banerjee/TrustMesh/blob/main/docs/permissions/aws-cloudtrail-reader.json).
+<!-- --8<-- [end:cloudtrail] -->
 
 ### Kubernetes RBAC and cross-cloud federation
+
+<!-- --8<-- [start:kubernetes] -->
 
 Scan a cluster from a `kubectl` export, or read it live (read-only `list` calls,
 the `k8s` extra). The live reader needs both `--kubeconfig` and `--context` and
@@ -478,8 +543,11 @@ bridge conditional. A cluster export may carry a `cluster` object (`name`,
 node, a `bridge` flag on bridge edges, and `crosses_boundary` on each finding.
 [scenarios/eks-irsa-escalation](https://github.com/Bihan-Banerjee/TrustMesh/tree/main/scenarios/eks-irsa-escalation)
 is a worked example.
+<!-- --8<-- [end:kubernetes] -->
 
 ### Scheduled scans and alert integrations
+
+<!-- --8<-- [start:schedules] -->
 
 A schedule rescans a stored environment on a five-field cron expression (UTC, or
 `@hourly`, `@daily`, `@weekly`, `@monthly`). The first run records a baseline;
@@ -522,7 +590,10 @@ replicas are safe. The API has the same operations per tenant: `/schedules`
 (CRUD and `POST /schedules/{id}/run`) and `/integrations` (create, list masked,
 delete, `POST /integrations/{id}/test`). With Helm, set `scheduler.enabled`,
 `secrets.existingSecret` and an external database.
+<!-- --8<-- [end:schedules] -->
 ### Exports and compliance mapping
+
+<!-- --8<-- [start:exports] -->
 
 `trustmesh export` takes the same inputs as `analyze` (one export of any cloud,
 or several for a federated graph), honors `.trustmesh.yml`, and writes one of:
@@ -554,7 +625,10 @@ found" means TrustMesh found no related escalation path, not that a control is
 met. The same mapping is in every report (`compliance`), in the HTML export, in
 the terminal UI (key `0`), and at `GET /environments/{id}/compliance` and
 `GET /environments/{id}/export?format=...`.
+<!-- --8<-- [end:exports] -->
 ### The terminal UI
+
+<!-- --8<-- [start:tui] -->
 
 `trustmesh tui` has every view of the web console, in the terminal:
 
@@ -579,8 +653,11 @@ TRUSTMESH_API_KEY=... trustmesh tui --api https://trustmesh.example --env <id>
 `Ctrl+P` opens the command palette, `Ctrl+R` reloads, and `q` quits. In API mode
 the key goes only in the `X-API-Key` header; pass it with `TRUSTMESH_API_KEY`
 rather than `--api-key`, so it stays out of shell history.
+<!-- --8<-- [end:tui] -->
 
 ## HTTP API
+
+<!-- --8<-- [start:api] -->
 
 ```
 POST /environments                         store an environment
@@ -598,8 +675,11 @@ GET  /audit                                this tenant's audit trail (newest fir
 GET  /metrics                              Prometheus metrics (HTTP + pipeline)
 GET  /healthz  /readyz  /version           liveness, readiness (DB and queue), build info
 ```
+<!-- --8<-- [end:api] -->
 
 ### Authentication and edge protection
+
+<!-- --8<-- [start:auth] -->
 
 Create a key per client with `trustmesh keys generate --tenant team-a`. Give the
 printed key to the client, and put only the hashed entry in the service
@@ -607,7 +687,6 @@ configuration:
 
 ```
 TRUSTMESH_API_KEYS=sha256:<hex>:team-a,sha256:<hex>:team-b
-TRUSTMESH_REQUIRE_AUTH=true       # refuse to start without keys (default in 2.0)
 ```
 
 - **Presenting the key:** clients send it as `X-API-Key` or `Authorization: Bearer`.
@@ -615,11 +694,13 @@ TRUSTMESH_REQUIRE_AUTH=true       # refuse to start without keys (default in 2.0
   to that tenant.
 - **Rotation:** a tenant may hold several keys at once. Add the new key, move
   clients over, then remove the old one.
-- **Deprecations:**
-  - plaintext `key:tenant` entries still work in 1.x but log a deprecation
-    warning;
-  - running with no keys at all also logs a warning (use `trustmesh serve --dev`
-    for local work).
+- **No keys:** the server refuses to start. `trustmesh serve --dev` runs without
+  keys on the loopback interface for local work, and `TRUSTMESH_REQUIRE_AUTH=false`
+  runs it without keys behind a gateway that authenticates every request.
+- **Plaintext keys** (`key:tenant`, accepted with a warning in 1.x) are refused
+  since 2.0. Convert one without rotating it:
+  `echo -n "$KEY" | trustmesh keys hash --tenant team-a`. See the
+  [2.0 migration guide](https://github.com/Bihan-Banerjee/TrustMesh/blob/main/docs/migration-2.0.md).
 - **Rate limiting:**
   - applies per key, after authentication (`TRUSTMESH_RATE_LIMIT`,
     `TRUSTMESH_RATE_WINDOW`);
@@ -633,8 +714,11 @@ TRUSTMESH_REQUIRE_AUTH=true       # refuse to start without keys (default in 2.0
   (`TRUSTMESH_AUDIT_ENABLED`), readable per tenant at `GET /audit`.
 - **Web console:** in live-API mode, the console asks for the key on the first 401
   and keeps it in the browser tab's session storage only.
+<!-- --8<-- [end:auth] -->
 
 ### Background jobs
+
+<!-- --8<-- [start:jobs] -->
 
 `POST /environments/{id}/analyze` and `POST /environments/{id}/jobs` return a run
 id at once; clients poll `GET /runs/{id}` until its `status` is `completed` or
@@ -684,8 +768,11 @@ Watch the queue with `trustmesh queue status`, or scrape Prometheus:
 
 Both expose `trustmesh_job_queue{state}`, `trustmesh_jobs_total{kind,outcome}`,
 and `trustmesh_job_duration_seconds`.
+<!-- --8<-- [end:jobs] -->
 
 ### Other configuration
+
+<!-- --8<-- [start:configuration] -->
 
 Configuration is one typed `Settings` object read from `TRUSTMESH_*` environment
 variables (`trustmesh/config.py`):
@@ -701,10 +788,13 @@ database, on one at an older revision, and on one the service created on its own
 (which it adopts). Several processes may run it at once: on Postgres an advisory
 lock serializes them. The service refuses to start against an outdated schema
 rather than failing requests.
+<!-- --8<-- [end:configuration] -->
 
 ## Deploying
 
 ### Container image
+
+<!-- --8<-- [start:container] -->
 
 One image runs the API (the default command) and the worker (`trustmesh worker`):
 
@@ -719,8 +809,11 @@ docker build -f infra/docker/Dockerfile -t trustmesh:local .
   filesystem (give it a writable `/tmp`), with every capability dropped.
 - **Pinned and scanned.** Base images are pinned by digest. CI fails the build on
   any fixable HIGH or CRITICAL vulnerability (Trivy).
+<!-- --8<-- [end:container] -->
 
 ### Docker Compose
+
+<!-- --8<-- [start:compose] -->
 
 `infra/docker/docker-compose.yml` runs the production shape on one machine:
 Postgres, Redis, a one-shot migration, the API, a worker, Prometheus, and Grafana.
@@ -743,8 +836,11 @@ Every container gets the same hardening as in Kubernetes, and every port binds t
 
 `python scripts/compose_smoke.py` runs the whole stack through an end-to-end check
 and removes it afterwards.
+<!-- --8<-- [end:compose] -->
 
 ### Kubernetes (Helm)
+
+<!-- --8<-- [start:helm] -->
 
 The chart in `infra/helm` has two shapes.
 
@@ -812,6 +908,7 @@ any other context.
    `api.replicaCount`, `api.service`, `api.resources`, and `database.url`.
 3. API keys are now required (`auth.apiKeys`). For a throwaway cluster only, set
    `auth.requireAuth=false` instead.
+<!-- --8<-- [end:helm] -->
 
 ## Layout
 
@@ -842,6 +939,8 @@ docs                 architecture and evaluation-logic notes
 
 ## How it works
 
+<!-- --8<-- [start:how-it-works] -->
+
 For a complete, plain-language plus technical explanation of the whole project
 (aim, scope, every technology and why, limitations, and roadmap), see
 [docs/PROJECT.md](https://github.com/Bihan-Banerjee/TrustMesh/blob/main/docs/PROJECT.md). See [docs/architecture.md](https://github.com/Bihan-Banerjee/TrustMesh/blob/main/docs/architecture.md)
@@ -852,6 +951,7 @@ mint-credential, rewrite-trust) to grow an attacker's controlled set, and flags 
 path when it reaches an admin-equivalent identity or grants admin to a principal it
 already controls. Every edge carries the statement ids that permitted it, which is
 what makes the findings explainable and the remediations exact.
+<!-- --8<-- [end:how-it-works] -->
 
 ## Releases, changelog, and security
 

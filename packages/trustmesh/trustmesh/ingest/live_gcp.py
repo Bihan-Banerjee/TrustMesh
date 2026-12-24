@@ -30,47 +30,58 @@ class SdkGcpReader:
 
     def __init__(self, project_id: str) -> None:
         try:
-            from google.cloud import resourcemanager_v3
-        except ImportError as exc:  # pragma: no cover - needs the gcp extra
+            from google.cloud import iam_admin_v1, resourcemanager_v3
+        except ImportError as exc:
             raise ImportError(
                 "live GCP ingestion needs the 'gcp' extra: pip install 'trustmesh[gcp]'"
             ) from exc
         self._project_id = project_id
+        self._admin = iam_admin_v1
         self._projects = resourcemanager_v3.ProjectsClient()
+        self._iam = iam_admin_v1.IAMClient()
 
-    def _iam_policy_bindings(self, resource: str) -> list[dict[str, Any]]:
+    @staticmethod
+    def _request(resource: str) -> Any:
         from google.iam.v1 import iam_policy_pb2
 
-        policy = self._projects.get_iam_policy(
-            request=iam_policy_pb2.GetIamPolicyRequest(resource=resource)
-        )
+        return iam_policy_pb2.GetIamPolicyRequest(resource=resource)
+
+    @staticmethod
+    def _bindings(policy: Any) -> list[dict[str, Any]]:
         return [{"role": b.role, "members": list(b.members)} for b in policy.bindings]
 
     def project_bindings(self) -> list[dict[str, Any]]:
-        return self._iam_policy_bindings(f"projects/{self._project_id}")
+        resource = f"projects/{self._project_id}"
+        return self._bindings(
+            self._projects.get_iam_policy(request=self._request(resource))
+        )
 
     def service_accounts(self) -> list[str]:
-        from google.cloud import iam_admin_v1
-
-        client = iam_admin_v1.IAMClient()
-        accounts = client.list_service_accounts(name=f"projects/{self._project_id}")
-        return [account.email for account in accounts.accounts]
+        # Iterating the pager follows every page; its .accounts is the first only.
+        pager = self._iam.list_service_accounts(name=f"projects/{self._project_id}")
+        return [account.email for account in pager]
 
     def service_account_bindings(self, email: str) -> list[dict[str, Any]]:
+        # Who may impersonate a service account is its own IAM policy, which the
+        # IAM API serves (Resource Manager only serves project policies).
+        from google.api_core import exceptions
+
         resource = f"projects/{self._project_id}/serviceAccounts/{email}"
         try:
-            return self._iam_policy_bindings(resource)
-        except Exception:  # a service account with no policy is normal
+            policy = self._iam.get_iam_policy(request=self._request(resource))
+        except exceptions.NotFound:  # deleted between the listing and this read
             return []
+        return self._bindings(policy)
 
     def custom_roles(self) -> list[dict[str, Any]]:
-        from google.cloud import iam_admin_v1
-
-        client = iam_admin_v1.IAMClient()
-        out: list[dict[str, Any]] = []
-        for role in client.list_roles(parent=f"projects/{self._project_id}"):
-            out.append({"id": role.name, "permissions": list(role.included_permissions)})
-        return out
+        # Only the FULL view carries included_permissions; BASIC leaves them out.
+        request = self._admin.ListRolesRequest(
+            parent=f"projects/{self._project_id}", view=self._admin.RoleView.FULL
+        )
+        return [
+            {"id": role.name, "permissions": list(role.included_permissions)}
+            for role in self._iam.list_roles(request=request)
+        ]
 
 
 def ingest_gcp_live(

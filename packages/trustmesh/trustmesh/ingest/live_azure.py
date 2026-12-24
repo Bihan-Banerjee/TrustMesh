@@ -27,7 +27,7 @@ class SdkAzureReader:
         try:
             from azure.identity import DefaultAzureCredential
             from azure.mgmt.authorization import AuthorizationManagementClient
-        except ImportError as exc:  # pragma: no cover - needs the azure extra
+        except ImportError as exc:
             raise ImportError(
                 "live Azure ingestion needs the 'azure' extra: pip install 'trustmesh[azure]'"
             ) from exc

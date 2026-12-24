@@ -48,7 +48,9 @@ class RequestContext:
     def merged(self, extra: Mapping[str, tuple[str, ...]]) -> RequestContext:
         """Return a new context with ``extra`` layered on top of these values."""
 
-        combined = dict(self.values)
+        # Keys are case-insensitive, so an override replaces any spelling of it.
+        replaced = {key.lower() for key in extra}
+        combined = {k: v for k, v in self.values.items() if k.lower() not in replaced}
         combined.update(extra)
         return RequestContext(combined)
 

@@ -41,6 +41,7 @@ from trustmesh.ir.models import (
     Identity,
     Policy,
     PolicyKind,
+    Resource,
     Statement,
 )
 from trustmesh.policy.conditions import evaluate_conditions
@@ -107,22 +108,25 @@ def evaluate(
     all_stmts = identity_stmts + boundary_stmts + scp_stmts + rcp_stmts + resource_stmts
 
     # Step 1: explicit deny that definitively applies.
+    # A deny whose conditions are unproven may still apply, so it leaves any
+    # allow conditional on those conditions instead of being dropped.
     deny_refs: list[StatementRef] = []
+    deny_unproven: list[str] = []
     for item in all_stmts:
         if item.statement.effect is not Effect.DENY:
             continue
         match = _matches(item, action, resource_arn, principal, context)
         if match is None:
             continue
-        applies, conditional, _unproven = match
-        if applies and not conditional:
+        conditional, unproven = match
+        if not conditional:
             return Decision(
                 effect=DecisionEffect.EXPLICIT_DENY,
                 deny_refs=(item.ref(),),
                 reason=f"explicit deny in {item.kind.value} statement {item.statement.sid}",
             )
-        if applies and conditional:
-            deny_refs.append(item.ref())
+        deny_refs.append(item.ref())
+        deny_unproven.extend(unproven)
 
     # Step 2: gather allows per source.
     identity_allow = _first_allow(
@@ -132,9 +136,8 @@ def evaluate(
         resource_stmts, action, resource_arn, principal, context
     )
 
-    same_account = principal.account == _account_of(resource_arn) or not _account_of(
-        resource_arn
-    )
+    owner = _owner_account(env, resource_arn)
+    same_account = not owner or principal.account == owner
     if same_account:
         primary = identity_allow or resource_allow
     else:
@@ -172,12 +175,11 @@ def evaluate(
                     reason=f"blocked by {name} control policy at level {depth}",
                 )
 
-    refs = tuple(a.ref() for a in (identity_allow, resource_allow) if a is not None)
-    conditional = any(
-        a.conditional for a in (identity_allow, resource_allow) if a is not None
-    )
+    allows = [a for a in (identity_allow, resource_allow) if a is not None]
+    refs = tuple(a.ref() for a in allows)
+    conditional = bool(deny_refs) or any(a.conditional for a in allows)
     unproven = tuple(
-        u for a in (identity_allow, resource_allow) if a is not None for u in a.unproven
+        dict.fromkeys([*(u for a in allows for u in a.unproven), *deny_unproven])
     )
     return Decision(
         effect=DecisionEffect.ALLOWED,
@@ -205,9 +207,7 @@ def _first_allow(
         match = _matches(item, action, resource_arn, principal, context)
         if match is None:
             continue
-        applies, conditional, unproven = match
-        if not applies:
-            continue
+        conditional, unproven = match
         if not conditional:
             item.conditional = False
             item.unproven = ()
@@ -230,8 +230,8 @@ def _matches(
     resource_arn: str,
     principal: Identity,
     context: RequestContext,
-) -> tuple[bool, bool, tuple[str, ...]] | None:
-    """Return (applies, conditional, unproven) or None if the statement does not apply."""
+) -> tuple[bool, tuple[str, ...]] | None:
+    """Return (conditional, unproven) when the statement applies, else None."""
 
     stmt = item.statement
     if not _action_applies(stmt, action):
@@ -244,7 +244,7 @@ def _matches(
     result = evaluate_conditions(stmt.conditions, context)
     if result.blocked:
         return None
-    return True, result.conditional, result.unproven
+    return result.conditional, result.unproven
 
 
 def _action_applies(stmt: Statement, action: str) -> bool:
@@ -266,10 +266,10 @@ def _resource_applies(stmt: Statement, resource_arn: str) -> bool:
 
 
 def _principal_applies(stmt: Statement, principal: Identity) -> bool:
-    if stmt.not_principals and _principal_in(stmt.not_principals, principal):
-        return False
-    if not stmt.principals:
-        return False
+    # A statement has either Principal or NotPrincipal. NotPrincipal names the
+    # exceptions: "Deny everyone but the admin role" applies to everyone else.
+    if stmt.not_principals:
+        return not _principal_in(stmt.not_principals, principal)
     return _principal_in(stmt.principals, principal)
 
 
@@ -408,10 +408,7 @@ def _collect_rcp_levels(
     service = action.split(":", 1)[0].lower()
     if service not in RCP_SERVICES:
         return []
-    # S3 ARNs carry no account id; the resource record does.
-    resource = env.resource_by_arn(resource_arn)
-    owner = resource.account if resource is not None else _account_of(resource_arn)
-    account = env.account_by_id(owner)
+    account = env.account_by_id(_owner_account(env, resource_arn))
     if account is None or account.is_management:
         return []
     return _levels(env, account.rcp_levels)
@@ -420,7 +417,7 @@ def _collect_rcp_levels(
 def _collect_resource_statements(
     env: Environment, principal: Identity, resource_arn: str
 ) -> list[_ApplicableStatement]:
-    resource = env.resource_by_arn(resource_arn)
+    resource = resource_record(env, resource_arn)
     if resource is None or resource.resource_policy_id is None:
         return []
     policy = env.policies.get(resource.resource_policy_id)
@@ -443,6 +440,27 @@ def _append_policy_statements(
                 resource_based=resource_based,
             )
         )
+
+
+def resource_record(env: Environment, resource_arn: str) -> Resource | None:
+    """The modeled resource a request ARN addresses.
+
+    An S3 object ARN (`arn:aws:s3:::bucket/key`, or `bucket/*` as the graph
+    probes it) belongs to its bucket, whose policy governs the object request.
+    """
+
+    resource = env.resource_by_arn(resource_arn)
+    if resource is None and resource_arn.startswith("arn:aws:s3:::"):
+        resource = env.resource_by_arn(resource_arn.split("/", 1)[0])
+    return resource
+
+
+def _owner_account(env: Environment, resource_arn: str) -> str:
+    """The account that owns a resource. S3 ARNs carry no account id; the
+    resource record does."""
+
+    resource = resource_record(env, resource_arn)
+    return resource.account if resource is not None else _account_of(resource_arn)
 
 
 def _account_of(arn: str) -> str:

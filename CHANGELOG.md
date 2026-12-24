@@ -7,16 +7,156 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Versioning policy:
 
-- Each roadmap phase ships as a minor release (`1.N.0`).
-- Fixes between phases ship as patch releases (`1.N.x`).
+- New features ship as minor releases, fixes as patch releases.
 - Breaking changes are introduced as opt-in settings with deprecation warnings
-  during 1.x and only become defaults in the next major release (2.0.0).
-- 1.x releases are published as GitHub Releases. 2.0.0 is the first release on PyPI.
+  during a major series and only become defaults in the next major release. The
+  1.x deprecations became the 2.0.0 defaults: see `docs/migration-2.0.md`.
+- 1.x releases were published as GitHub Releases only. From 2.0.0, releases are
+  published to PyPI, and the container image and Helm chart to GHCR.
 
 Every pull request that changes `packages/` must add an entry under
 `[Unreleased]` (enforced in CI; the `no-changelog` label opts out).
 
 ## [Unreleased]
+
+## [2.0.0] - 2026-12-24
+
+The first release on PyPI. It carries everything in 2.0.0rc1, plus the results
+of a full audit: every module is now tested to 100% of its statements and
+branches, and the audit fixed the analysis bugs below. Some of them change
+results: an environment can gain findings it was missing (cross-account trusts
+of a specific role or user, `NotPrincipal`) or lose findings that were never
+reachable (a trust policy Deny, groups named in a trust). Upgrade from 1.16
+with `docs/migration-2.0.md`; from 2.0.0rc1 nothing needs to change.
+
+### Fixed
+
+- **Cross-account trust of a specific principal.** A trust policy that names a
+  role or user in another account (not only that account's root) now gives that
+  principal an inbound assume edge from an external node, so the cross-account
+  path is found.
+- **Deny statements in trust policies.** A Deny that covers the caller removes
+  its assume edge; a Deny whose conditions might hold leaves the edge
+  conditional with those conditions, as in a data perimeter. Before, trust
+  policy Denies were ignored.
+- **Groups named in a trust policy** no longer assume the role. IAM rejects a
+  group as a principal, and `*` or an account root lets the group's members
+  assume the role, not the group.
+- **`NotPrincipal`** is evaluated in resource and trust policies.
+- **Conditional Deny statements** in identity and resource policies now make the
+  matching Allow conditional instead of being skipped. The federation bridges
+  (IRSA, Pod Identity, Workload Identity) apply the same rule.
+- **S3 object ARNs** (`arn:aws:s3:::bucket/key`) are evaluated against their
+  bucket's policy and owning account.
+- **Negated operators with `ForAnyValue:` and `ForAllValues:`** (for example
+  `ForAnyValue:StringNotEquals` on `aws:TagKeys`) negate each request value
+  before the set qualifier applies, as AWS does.
+- Request context overrides replace a condition key in any spelling, since keys
+  are case-insensitive.
+- A bare 12-digit account ID as a principal is read as that account's root.
+- IaC scanning reports values not known at plan time, and documents that are
+  not JSON objects, as notes instead of dropping them silently.
+- Live AWS ingestion reads each role's and user's permissions boundary and tags
+  with `iam:GetRole` and `iam:GetUser`, and reads every page of KMS keys. The
+  scanner policy and the StackSet template grant the two new actions.
+- Live GCP ingestion reads service-account IAM policies through the IAM API
+  (Resource Manager returned the project's policy), reads every page of service
+  accounts and custom roles, requests custom roles with their permissions, and
+  skips a service account deleted during the scan.
+- GCP bindings scoped with the resource path form
+  `projects/<p>/serviceAccounts/<email>` were treated as project-wide grants.
+  The model, remediation and the GKE bridge now share one parser that reads
+  every form.
+- CloudTrail records with `null` `sessionContext`, `sessionIssuer` or
+  `assumedRoleUser` no longer stop the ingest, and a LookupEvents entry that is
+  not a JSON object is skipped.
+- A worker whose analysis subprocess dies while sending its result retries the
+  job instead of crashing.
+- The LLM narrator leaves room for thinking (`max_tokens` 16000) and falls back
+  to the template when the reply is cut off.
+- `trustmesh doctor` no longer crashes on a database or Redis URL that has a
+  password and a port that is not a number.
+- The GitHub client treats an empty token as no token.
+- The container image and the Helm chart start the API with
+  `uvicorn trustmesh.api.app:create_app --factory`. The old
+  `trustmesh.api:app` still works when uvicorn resolves it in a fresh process,
+  but once anything imports the `trustmesh.api.app` module, Python rebinds that
+  name to the module and the factory call fails.
+- The terminal UI no longer crashes when the path view's animation timer fires
+  while its canvas is not mounted (seen on Linux during start-up and exit).
+- `scripts/gen_docs.py` works with Typer 0.28 and later, which no longer build
+  Click types; the reference pages it writes are identical on both.
+
+### Security
+
+- `/readyz` no longer returns the database exception text, which can include
+  host names and driver details. It reports the exception type and logs the
+  rest.
+
+### Removed
+
+- `UsageIndex.extend` and `UsageIndex.by_principal`, which nothing used.
+
+### Changed
+
+- The coverage floor is 100% of statements and branches, with no
+  `pragma: no cover` anywhere. Optional extras, the native core and platform
+  branches are tested by hiding modules.
+## [2.0.0rc1] - 2026-12-23
+
+The first 2.0 release candidate, published to TestPyPI. 2.0 makes the
+protections that were opt-in during 1.x the defaults and removes what 1.x
+deprecated. Analysis results do not change. Upgrade from 1.16 and follow
+`docs/migration-2.0.md`.
+
+### Changed
+
+- **The API refuses to start without API keys.** `TRUSTMESH_REQUIRE_AUTH` now
+  defaults to `true`. `trustmesh serve --dev` still runs without keys on the
+  loopback interface, and `TRUSTMESH_REQUIRE_AUTH=false` runs without keys behind
+  a gateway that authenticates every request (logged as `api_open_mode`).
+- `trustmesh doctor` reports missing API keys as a warning that says whether
+  `trustmesh serve` will start.
+- The release workflow tests the built wheels on Python 3.11, 3.12, and 3.13 on
+  Linux, macOS, and Windows, and runs `trustmesh[all]` through `pipx run`.
+
+### Added
+
+- **Documentation site** (MkDocs Material, published to GitHub Pages): install,
+  quick start, one guide per feature, deployment, the security model, and a CLI
+  and API reference generated from the code (`scripts/gen_docs.py`). The guides
+  include sections of the README, so the two never drift. A `docs` extra
+  installs the toolchain, and CI fails on a broken link or a stale reference page.
+- **2.0 migration guide** (`docs/migration-2.0.md`).
+- **Container image and Helm chart on GHCR.** From 2.0.0 a release tag pushes
+  `ghcr.io/<owner>/trustmesh:<version>` (and `latest` for a final release) with an
+  SBOM and provenance, and the chart to `oci://ghcr.io/<owner>/charts/trustmesh`,
+  both signed with cosign (keyless). The image is scanned before it is pushed.
+- **GCP predefined-role catalog.** `trustmesh catalog gcp-roles` builds a catalog
+  of every predefined role from the IAM API (`roles.list`, read-only, with your
+  own Application Default Credentials) or from a saved response.
+  `TRUSTMESH_GCP_ROLES` points the analyzer at it, so a predefined role outside
+  the curated set expands to its real permissions instead of to nothing.
+
+### Removed
+
+- **Plaintext API keys.** `key:tenant` entries in `TRUSTMESH_API_KEYS`, and a
+  plaintext `TRUSTMESH_API_KEY`, now stop the service at startup with an error
+  that names the entry by key id only. Convert an entry without rotating it:
+  `trustmesh keys hash --tenant <tenant>`.
+- **Helm values from the 1.2 chart** (`replicaCount`, `service`, `resources`,
+  `env.TRUSTMESH_DATABASE_URL`). The chart now fails the render and names the
+  value to use instead.
+- `Settings.api_key_map()`, `KeyRing.plaintext_count`, and
+  `ApiKey.hashed_in_config` from the Python API.
+
+### Fixed
+
+- GCP: holding a predefined role that is outside the curated set no longer counts
+  as holding a custom role, so `iam.roles.update` no longer reports a path through
+  a role that cannot be updated. Only `projects/*/roles/*` and
+  `organizations/*/roles/*` are custom.
+- The changelog compare links now cover every release from 1.10.0 on.
 
 ## [1.16.1] - 2026-12-23
 
@@ -1231,7 +1371,18 @@ First tagged release. It captures everything built up to this point.
 - 1.0.0 is intended for local use or behind an authenticating gateway that
   terminates TLS. See `SECURITY.md` for the supported deployment posture.
 
-[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.9.1...HEAD
+[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v2.0.0rc1...v2.0.0
+[2.0.0rc1]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.16.1...v2.0.0rc1
+[1.16.1]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.16.0...v1.16.1
+[1.16.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.15.0...v1.16.0
+[1.15.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.14.0...v1.15.0
+[1.14.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.13.0...v1.14.0
+[1.13.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.12.0...v1.13.0
+[1.12.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.11.1...v1.12.0
+[1.11.1]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.11.0...v1.11.1
+[1.11.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.10.0...v1.11.0
+[1.10.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.9.1...v1.10.0
 [1.9.1]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.7.0...v1.8.0

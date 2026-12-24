@@ -127,7 +127,7 @@ def probe_terminal(
     return parse_replies(read(timeout))
 
 
-def _posix_probe(timeout: float) -> ProbeResult:  # pragma: no cover - needs a tty
+def _posix_probe(timeout: float) -> ProbeResult:
     if sys.platform == "win32":
         return ProbeResult()
     import select
@@ -240,5 +240,5 @@ def _probe_safely(prober: Callable[[float], ProbeResult] | None) -> ProbeResult:
         return ProbeResult()
     try:
         return _posix_probe(PROBE_TIMEOUT)
-    except (OSError, ImportError, ValueError):  # pragma: no cover - platform specific
+    except (OSError, ImportError, ValueError):
         return ProbeResult()

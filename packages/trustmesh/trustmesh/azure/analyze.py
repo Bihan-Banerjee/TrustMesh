@@ -182,9 +182,9 @@ def _add_managed_identity_runas(
         return
     assign_role = model.roles.get(assign_grant.role_id)
     assign_name = assign_role.name if assign_role is not None else assign_grant.role_id
+    # Admin identities never reach here (build_azure_graph skips admins), so `pid`
+    # is never one of `admin_mis`.
     for mi in admin_mis:
-        if mi == pid:
-            continue
         graph.add_edge(
             PermissionEdge(
                 src=pid,

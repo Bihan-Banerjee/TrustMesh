@@ -1,4 +1,4 @@
-"""``trustmesh catalog``: inspect and refresh the AWS action catalog."""
+"""``trustmesh catalog``: inspect and refresh the AWS action catalog and GCP roles."""
 
 from __future__ import annotations
 
@@ -11,7 +11,8 @@ from rich.markup import escape
 from rich.table import Table
 
 catalog_app = typer.Typer(
-    help="Inspect and refresh the AWS action catalog.", no_args_is_help=True
+    help="Inspect and refresh the AWS action catalog and the GCP role catalog.",
+    no_args_is_help=True,
 )
 console = Console()
 
@@ -64,7 +65,8 @@ def show(
     names = sorted(catalog.expand([pattern]), key=str.lower)
     if not names:
         raise typer.BadParameter(f"no action in the catalog matches {pattern!r}")
-    rows = [catalog.info(name) for name in names]
+    # A custom catalog may list an action without its details; those are skipped.
+    rows = [info for info in map(catalog.info, names) if info is not None]
     if fmt == "json":
         typer.echo(
             json.dumps(
@@ -76,7 +78,6 @@ def show(
                         "condition_keys": list(r.condition_keys),
                     }
                     for r in rows
-                    if r is not None
                 ],
                 indent=2,
             )
@@ -90,8 +91,6 @@ def show(
     table.add_column("resources")
     table.add_column("condition keys")
     for row in rows[:limit]:
-        if row is None:
-            continue
         table.add_row(
             row.action,
             row.access,
@@ -146,3 +145,57 @@ def update(
         f"({len(changes['added'])} added, {len(changes['removed'])} removed vs the loaded catalog)"
     )
     console.print(f"use it with: TRUSTMESH_CATALOG={escape(str(out))}")
+
+
+@catalog_app.command("gcp-roles")
+def gcp_roles(
+    out: Path = typer.Option(
+        ..., "--out", "-o", help="where to write the GCP role catalog (JSON)"
+    ),
+    source: Path | None = typer.Option(
+        None,
+        "--from",
+        help="a saved roles.list response (gcloud iam roles list --format=json, or "
+        "the API's JSON pages); without it, the IAM API is read live",
+    ),
+) -> None:
+    """Build a catalog of every GCP predefined role from the IAM API.
+
+    Live mode reads roles.list (view=FULL) with Application Default Credentials
+    (needs google-auth: pip install google-auth) and changes nothing. Point
+    TrustMesh at the file with TRUSTMESH_GCP_ROLES.
+    """
+
+    from trustmesh.gcp.catalog import (
+        CATALOG_ENV,
+        GcpCatalogError,
+        build_catalog,
+        default_session,
+        fetch_roles,
+        iter_roles,
+    )
+
+    try:
+        if source is not None:
+            document = json.loads(source.read_text(encoding="utf-8"))
+            catalog = build_catalog(iter_roles(document), source=str(source))
+        else:
+            try:
+                session = default_session()
+            except ImportError as exc:
+                raise typer.BadParameter(
+                    "live mode needs google-auth: pip install google-auth, "
+                    "or pass --from with a saved roles.list response"
+                ) from exc
+            with console.status("reading roles.list from the IAM API"):
+                roles = fetch_roles(session)
+            catalog = build_catalog(roles, source="iam.googleapis.com roles.list")
+    except (OSError, ValueError) as exc:
+        message = str(exc) if isinstance(exc, GcpCatalogError) else f"{source}: {exc}"
+        raise typer.BadParameter(message) from exc
+    out.write_text(json.dumps(catalog, indent=2) + "\n", encoding="utf-8", newline="\n")
+    console.print(
+        f"wrote {escape(str(out))}: {len(catalog['roles'])} of "
+        f"{catalog['roles_scanned']} roles grant an escalation-relevant permission"
+    )
+    console.print(f"use it with: {CATALOG_ENV}={escape(str(out))}")

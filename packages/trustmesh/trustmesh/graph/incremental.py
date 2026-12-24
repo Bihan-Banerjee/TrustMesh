@@ -26,12 +26,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum, auto
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from trustmesh.graph import builder as _b
 from trustmesh.graph.model import IdentityGraph
 from trustmesh.ir.edges import EdgeVerb, PermissionEdge
-from trustmesh.ir.models import Environment, IdentityType
+from trustmesh.ir.models import Environment, Identity, IdentityType, Resource
 from trustmesh.policy.context import RequestContext
 
 if TYPE_CHECKING:
@@ -117,19 +117,14 @@ def rebuild_for_edit(
         if not _is_removed(edge, affected):
             new.add_edge(edge)
 
+    # _classify found the role or resource in edited_env, so the lookups succeed.
     if affected.kind is _Kind.TRUST:
-        role = edited_env.identity_by_id(affected.role_id)
-        if role is not None:
-            _b._assume_edges_for_role(edited_env, role, new, index, context)
+        role = cast(Identity, edited_env.identity_by_id(affected.role_id))
+        _b._assume_edges_for_role(edited_env, role, new, index, context)
     elif affected.kind is _Kind.RESOURCE:
-        resource = edited_env.resource_by_arn(affected.resource_arn)
-        if resource is not None:
-            _b._resource_access_edges_for_resource(
-                edited_env, resource, new, index, context
-            )
-            _b._resource_policy_edges_for_resource(
-                edited_env, resource, new, index, context
-            )
+        resource = cast(Resource, edited_env.resource_by_arn(affected.resource_arn))
+        _b._resource_access_edges_for_resource(edited_env, resource, new, index, context)
+        _b._resource_policy_edges_for_resource(edited_env, resource, new, index, context)
     else:
         admin = _b.admin_principal_ids(edited_env, context)
         for identity_id in affected.identity_ids:

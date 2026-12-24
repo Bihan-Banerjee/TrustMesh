@@ -23,12 +23,12 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import cast
 
-try:  # pragma: no cover - exercised indirectly by the conformance test
+try:  # the native core is optional; tests reload this module both ways
     import trustmesh_core as _core
 
     HAVE_NATIVE = True
     _native_version: str | None = getattr(_core, "__version__", None)
-except ImportError:  # pragma: no cover
+except ImportError:
     _core = None
     HAVE_NATIVE = False
     _native_version = None

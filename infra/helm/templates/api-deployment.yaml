@@ -1,4 +1,4 @@
-{{- include "trustmesh.legacyValues" . }}
+{{- include "trustmesh.rejectLegacyValues" . }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -51,7 +51,7 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command:
             - uvicorn
-            - trustmesh.api:app
+            - trustmesh.api.app:create_app
             - --factory
             - --host
             - 0.0.0.0

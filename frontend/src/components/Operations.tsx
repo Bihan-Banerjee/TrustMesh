@@ -75,7 +75,7 @@ export function Operations({ environmentId }: { environmentId: string }) {
         <EmptyState
           icon="clock"
           title="Needs the live API"
-          message="Scheduled scans and alert integrations are stored by the TrustMesh API. Start it with 'trustmesh serve' and open the console with ?api=http://localhost:8000"
+          message="Scheduled scans and alert integrations are stored by the TrustMesh API. Start it with 'trustmesh serve --dev' (or with API keys) and open the console with ?api=http://localhost:8000"
         />
       </>
     );

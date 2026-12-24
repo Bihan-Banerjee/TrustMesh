@@ -11,6 +11,7 @@ from typer.testing import CliRunner
 
 from trustmesh.api import create_app
 from trustmesh.api import ui as ui_module
+from trustmesh.api.keys import hash_key
 from trustmesh.api.ui import (
     API_META,
     UIBundleMissingError,
@@ -49,7 +50,7 @@ def console_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def _client(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, ui: bool | None = True
 ) -> TestClient:
-    monkeypatch.setenv("TRUSTMESH_API_KEY", KEY)
+    monkeypatch.setenv("TRUSTMESH_API_KEY", f"sha256:{hash_key(KEY)}")
     db = Database(url=f"sqlite:///{tmp_path / 'ui.db'}")
     return TestClient(create_app(db=db, synchronous=True, ui=ui))
 

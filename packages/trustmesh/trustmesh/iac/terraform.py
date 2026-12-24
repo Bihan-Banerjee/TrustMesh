@@ -469,28 +469,39 @@ class TerraformPlan:
                     model.note(f"{source}: target or policy is not known at plan time")
             elif res.type == "aws_iam_policy_attachment":
                 policy = self.value(res, "policy_arn")
+                if not policy:
+                    model.note(f"{source}: policy is not known at plan time")
+                    continue
                 for kind in ("role", "user", "group"):
                     names = res.values.get(f"{kind}s") or self.resolved(res, f"{kind}s")
-                    for name in names:
-                        target = self.identity_id(kind, name)
-                        if target and policy:
-                            model.attach(target, str(policy), source=source, where=where)
+                    for target in filter(
+                        None, (self.identity_id(kind, n) for n in names)
+                    ):
+                        model.attach(target, str(policy), source=source, where=where)
             elif res.type == "aws_iam_user_group_membership":
                 user = self.identity_id("user", self.value(res, "user"))
-                for group in res.values.get("groups") or self.resolved(res, "groups"):
-                    group_id = self.identity_id("group", group)
-                    if user and group_id:
-                        model.add_member(user, group_id, source=source)
+                if user is None:
+                    model.note(f"{source}: user is not known at plan time")
+                    continue
+                groups = res.values.get("groups") or self.resolved(res, "groups")
+                for group_id in filter(
+                    None, (self.identity_id("group", g) for g in groups)
+                ):
+                    model.add_member(user, group_id, source=source)
             elif res.type == "aws_iam_group_membership":
-                group_id = self.identity_id("group", self.value(res, "group"))
-                for user in res.values.get("users") or self.resolved(res, "users"):
-                    user_id = self.identity_id("user", user)
-                    if user_id and group_id:
-                        model.add_member(user_id, group_id, source=source)
+                members_of = self.identity_id("group", self.value(res, "group"))
+                if members_of is None:
+                    model.note(f"{source}: group is not known at plan time")
+                    continue
+                users = res.values.get("users") or self.resolved(res, "users")
+                for user_id in filter(None, (self.identity_id("user", u) for u in users)):
+                    model.add_member(user_id, members_of, source=source)
             elif res.type == "aws_s3_bucket_policy":
                 bucket = self.value(res, "bucket")
                 document = self.document(res, "policy")
-                if bucket and document is not None:
+                if not bucket:
+                    model.note(f"{source}: bucket is not known at plan time")
+                elif document is not None:
                     name = str(bucket).rsplit(":", 1)[-1]
                     model.add_resource(
                         f"arn:{model.partition}:s3:::{name}",

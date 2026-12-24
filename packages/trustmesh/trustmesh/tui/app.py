@@ -161,11 +161,12 @@ class TrustMeshApp(App[None]):
 
     def _tick(self) -> None:
         # Pulse the attack path only while its view is on screen. The timer can
-        # fire while the screen is still mounting or already shutting down.
-        if not self.query(TabbedContent):
+        # fire while the screen is still mounting or already shutting down, when
+        # the tabs or the canvas may be missing: skip that tick.
+        tabs = self.query(TabbedContent)
+        if not tabs or tabs.first().active != "path3d":
             return
-        if self.current() == "path3d":
-            canvas = self.query_one("#path-canvas", GraphCanvas)
+        for canvas in self.query("#path-canvas").results(GraphCanvas):
             canvas.frame_time = (canvas.frame_time + 1 / ANIMATION_FPS) % 60.0
 
     # -- navigation -----------------------------------------------------------
@@ -186,9 +187,8 @@ class TrustMeshApp(App[None]):
         if pane.can_focus:
             pane.focus()
             return
-        targets = list(pane.query("DataTable, GraphCanvas, VerticalScroll"))
-        if targets:
-            targets[0].focus()
+        for target in list(pane.query("DataTable, GraphCanvas, VerticalScroll"))[:1]:
+            target.focus()
 
     def open_finding(self, finding_id: str) -> None:
         self.query_one(PathPane).finding_id = finding_id

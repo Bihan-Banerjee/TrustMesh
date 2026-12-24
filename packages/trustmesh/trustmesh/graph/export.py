@@ -64,7 +64,7 @@ def to_networkx(graph: IdentityGraph) -> Any:
 
     try:
         import networkx as nx
-    except ImportError as exc:  # pragma: no cover
+    except ImportError as exc:
         raise ImportError(
             "networkx is required for to_networkx; install the 'graph' extra"
         ) from exc

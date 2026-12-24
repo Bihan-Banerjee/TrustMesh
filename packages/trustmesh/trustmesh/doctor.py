@@ -56,14 +56,15 @@ def redact_url(url: str) -> str:
 
     try:
         parts = urlsplit(url)
+        port = parts.port  # raises for a port that is not a number
     except ValueError:
         return "<unparseable url>"
     if parts.password is None:
         return url
     user = parts.username or ""
     host = parts.hostname or ""
-    if parts.port is not None:
-        host = f"{host}:{parts.port}"
+    if port is not None:
+        host = f"{host}:{port}"
     return urlunsplit(parts._replace(netloc=f"{user}:***@{host}"))
 
 
@@ -330,40 +331,20 @@ def check_auth(settings: Any) -> list[Check]:
     tenants = len(keyring.tenants())
     if not keyring:
         if settings.require_auth:
-            return [
-                Check(
-                    section,
-                    "api keys",
-                    "fail",
-                    "TRUSTMESH_REQUIRE_AUTH is set but no keys are configured; "
-                    "'trustmesh serve' will refuse to start",
-                )
-            ]
-        return [
-            Check(
-                section,
-                "api keys",
-                "warn",
-                "none configured: the API is open (deprecated outside "
-                "'trustmesh serve --dev'; see 'trustmesh keys generate')",
+            # Not a failure: only 'trustmesh serve' needs keys, and the CLI works
+            # without them.
+            detail = (
+                "none configured: 'trustmesh serve' refuses to start without keys "
+                "(see 'trustmesh keys generate'; 'serve --dev' runs open locally)"
             )
-        ]
-    detail = f"{len(keyring)} key(s) for {tenants} tenant(s)"
-    if keyring.plaintext_count:
-        return [
-            Check(
-                section,
-                "api keys",
-                "warn",
-                f"{detail}; {keyring.plaintext_count} plaintext entr"
-                f"{'y' if keyring.plaintext_count == 1 else 'ies'} (deprecated: use "
-                "'trustmesh keys hash')",
+        else:
+            detail = (
+                "none configured and TRUSTMESH_REQUIRE_AUTH=false: the API accepts "
+                "unauthenticated requests (only behind an authenticating gateway)"
             )
-        ]
-    required = (
-        "required" if settings.require_auth else "optional (set TRUSTMESH_REQUIRE_AUTH)"
-    )
-    return [Check(section, "api keys", "ok", f"{detail}; auth {required}")]
+        return [Check(section, "api keys", "warn", detail)]
+    detail = f"{len(keyring)} key(s) for {tenants} tenant(s); every request needs one"
+    return [Check(section, "api keys", "ok", detail)]
 
 
 def check_tracing(settings: Any) -> list[Check]:

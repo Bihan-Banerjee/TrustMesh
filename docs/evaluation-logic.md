@@ -25,7 +25,9 @@ TrustMesh follows AWS's documented order:
    SQS, Secrets Manager, KMS), every level must allow it. An environment file
    that only has the older flat `scp_ids` on an account is read as one level.
 4. `Condition` blocks gate a statement; an unprovable condition downgrades an
-   edge to conditional rather than granting or dropping it.
+   edge to conditional rather than granting or dropping it. This holds for a
+   `Deny` too: a Deny whose conditions might hold makes the matching Allow
+   conditional, with the Deny's conditions listed, instead of being skipped.
 
 ## Request context
 
@@ -44,10 +46,24 @@ edge for an in-org principal and is blocked for an out-of-org one.
 
 ## Cross-account and public exposure
 
-Trust and resource policies that name another account's root, an external principal,
-or the public (`*`) create external principal nodes with the corresponding
-`can-assume` / `can-access` edge, so cross-account and public attack surface appears
-as a real finding rather than being invisible. A `can-run-as` edge (PassRole plus a
+Trust and resource policies that name another account's root, a specific role or
+user in another account, or the public (`*`) create external principal nodes with
+the corresponding `can-assume` / `can-access` edge, so cross-account and public
+attack surface appears as a real finding rather than being invisible. A bare
+12-digit account ID is read as that account's root.
+
+Trust policies are evaluated like any other policy:
+
+- A `Deny` that names the caller (or `*`, or the caller's account root) removes
+  the assume edge; a conditional Deny leaves it conditional.
+- `NotPrincipal` is supported in trust and resource policies, on Allow and Deny.
+- Groups are never assumers. IAM rejects a group as a principal, and `*` or an
+  account root lets the group's members assume the role, not the group.
+
+S3 object ARNs (`arn:aws:s3:::bucket/key`) are evaluated against the bucket's
+policy and the bucket owner's account.
+
+A `can-run-as` edge (PassRole plus a
 compute-creation action) is only drawn when the passed role's trust policy actually
 trusts the relevant compute service principal.
 
@@ -75,7 +91,7 @@ trusts the relevant compute service principal.
 | `Date*` (Equals, LessThan, GreaterThan, and their variants) | supported |
 | `Null` | supported |
 | `...IfExists` suffix | supported |
-| Set qualifiers (`ForAllValues:`, `ForAnyValue:`) | supported |
+| Set qualifiers (`ForAllValues:`, `ForAnyValue:`) | supported; with a negated operator each request value is negated first, as in AWS |
 | Any other operator | reported as unsupported (edge marked conditional, never dropped) |
 
 When a condition key's value is not present in the analysis request context, the

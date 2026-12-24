@@ -60,6 +60,7 @@ class GitHubClient:
     _http: httpx.Client | None = field(default=None, init=False, repr=False)
 
     def __post_init__(self) -> None:
+        self.token = self.token or None  # an empty token is no token
         if self.token is None and not self.dry_run:
             raise GitHubError("set GITHUB_TOKEN or GH_TOKEN to call the GitHub API")
 
@@ -73,9 +74,10 @@ class GitHubClient:
                 "Accept": "application/vnd.github+json",
                 "X-GitHub-Api-Version": "2022-11-28",
                 "User-Agent": "trustmesh",
+                # Never reached without a token: a real run needs one, and a dry run
+                # without one is offline and sends nothing.
+                "Authorization": f"Bearer {self.token}",
             }
-            if self.token:
-                headers["Authorization"] = f"Bearer {self.token}"
             self._http = httpx.Client(
                 base_url=self.api_url.rstrip("/"),
                 headers=headers,

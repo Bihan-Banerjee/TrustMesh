@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from trustmesh.api import create_app
+from trustmesh.api.keys import config_entry
 from trustmesh.ingest.scenarios import build_starter_org
 from trustmesh.store import Database
 
@@ -76,7 +77,10 @@ def test_environment_list_pagination(tmp_path: Path) -> None:
 def test_rate_limit_is_per_api_key(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("TRUSTMESH_API_KEYS", "k1:tenant-a,k2:tenant-b")
+    monkeypatch.setenv(
+        "TRUSTMESH_API_KEYS",
+        f"{config_entry('k1', 'tenant-a')},{config_entry('k2', 'tenant-b')}",
+    )
     monkeypatch.setenv("TRUSTMESH_RATE_LIMIT", "2")
     monkeypatch.setenv("TRUSTMESH_RATE_WINDOW", "60")
     client = _client(tmp_path, "rlkey")

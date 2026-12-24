@@ -35,7 +35,6 @@ def test_hashed_entry_round_trip() -> None:
     assert key.startswith("tm_") and len(key) > 40
     entry = parse_entry(config_entry(key, "team-a"))
     assert entry.tenant == "team-a"
-    assert entry.hashed_in_config
     assert entry.digest == hashlib.sha256(key.encode()).digest()
     assert entry.key_id == hash_key(key)[:12]
 
@@ -54,21 +53,36 @@ def test_malformed_entries_are_rejected(bad: str) -> None:
         parse_entry(bad)
 
 
-def test_plaintext_entries_still_work_but_are_flagged() -> None:
-    ring = load_keyring(
-        Settings(api_keys="old-key:legacy team", api_key="solo:with:colons")
-    )
-    assert ring.plaintext_count == 2
-    legacy = ring.authenticate("old-key")
-    solo = ring.authenticate("solo:with:colons")
-    assert legacy is not None and legacy.tenant == "legacy team"
-    # A lone TRUSTMESH_API_KEY is used whole, exactly as in 1.0.
+@pytest.mark.parametrize(
+    ("settings", "setting"),
+    [
+        ({"api_keys": "zq-old-7:team-a"}, "TRUSTMESH_API_KEYS"),
+        ({"api_keys": f"{config_entry('k', 'a')},zq-bare-7"}, "TRUSTMESH_API_KEYS"),
+        ({"api_key": "zq-solo:with:colons"}, "TRUSTMESH_API_KEY"),
+    ],
+)
+def test_plaintext_entries_are_refused_without_echoing_the_key(
+    settings: dict[str, str], setting: str
+) -> None:
+    with pytest.raises(KeyConfigError) as info:
+        load_keyring(Settings(**settings))
+    message = str(info.value)
+    assert setting in message and "trustmesh keys hash" in message
+    for secret in ("zq-old-7", "zq-bare-7", "zq-solo"):
+        assert secret not in message
+
+
+def test_a_hashed_single_key_belongs_to_the_default_tenant() -> None:
+    ring = load_keyring(Settings(api_key=f"sha256:{hash_key('solo')}"))
+    solo = ring.authenticate("solo")
     assert solo is not None and solo.tenant == "default"
 
 
 def test_same_key_for_two_tenants_is_a_config_error() -> None:
     with pytest.raises(KeyConfigError):
-        load_keyring(Settings(api_keys=f"k:a,{config_entry('k', 'b')}"))
+        load_keyring(
+            Settings(api_keys=f"{config_entry('k', 'a')},{config_entry('k', 'b')}")
+        )
 
 
 def test_authenticate_rejects_wrong_and_empty_keys() -> None:
@@ -104,12 +118,17 @@ def test_hashed_keys_authenticate_and_rotate(
     assert denied.headers["www-authenticate"].startswith("Bearer")
 
 
-def test_require_auth_refuses_to_start_without_keys(
+def test_require_auth_is_the_default() -> None:
+    assert Settings.model_fields["require_auth"].default is True
+
+
+def test_the_default_refuses_to_start_without_keys(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("TRUSTMESH_REQUIRE_AUTH", "true")
-    with pytest.raises(AuthConfigurationError):
+    monkeypatch.delenv("TRUSTMESH_REQUIRE_AUTH")
+    with pytest.raises(AuthConfigurationError) as info:
         _client(tmp_path, "refuse")
+    assert "trustmesh keys generate" in str(info.value)
     # --dev is the explicit local escape hatch.
     assert _client(tmp_path, "dev", dev=True).get("/environments").status_code == 200
 
@@ -124,11 +143,21 @@ def test_require_auth_with_keys_starts(
     assert client.get("/environments", headers={"X-API-Key": "k"}).status_code == 200
 
 
-def test_open_mode_logs_a_deprecation_warning(
+def test_explicit_open_mode_runs_with_a_warning(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _client(tmp_path, "open")
-    assert "api_open_mode_deprecated" in capsys.readouterr().out
+    # TRUSTMESH_REQUIRE_AUTH=false (set for the suite) runs open behind a gateway.
+    client = _client(tmp_path, "open")
+    assert client.get("/environments").status_code == 200
+    assert "api_open_mode" in capsys.readouterr().out
+
+
+def test_dev_mode_runs_open_with_its_own_warning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("TRUSTMESH_REQUIRE_AUTH")
+    assert _client(tmp_path, "devmode", dev=True).get("/environments").status_code == 200
+    assert "api_open_dev_mode" in capsys.readouterr().out
 
 
 def test_redis_backend_requires_url() -> None:
@@ -164,11 +193,22 @@ def test_cli_keys_hash_ignores_a_byte_order_mark(bom: str) -> None:
 
 
 def test_cli_serve_reports_auth_misconfiguration(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TRUSTMESH_REQUIRE_AUTH", "true")
+    monkeypatch.delenv("TRUSTMESH_REQUIRE_AUTH")
+    monkeypatch.delenv("TRUSTMESH_API_KEYS", raising=False)
+    monkeypatch.delenv("TRUSTMESH_API_KEY", raising=False)
     monkeypatch.setenv("TRUSTMESH_DATABASE_URL", "sqlite://")
     result = CliRunner().invoke(cli, ["serve"])
     assert result.exit_code == 1
-    assert "TRUSTMESH_REQUIRE_AUTH" in result.output
+    assert "no API keys are configured" in " ".join(result.output.split())
+
+
+def test_cli_serve_reports_a_plaintext_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TRUSTMESH_API_KEYS", "old-key:team-a")
+    monkeypatch.setenv("TRUSTMESH_DATABASE_URL", "sqlite://")
+    result = CliRunner().invoke(cli, ["serve"])
+    assert result.exit_code == 1
+    output = " ".join(result.output.split())
+    assert "plaintext API key" in output and "old-key" not in output
 
 
 def test_cli_serve_dev_refuses_public_bind() -> None:

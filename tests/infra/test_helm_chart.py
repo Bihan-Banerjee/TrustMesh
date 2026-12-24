@@ -85,7 +85,6 @@ def scaled() -> list[dict[str, Any]]:
         "sqlite-values.yaml",
         "scaled-values.yaml",
         "existing-secrets-values.yaml",
-        "legacy-values.yaml",
     ],
 )
 def test_every_ci_values_file_lints(values: str) -> None:
@@ -276,25 +275,19 @@ def test_config_or_secret_change_rolls_the_pods() -> None:
     assert checksum(base) != checksum(changed)
 
 
-def test_legacy_values_still_work() -> None:
-    docs = render(values="legacy-values.yaml")
-    service = one(docs, "Service", "tm-trustmesh")
-    assert service["spec"]["type"] == "NodePort"
-    assert service["spec"]["ports"][0]["port"] == 8080
-    api = one(docs, "Deployment", "tm-trustmesh")
-    container = api["spec"]["template"]["spec"]["containers"][0]
-    assert container["resources"]["requests"]["cpu"] == "100m"
-
-
-def test_legacy_postgres_url_becomes_the_database_url() -> None:
-    url = "postgresql+psycopg://u:p@db:5432/tm"
-    docs = render(
-        "--set", f"env.TRUSTMESH_DATABASE_URL={url}", values="sqlite-values.yaml"
-    )
-    assert (
-        one(docs, "Secret", "tm-trustmesh")["stringData"]["TRUSTMESH_DATABASE_URL"] == url
-    )
-    assert not by_kind(docs, "PersistentVolumeClaim")
+@pytest.mark.parametrize(
+    ("value", "replacement"),
+    [
+        ("replicaCount=1", "api.replicaCount"),
+        ("service.type=NodePort", "api.service"),
+        ("resources.requests.cpu=100m", "api.resources"),
+        ("env.TRUSTMESH_DATABASE_URL=postgresql+psycopg://u:p@db/tm", "database.url"),
+    ],
+)
+def test_values_from_the_1_2_chart_are_refused(value: str, replacement: str) -> None:
+    message = refused("--set", value)
+    assert "was removed in 2.0" in message
+    assert replacement in message
 
 
 @pytest.mark.parametrize(

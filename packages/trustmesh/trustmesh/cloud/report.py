@@ -15,7 +15,7 @@ from typing import Any
 from trustmesh.azure import analyze_azure, score_azure
 from trustmesh.azure.rbac import normalize_scope
 from trustmesh.gcp import analyze_gcp, score_gcp
-from trustmesh.gcp.iam import PROJECT, SA_PREFIX
+from trustmesh.gcp.iam import PROJECT, binding_email, sa_scope
 from trustmesh.graph.export import to_graphology
 from trustmesh.graph.model import IdentityGraph
 from trustmesh.k8s import analyze_k8s, remove_binding, score_k8s
@@ -50,15 +50,9 @@ def _remove_azure_grant(
 
 
 def _gcp_binding_resource(binding: dict[str, Any]) -> str:
-    raw = binding.get("resource")
-    if not raw:
-        return PROJECT
-    text = str(raw)
-    if text.lower().startswith("serviceaccount:"):
-        return f"{SA_PREFIX}{text.split(':', 1)[1]}"
-    if "@" in text and "/" not in text:
-        return f"{SA_PREFIX}{text}"
-    return PROJECT
+    # The same reading the GCP model uses, so a removal matches the grant it found.
+    email = binding_email(binding.get("resource"))
+    return sa_scope(email) if email is not None else PROJECT
 
 
 def _remove_gcp_grant(export: dict[str, Any], policy_id: str, sid: str) -> dict[str, Any]:

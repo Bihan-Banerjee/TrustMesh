@@ -1,4 +1,4 @@
-{{- include "trustmesh.legacyValues" . }}
+{{- include "trustmesh.rejectLegacyValues" . }}
 {{- range $component := list "api" "worker" }}
 {{- $values := index $.Values $component }}
 {{- $enabled := or (eq $component "api") (include "trustmesh.workerEnabled" $) }}

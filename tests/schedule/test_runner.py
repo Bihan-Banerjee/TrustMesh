@@ -563,3 +563,37 @@ def test_cli_run_error_exit_code(db: Database) -> None:
     )
     code, out = _cli(db, "schedule", "run", item["id"])
     assert code == 1 and "error" in out
+
+
+def test_testing_an_integration_with_the_wrong_key(
+    api: tuple[TestClient, Hooks], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, _ = api
+    body = {"kind": "slack", "name": "sec", "config": SLACK}
+    integration_id = client.post("/integrations", json=body).json()["id"]
+    monkeypatch.setenv("TRUSTMESH_SECRET_KEY", generate_key())
+    response = client.post(f"/integrations/{integration_id}/test")
+    assert response.status_code == 503
+
+
+def test_aws_sources_ingest_with_the_schedule_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from trustmesh.ingest import live_aws
+
+    calls: list[dict[str, Any]] = []
+
+    def fake_ingest(**kwargs: Any) -> str:
+        calls.append(kwargs)
+        return "environment"
+
+    monkeypatch.setattr(live_aws, "ingest_live_aws", fake_ingest)
+    source = {"kind": "aws", "profile": "audit", "region": "eu-west-1"}
+    assert runner._ingest_aws(source, "env-1") == "environment"
+    assert calls == [
+        {"profile": "audit", "region": "eu-west-1", "environment_id": "env-1"}
+    ]
+
+
+def test_serve_without_a_callback(db: Database) -> None:
+    assert runner.serve(db, interval=0.01, max_ticks=1) == 1

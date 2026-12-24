@@ -224,25 +224,23 @@ def test_redis_backend_without_the_redis_extra(monkeypatch: pytest.MonkeyPatch) 
 
 
 def test_auth_states() -> None:
-    open_api = _only(check_auth(_settings()))
+    open_api = _only(check_auth(_settings(require_auth=False)))
     assert open_api.status == "warn"
-    assert "open" in open_api.detail
+    assert "unauthenticated requests" in open_api.detail
 
-    refused = _only(check_auth(_settings(require_auth=True)))
-    assert refused.status == "fail"
+    # Without keys only 'serve' is affected, so it is a warning, not a failure.
+    keyless = _only(check_auth(_settings(require_auth=True)))
+    assert keyless.status == "warn"
+    assert "refuses to start" in keyless.detail
 
-    hashed = _only(
-        check_auth(
-            _settings(api_keys=config_entry("k" * 32, "team-a"), require_auth=True)
-        )
-    )
+    hashed = _only(check_auth(_settings(api_keys=config_entry("k" * 32, "team-a"))))
     assert hashed.status == "ok"
-    assert hashed.detail == "1 key(s) for 1 tenant(s); auth required"
+    assert hashed.detail == "1 key(s) for 1 tenant(s); every request needs one"
     assert "k" * 32 not in hashed.detail
 
     plaintext = _only(check_auth(_settings(api_keys="legacy-key:team-b")))
-    assert plaintext.status == "warn"
-    assert "1 plaintext entry" in plaintext.detail
+    assert plaintext.status == "fail"
+    assert "plaintext API key" in plaintext.detail
     assert "legacy-key" not in plaintext.detail
 
     broken = _only(check_auth(_settings(api_keys="sha256:nothex:team")))
@@ -350,8 +348,8 @@ def test_cli_json_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_cli_exits_1_on_a_failure(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TRUSTMESH_REQUIRE_AUTH", "true")
-    monkeypatch.delenv("TRUSTMESH_API_KEYS", raising=False)
+    # A plaintext key is a configuration error 'serve' would refuse.
+    monkeypatch.setenv("TRUSTMESH_API_KEYS", "legacy-key:team-b")
     monkeypatch.delenv("TRUSTMESH_API_KEY", raising=False)
     result = CliRunner().invoke(cli_app, ["doctor"])
     assert result.exit_code == 1

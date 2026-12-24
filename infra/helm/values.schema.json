@@ -529,22 +529,22 @@
       "type": "integer",
       "minimum": 1,
       "deprecated": true,
-      "description": "Deprecated (1.2 chart): use api.replicaCount."
+      "description": "Removed in 2.0 (1.2 chart; the chart refuses it): use api.replicaCount."
     },
     "service": {
       "type": "object",
       "deprecated": true,
-      "description": "Deprecated (1.2 chart): use api.service."
+      "description": "Removed in 2.0 (1.2 chart; the chart refuses it): use api.service."
     },
     "resources": {
       "type": "object",
       "deprecated": true,
-      "description": "Deprecated (1.2 chart): use api.resources."
+      "description": "Removed in 2.0 (1.2 chart; the chart refuses it): use api.resources."
     },
     "env": {
       "type": "object",
       "deprecated": true,
-      "description": "Deprecated (1.2 chart): use database.url and config.",
+      "description": "Removed in 2.0 (1.2 chart; the chart refuses it): use database.url and config.",
       "additionalProperties": {
         "type": "string"
       }

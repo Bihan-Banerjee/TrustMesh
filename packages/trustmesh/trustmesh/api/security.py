@@ -13,10 +13,10 @@ Authentication (see :mod:`trustmesh.api.keys` for the key formats):
 - With keys configured, every request except the ops endpoints (``/healthz``,
   ``/readyz``, ``/metrics``, ``/version``) and CORS preflight must present a key
   as ``X-API-Key`` or ``Authorization: Bearer <key>``; the key selects the tenant.
-- Without keys the service is **open** and everything is the ``default`` tenant.
-  This is deprecated in 1.x (a warning is logged at startup) unless
-  ``TRUSTMESH_REQUIRE_AUTH=true``, in which case the service refuses to start.
-  2.0.0 makes refusing the default.
+- Without keys the service refuses to start (since 2.0.0). It runs **open**,
+  with everything in the ``default`` tenant and a warning at startup, only in
+  ``--dev`` mode (loopback) or with ``TRUSTMESH_REQUIRE_AUTH=false`` behind a
+  gateway that authenticates every request.
 
 Rate limiting happens *after* authentication, so limits are per key id, and a
 client cannot mint new buckets by sending made-up keys: failed authentications
@@ -266,43 +266,36 @@ def build_limiter(settings: Settings) -> RateLimiter:
 
 
 def check_auth_posture(keyring: KeyRing, settings: Settings, dev: bool = False) -> None:
-    """Refuse or warn about the authentication configuration at startup."""
+    """Refuse or warn about the authentication configuration at startup.
 
-    if not keyring:
-        if settings.require_auth and not dev:
-            raise AuthConfigurationError(
-                "TRUSTMESH_REQUIRE_AUTH is set but no API keys are configured. "
-                "Create one with 'trustmesh keys generate --tenant <name>' and set "
-                "TRUSTMESH_API_KEYS, or run 'trustmesh serve --dev' for local use."
-            )
-        if dev:
-            log.warning(
-                "api_open_dev_mode",
-                message="development mode: the API accepts unauthenticated requests",
-            )
-        else:
-            log.warning(
-                "api_open_mode_deprecated",
-                message=(
-                    "no API keys configured: the API accepts unauthenticated requests. "
-                    "This is deprecated and TrustMesh 2.0 will refuse to start. Set "
-                    "TRUSTMESH_API_KEYS (see 'trustmesh keys generate') or "
-                    "TRUSTMESH_REQUIRE_AUTH=true now."
-                ),
-            )
+    With keys, nothing to do. Without keys the service refuses to start, unless
+    it is ``--dev`` (loopback only) or ``TRUSTMESH_REQUIRE_AUTH=false`` says a
+    gateway in front authenticates every request; both log a warning.
+    """
+
+    if keyring:
         return
-    if keyring.plaintext_count:
-        plaintext_ids = sorted(
-            k.key_id for k in keyring.keys.values() if not k.hashed_in_config
-        )
+    if dev:
         log.warning(
-            "api_plaintext_keys_deprecated",
-            key_ids=plaintext_ids,
-            message=(
-                "plaintext API key entries are deprecated and rejected in 2.0. "
-                "Replace each with its hashed form from 'trustmesh keys hash'."
-            ),
+            "api_open_dev_mode",
+            message="development mode: the API accepts unauthenticated requests",
         )
+        return
+    if settings.require_auth:
+        raise AuthConfigurationError(
+            "no API keys are configured. Create one with 'trustmesh keys generate "
+            "--tenant <name>' and set TRUSTMESH_API_KEYS, or run 'trustmesh serve "
+            "--dev' for local use. Behind a gateway that authenticates every "
+            "request, TRUSTMESH_REQUIRE_AUTH=false runs the API without keys."
+        )
+    log.warning(
+        "api_open_mode",
+        message=(
+            "TRUSTMESH_REQUIRE_AUTH=false and no API keys: the API accepts "
+            "unauthenticated requests. Only run it like this behind a gateway "
+            "that authenticates every request."
+        ),
+    )
 
 
 def install_security(

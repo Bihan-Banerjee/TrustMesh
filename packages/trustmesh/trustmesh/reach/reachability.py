@@ -194,9 +194,8 @@ def _reverse_sensitive_reach(
             continue
         via = _forward_via(source, toward, accessors)
         endpoint = via[-1].dst if via else source
-        access_edge = access_by_node.get(endpoint)
-        if access_edge is None:
-            continue
+        # Every node the walk visited leads back to an accessor: the endpoint is one.
+        access_edge = access_by_node[endpoint]
         findings.append(
             SensitiveAccess(
                 source_id=source,

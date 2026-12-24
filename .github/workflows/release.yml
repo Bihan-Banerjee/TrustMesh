@@ -10,6 +10,14 @@ name: release
 #     gh workflow run release.yml --ref v1.4.0 -f publish=testpypi
 # - PyPI ("pypi" environment, needs approval): final tags from 2.0.0 on.
 #   1.x releases are GitHub-only.
+#
+# From 2.0.0 a tag also publishes, to GitHub Container Registry:
+# - the container image, ghcr.io/<owner>/trustmesh:<version> (and :latest for a
+#   final release), with an SBOM and provenance, signed with cosign (keyless);
+# - the Helm chart, oci://ghcr.io/<owner>/charts/trustmesh, signed the same way.
+# Verify with: cosign verify ghcr.io/<owner>/trustmesh:<version> \
+#   --certificate-identity-regexp 'https://github.com/<owner>/TrustMesh/' \
+#   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
 on:
   push:
@@ -35,6 +43,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.targets.outputs.prerelease }}
+      major: ${{ steps.targets.outputs.major }}
       testpypi: ${{ steps.targets.outputs.testpypi }}
       pypi: ${{ steps.targets.outputs.pypi }}
     steps:
@@ -80,8 +90,12 @@ jobs:
           if [ "$EVENT" = "workflow_dispatch" ] && [ "$REQUESTED" = testpypi ]; then testpypi=true; fi
           if [ "$EVENT" = "push" ] && [ "$prerelease" = false ] && [ "$major" -ge 2 ]; then pypi=true; fi
           echo "prerelease=$prerelease testpypi=$testpypi pypi=$pypi"
-          echo "testpypi=$testpypi" >> "$GITHUB_OUTPUT"
-          echo "pypi=$pypi" >> "$GITHUB_OUTPUT"
+          {
+            echo "prerelease=$prerelease"
+            echo "major=$major"
+            echo "testpypi=$testpypi"
+            echo "pypi=$pypi"
+          } >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -186,13 +200,13 @@ jobs:
 
   install-test:
     name: install and run on ${{ matrix.os }} (python ${{ matrix.python-version }})
-    needs: [python-dist, core-wheels]
+    needs: [verify, python-dist, core-wheels]
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        python-version: ["3.11", "3.13"]
+        python-version: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -207,6 +221,18 @@ jobs:
           merge-multiple: true
       - name: Clean-virtualenv install, CLI, doctor, and serve --ui
         run: python scripts/wheel_smoke.py --dist dist --expect-native --expect-ui
+
+      - name: pipx run, with every extra
+        shell: bash
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          wheel=$(ls dist/trustmesh-*-py3-none-any.whl)
+          # --pre and the local folder: this release's trustmesh-core, not PyPI's.
+          pipx run --pip-args="--pre --find-links dist" --spec "${wheel}[all]" trustmesh version
+          # doctor exits 1 when a check fails on a bare runner; the JSON must still parse.
+          pipx run --pip-args="--pre --find-links dist" --spec "${wheel}[all]" trustmesh doctor --json > doctor.json || true
+          python -c "import json, sys; d = json.load(open('doctor.json')); assert d['version'] == sys.argv[1] and d['checks'], d" "${VERSION}"
 
   frontend:
     name: frontend bundle
@@ -250,6 +276,132 @@ jobs:
         with:
           name: bundle-sbom
           path: trustmesh-*-sbom.cdx.json
+
+  image:
+    name: container image (GHCR, signed)
+    if: github.event_name == 'push' && needs.verify.outputs.major >= 2
+    needs: [verify, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+      PRERELEASE: ${{ needs.verify.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Image name
+        id: name
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/trustmesh" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build for the scan
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: infra/docker/Dockerfile
+          build-args: |
+            VERSION=${{ env.VERSION }}
+            REVISION=${{ github.sha }}
+          load: true
+          tags: trustmesh:scan
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Scan the image (fails on fixable HIGH or CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: trustmesh:scan
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tags
+        id: tags
+        env:
+          IMAGE: ${{ steps.name.outputs.image }}
+        run: |
+          tags="${IMAGE}:${VERSION}"
+          if [ "$PRERELEASE" = false ]; then tags="${tags},${IMAGE}:latest"; fi
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push (SBOM and provenance attached)
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: infra/docker/Dockerfile
+          build-args: |
+            VERSION=${{ env.VERSION }}
+            REVISION=${{ github.sha }}
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          sbom: true
+          provenance: mode=max
+          cache-from: type=gha
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign the image (keyless)
+        env:
+          IMAGE: ${{ steps.name.outputs.image }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: cosign sign --yes "${IMAGE}@${DIGEST}"
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.name.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+  helm-chart:
+    name: Helm chart (GHCR OCI, signed)
+    if: github.event_name == 'push' && needs.verify.outputs.major >= 2
+    needs: [verify, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.17.0
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Package, push, and sign the chart
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          echo "$GH_TOKEN" | helm registry login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
+          echo "$GH_TOKEN" | cosign login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
+          helm lint --strict infra/helm -f infra/helm/ci/sqlite-values.yaml
+          helm package infra/helm --destination chart
+          helm push chart/trustmesh-*.tgz "oci://ghcr.io/${owner}/charts" 2>&1 | tee push.log
+          digest=$(grep -o 'sha256:[0-9a-f]\{64\}' push.log | head -n 1)
+          test -n "$digest"
+          cosign sign --yes "ghcr.io/${owner}/charts/trustmesh@${digest}"
 
   github-release:
     name: create GitHub Release

@@ -155,9 +155,7 @@ def ingest_cloudtrail(
             )
     except typer.BadParameter:
         raise
-    except (ValueError, json.JSONDecodeError, UnicodeDecodeError) as exc:
-        raise typer.BadParameter(f"could not read CloudTrail: {exc}") from exc
-    except Exception as exc:  # credential and permission errors from AWS
+    except Exception as exc:  # bad files, and credential or permission errors from AWS
         raise typer.BadParameter(f"could not read CloudTrail: {exc}") from exc
 
     if access_advisor is not None:

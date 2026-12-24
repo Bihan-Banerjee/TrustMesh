@@ -1,14 +1,16 @@
 """GCP IAM data model, a curated role catalog, and permission evaluation.
 
 Predefined roles are expanded over a curated catalog of the escalation-relevant
-permissions (the same honest-subset approach as the AWS action catalog); custom
-roles are expanded from their ``includedPermissions``. A binding at a scope applies
-to that scope and everything beneath it, so a project-level grant covers every
-service account in the project.
+permissions (the same honest-subset approach as the AWS action catalog), or over a
+generated catalog of every predefined role when ``TRUSTMESH_GCP_ROLES`` names one
+(see :mod:`trustmesh.gcp.catalog`); custom roles are expanded from their
+``includedPermissions``. A binding at a scope applies to that scope and everything
+beneath it, so a project-level grant covers every service account in the project.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -109,15 +111,9 @@ class GcpModel:
         return self.grant_for(member, permission, resource) is not None
 
     def holds_custom_role(self, member: str) -> bool:
-        for binding in self.bindings_for(member):
-            role = self.roles.get(binding.role_id)
-            if (
-                role is not None
-                and role.role_id not in _PREDEFINED
-                and not role.grants_all
-            ):
-                return True
-        return False
+        """Whether ``member`` holds a custom role, the only kind that can be updated."""
+
+        return any(is_custom_role(b.role_id) for b in self.bindings_for(member))
 
     def is_owner(self, member: str) -> bool:
         for binding in self.bindings_for(member):
@@ -125,6 +121,16 @@ class GcpModel:
             if role is not None and role.grants_all:
                 return True
         return False
+
+
+def is_custom_role(role_id: str) -> bool:
+    """Custom roles live under a project or organization; predefined ones do not.
+
+    ``projects/<p>/roles/<r>`` and ``organizations/<o>/roles/<r>`` are custom;
+    ``roles/<r>`` is predefined and cannot be changed with ``iam.roles.update``.
+    """
+
+    return role_id.startswith(("projects/", "organizations/")) and "/roles/" in role_id
 
 
 def sa_scope(email: str) -> str:
@@ -157,13 +163,16 @@ def _sa_email(member: str) -> str | None:
     return None
 
 
-def parse_gcp_export(export: dict[str, Any]) -> GcpModel:
+def parse_gcp_export(
+    export: dict[str, Any], catalog: Mapping[str, frozenset[str]] | None = None
+) -> GcpModel:
     """Parse a ``gcloud ... get-iam-policy`` style export into a model.
 
     Accepts optional ``role_definitions`` (custom roles with ``includedPermissions``)
     and ``service_accounts`` (known SA emails), and a per-binding ``resource`` naming
     a service account (``serviceAccount:<email>`` or a bare email) for SA-scoped
-    grants; bindings default to project scope.
+    grants; bindings default to project scope. ``catalog`` (by default the one
+    ``TRUSTMESH_GCP_ROLES`` names) adds every predefined role it lists.
     """
 
     project_id = str(export.get("project_id", "unknown"))
@@ -175,6 +184,15 @@ def parse_gcp_export(export: dict[str, Any]) -> GcpModel:
             permissions=frozenset(permissions),
             grants_all=role_id in _GRANTS_ALL,
         )
+    if catalog is None:
+        from trustmesh.gcp.catalog import load_catalog
+
+        catalog = load_catalog()
+    for role_id, granted in catalog.items():
+        if role_id in _GRANTS_ALL:
+            continue
+        known = roles[role_id].permissions if role_id in roles else frozenset()
+        roles[role_id] = GcpRole(role_id=role_id, permissions=known | granted)
     for raw in export.get("role_definitions", []):
         rid = str(raw["id"])
         roles[rid] = GcpRole(
@@ -208,12 +226,28 @@ def parse_gcp_export(export: dict[str, Any]) -> GcpModel:
     )
 
 
-def _binding_resource(raw: Any, service_accounts: set[str]) -> str:
+def binding_email(raw: Any) -> str | None:
+    """The service account a binding's ``resource`` names, if it names one.
+
+    Accepts ``serviceAccount:<email>``, a bare email, and the resource path
+    ``projects/<p>/serviceAccounts/<email>`` that gcloud and the IAM API use.
+    Anything else (no resource, or a project) is a project-level binding.
+    """
+
     if not raw:
+        return None
+    text = str(raw).strip()
+    email = _sa_email(text)
+    if email is None and "/serviceaccounts/" in text.lower():
+        email = text.rsplit("/", 1)[1]
+    if email is None and "@" in text and "/" not in text:
+        email = text
+    return email or None
+
+
+def _binding_resource(raw: Any, service_accounts: set[str]) -> str:
+    email = binding_email(raw)
+    if email is None:
         return PROJECT
-    text = str(raw)
-    email = _sa_email(text) or (text if "@" in text and "/" not in text else None)
-    if email is not None:
-        service_accounts.add(email)
-        return sa_scope(email)
-    return PROJECT
+    service_accounts.add(email)
+    return sa_scope(email)

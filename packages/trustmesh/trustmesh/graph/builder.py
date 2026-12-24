@@ -555,6 +555,33 @@ def _assume_edges_for_role(
     if not role.trust_policy:
         return
     seen: set[str] = set()
+
+    def add(
+        src: str, account: str, ctx: RequestContext, stmt: Statement, ref: StatementRef
+    ) -> bool:
+        result = evaluate_conditions(stmt.conditions, ctx)
+        if result.blocked:
+            return False
+        denied, deny_unproven = _trust_deny(role, src, account, ctx)
+        if denied:
+            return False
+        seen.add(src)
+        gating = list(dict.fromkeys([*result.unproven, *deny_unproven]))
+        graph.add_edge(
+            PermissionEdge(
+                src=src,
+                dst=role.identity_id,
+                verb=EdgeVerb.CAN_ASSUME,
+                action="sts:AssumeRole",
+                confidence=EdgeConfidence.CONDITIONAL
+                if result.conditional or deny_unproven
+                else EdgeConfidence.PROVEN,
+                granted_by=[ref],
+                gating_conditions=gating,
+            )
+        )
+        return True
+
     for stmt in role.trust_policy:
         if stmt.effect is not Effect.ALLOW:
             continue
@@ -564,71 +591,77 @@ def _assume_edges_for_role(
             policy_id=f"{role.identity_id}::trust", sid=stmt.sid, kind="trust"
         )
         for assumer in _resolve_trust_principals(stmt.principals, index):
-            if assumer.identity_id == role.identity_id:
+            if assumer.identity_id == role.identity_id or assumer.identity_id in seen:
                 continue
-            if assumer.identity_id in seen:
-                continue
-            result = evaluate_conditions(stmt.conditions, _ctx_for(env, assumer, context))
-            if result.blocked:
-                continue
-            seen.add(assumer.identity_id)
-            graph.add_edge(
-                PermissionEdge(
-                    src=assumer.identity_id,
-                    dst=role.identity_id,
-                    verb=EdgeVerb.CAN_ASSUME,
-                    action="sts:AssumeRole",
-                    confidence=EdgeConfidence.CONDITIONAL
-                    if result.conditional
-                    else EdgeConfidence.PROVEN,
-                    granted_by=[ref],
-                    gating_conditions=list(result.unproven),
-                )
-            )
-        # External principals (another account's root, or the public) can also
-        # be trusted. They become external source nodes so the cross-account
-        # assume surface shows up as a real inbound edge.
+            ctx = _ctx_for(env, assumer, context)
+            add(assumer.identity_id, assumer.account, ctx, stmt, ref)
+        # External principals (another account's root or role, or the public)
+        # can also be trusted. They become external source nodes so the
+        # cross-account assume surface shows up as a real inbound edge.
         for entry in stmt.principals:
             external = _external_principal(entry, index)
-            if external is None:
+            if external is None or external[0] in seen:
                 continue
             node_id, account, label = external
-            if node_id in seen:
+            if add(node_id, account, _external_context(env, account, context), stmt, ref):
+                _ensure_external_node(graph, node_id, account, label)
+
+
+def _names_principal(entries: list[str], node_id: str, account: str) -> bool:
+    """Whether a policy principal list names this principal: by its id, by its
+    account root, or with ``*``."""
+
+    root = f"arn:aws:iam::{account}:root" if account else None
+    return any(entry in ("*", node_id) or entry == root for entry in entries)
+
+
+def _trust_deny(
+    role: Identity, src: str, account: str, context: RequestContext
+) -> tuple[bool, tuple[str, ...]]:
+    """Whether a Deny in the role's trust policy stops ``src`` assuming it.
+
+    Returns ``(True, ())`` when a deny surely applies. Otherwise the unproven
+    conditions of denies that might apply: they leave the edge conditional, as
+    in a data perimeter that denies callers outside the organization.
+    """
+
+    unproven: list[str] = []
+    for stmt in role.trust_policy:
+        if stmt.effect is not Effect.DENY:
+            continue
+        if not any(action_match(p, "sts:AssumeRole") for p in stmt.actions):
+            continue
+        if stmt.not_principals:
+            if _names_principal(stmt.not_principals, src, account):
                 continue
-            result = evaluate_conditions(
-                stmt.conditions, _external_context(env, account, context)
-            )
-            if result.blocked:
-                continue
-            seen.add(node_id)
-            _ensure_external_node(graph, node_id, account, label)
-            graph.add_edge(
-                PermissionEdge(
-                    src=node_id,
-                    dst=role.identity_id,
-                    verb=EdgeVerb.CAN_ASSUME,
-                    action="sts:AssumeRole",
-                    confidence=EdgeConfidence.CONDITIONAL
-                    if result.conditional
-                    else EdgeConfidence.PROVEN,
-                    granted_by=[ref],
-                    gating_conditions=list(result.unproven),
-                )
-            )
+        elif not _names_principal(stmt.principals, src, account):
+            continue
+        result = evaluate_conditions(stmt.conditions, context)
+        if result.blocked:
+            continue
+        if not result.conditional:
+            return True, ()
+        unproven.extend(result.unproven)
+    return False, tuple(unproven)
 
 
 def _resolve_trust_principals(principals: list[str], index: _Index) -> list[Identity]:
+    """The modeled users and roles a trust statement names.
+
+    Groups are not principals: IAM rejects a group ARN in a trust policy, and
+    ``*`` or an account root never lets a group assume a role (its members do).
+    """
+
     resolved: list[Identity] = []
     for entry in principals:
         if entry == "*":
-            return list(index.identities)
+            resolved = list(index.identities)
+            break
         if entry.endswith(":root"):
-            parts = entry.split(":")
-            account = parts[4] if len(parts) >= 5 else ""
-            resolved.extend(index.by_account.get(account, []))
+            resolved.extend(index.by_account.get(_arn_account(entry), []))
         elif entry in index.by_arn:
             resolved.append(index.by_arn[entry])
-    return resolved
+    return [i for i in resolved if i.type in (IdentityType.USER, IdentityType.ROLE)]
 
 
 _PUBLIC_NODE = "external:public"
@@ -651,14 +684,17 @@ def _external_principal(entry: str, index: _Index) -> tuple[str, str, str] | Non
         return None
     if entry == "*":
         return _PUBLIC_NODE, "", "public (any principal)"
+    account = _arn_account(entry)
     if entry.endswith(":root"):
-        account = _arn_account(entry)
         if index.by_account.get(account):
             return None  # modeled internally; handled by regular resolution
         return entry, account, f"external account {account}"
-    if entry in index.by_arn:
-        return None
-    return None
+    if entry in index.by_arn or not entry.startswith("arn:") or not account:
+        return None  # a modeled identity, or not an ARN that names an account
+    if index.by_account.get(account):
+        return None  # an identity of a modeled account that this scan did not see
+    # A specific principal (a role or user ARN) in an account outside the scan.
+    return entry, account, f"external principal {entry}"
 
 
 def _ensure_external_node(
@@ -742,12 +778,12 @@ def _resource_policy_edges_for_resource(
             if external is None:
                 continue
             node_id, account, label = external
-            _ensure_external_node(graph, node_id, account, label)
             result = evaluate_conditions(
                 stmt.conditions, _external_context(env, account, context)
             )
             if result.blocked:
                 continue
+            _ensure_external_node(graph, node_id, account, label)
             graph.add_edge(
                 PermissionEdge(
                     src=node_id,

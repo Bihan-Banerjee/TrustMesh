@@ -132,3 +132,43 @@ def test_redact_url() -> None:
     assert redact_url("redis://:pw@host:6379/0") == "redis://:***@host:6379/0"
     assert redact_url("rediss://user:pw@host/1") == "rediss://user:***@host/1"
     assert redact_url("redis://host:6379") == "redis://host:6379"
+
+
+def test_worker_rejects_invalid_settings(
+    fake_queue: RedisJobQueue, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TRUSTMESH_MAX_BODY_BYTES", "not-a-number")
+    result = CliRunner().invoke(cli, ["worker", "--burst"])
+    assert result.exit_code == 1
+    assert "invalid TRUSTMESH_* configuration" in result.output
+
+
+def test_worker_refuses_an_old_schema(
+    fake_queue: RedisJobQueue, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import trustmesh.store as store
+
+    def outdated(url: str) -> Database:
+        raise store.SchemaOutOfDateError(url, ["runs.kind"])
+
+    monkeypatch.setattr(store, "Database", outdated)
+    result = CliRunner().invoke(cli, ["worker", "--burst"])
+    assert result.exit_code == 1
+    assert "alembic upgrade head" in result.output
+
+
+def test_worker_serves_metrics_and_stays_quiet_when_idle(
+    fake_queue: RedisJobQueue, db: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import prometheus_client
+
+    served: list[int] = []
+    monkeypatch.setattr(
+        prometheus_client, "start_http_server", lambda port, registry: served.append(port)
+    )
+    monkeypatch.setenv("TRUSTMESH_WORKER_ISOLATION", "thread")
+    result = CliRunner().invoke(cli, ["worker", "--burst", "--metrics-port", "9464"])
+    assert result.exit_code == 0, result.output
+    assert served == [9464]
+    assert "metrics on :9464/metrics" in result.output
+    assert "processed:" not in result.output

@@ -18,7 +18,7 @@ _TOKEN_SECRETS = "type=kubernetes.io/service-account-token"
 def _client_module() -> Any:
     try:
         import kubernetes
-    except ImportError as exc:  # pragma: no cover - exercised without the extra
+    except ImportError as exc:
         raise ImportError(
             "live Kubernetes ingestion needs the 'k8s' extra: pip install 'trustmesh[k8s]'"
         ) from exc

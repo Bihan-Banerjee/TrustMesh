@@ -54,6 +54,11 @@ def _member_iam(session: Any, account_id: str, partner: str | None = None) -> No
         region_name="us-east-1",
     ).client("iam")
     iam.create_user(UserName="dev")
+    # A managed policy, so the merged environment carries each account's policies.
+    reader = iam.create_policy(
+        PolicyName="reader", PolicyDocument=_doc("Allow", "s3:Get*")
+    )
+    iam.attach_user_policy(UserName="dev", PolicyArn=reader["Policy"]["Arn"])
     iam.put_user_policy(
         UserName="dev",
         PolicyName="self-attach",
@@ -314,7 +319,9 @@ def test_scanner_policy_and_stackset_agree() -> None:
             continue
         name = service + "." + call.replace("_", "")
         assert name in allowed or name == "s3.listbuckets", name
-    for op in re.findall(r'"(list_[a-z_]+|get_[a-z_]+_policy)"', source):
+    for client, op in re.findall(r'\b(iam|kms)\.get_paginator\("([a-z_]+)"\)', source):
+        assert f"{client}.{op.replace('_', '')}" in allowed, op
+    for op in re.findall(r'"(list_[a-z]+_policies|get_[a-z]+_policy)"', source):
         assert "iam." + op.replace("_", "") in allowed, op
     org_policy = json.loads((permissions / "aws-org-reader.json").read_text("utf-8"))
     org_actions = {a.lower() for a in org_policy["Statement"][0]["Action"]}

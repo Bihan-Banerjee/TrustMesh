@@ -74,11 +74,11 @@ TrustMesh uses [Semantic Versioning](https://semver.org/).
   - `infra/helm/Chart.yaml`.
 
   `tests/test_version_consistency.py` enforces it.
-- **Release cadence:**
-  - a roadmap phase is a minor release (`1.N.0`);
-  - a fix between phases is a patch release (`1.N.x`).
-- **Breaking changes** land as opt-in settings with deprecation warnings during 1.x
-  and become defaults only in the next major release.
+- **Release cadence:** new features are a minor release (`2.N.0`), and a fix
+  between them is a patch release (`2.N.x`).
+- **Breaking changes** land as opt-in settings with deprecation warnings during a
+  major series, and become defaults only in the next major release. The 1.x
+  deprecations became the 2.0 defaults (see `docs/migration-2.0.md`).
 
 To cut a release:
 
@@ -99,11 +99,16 @@ The `release` workflow then:
    abi3 `trustmesh-core` wheel for each platform (manylinux x86_64 and aarch64,
    musllinux x86_64, macOS x86_64 and arm64, Windows x64) plus its sdist;
 2. installs them into clean virtualenvs on Linux, Windows, and macOS with Python
-   3.11 and 3.13, and exercises the CLI, `doctor`, and `serve --ui`;
+   3.11, 3.12, and 3.13, exercises the CLI, `doctor`, and `serve --ui`, and runs
+   `trustmesh[all]` through `pipx run`;
 3. creates the GitHub Release, with notes from the matching changelog section and
    a build-provenance attestation for every asset;
 4. publishes to TestPyPI for a pre-release tag (`X.Y.Zrc1`), and to PyPI for a
-   final tag from 2.0.0 on.
+   final tag from 2.0.0 on;
+5. from 2.0.0 on, pushes the container image to `ghcr.io/<owner>/trustmesh` (the
+   version tag, and `latest` for a final release) with an SBOM and provenance,
+   and the Helm chart to `oci://ghcr.io/<owner>/charts`, both signed with cosign
+   (keyless).
 
 A TestPyPI dry run of an existing tag:
 
@@ -124,6 +129,26 @@ first upload, a maintainer must:
    - repository `TrustMesh`;
    - workflow `release.yml`;
    - the matching environment name.
+3. **Enable GitHub Pages** for the documentation site: Settings, Pages, Source:
+   GitHub Actions. Until then the `docs` workflow builds the site but skips the
+   deploy.
+
+## Documentation
+
+The site is built with MkDocs Material from `docs/` (`mkdocs.yml`). Most guides
+include sections of the README, marked with `<!-- --8<-- [start:name] -->` and
+`[end:name]`, so the README stays the single source. The CLI and API reference
+pages are generated:
+
+```bash
+python -m pip install -e ".[api,docs]"
+python scripts/gen_docs.py            # regenerate docs/reference/
+mkdocs serve                          # preview at http://127.0.0.1:8000
+mkdocs build --strict                 # what CI runs
+```
+
+`tests/test_docs.py` fails when a reference page is stale or an included section
+is missing.
 
 ## Style
 

@@ -26,12 +26,15 @@ class Settings(BaseSettings):
     service_name: str = "trustmesh"
     log_level: str = "INFO"
 
-    # Authentication and multi-tenancy. Entries are "sha256:<hex>:tenant" (preferred,
-    # see `trustmesh keys generate`) or the deprecated plaintext "key:tenant".
+    # Authentication and multi-tenancy. Entries are "sha256:<hex>:tenant" (see
+    # `trustmesh keys generate`); TRUSTMESH_API_KEY is one "sha256:<hex>" entry for
+    # the default tenant. Plaintext keys were removed in 2.0.0.
     api_key: str | None = None
     api_keys: str = ""
-    # Refuse to start without API keys. Opt-in in 1.x; the default in 2.0.0.
-    require_auth: bool = False
+    # Refuse to start without API keys (the default since 2.0.0). Set false only
+    # behind a gateway that authenticates every request; `serve --dev` is the way
+    # to run open locally.
+    require_auth: bool = True
 
     # Edge protections.
     max_body_bytes: int = Field(default=5_000_000, ge=0)
@@ -106,27 +109,6 @@ class Settings(BaseSettings):
                 "or runs still being worked on would be failed as abandoned"
             )
         return self
-
-    def api_key_map(self) -> dict[str, str]:
-        """``plaintext key -> tenant`` for the deprecated plaintext entries only.
-
-        Kept for 1.x compatibility. Hashed ``sha256:`` entries are not included
-        (their key is unknown by design); the service authenticates through
-        :func:`trustmesh.api.keys.load_keyring`, which handles both forms.
-        """
-
-        keys: dict[str, str] = {}
-        for pair in self.api_keys.split(","):
-            pair = pair.strip()
-            if not pair or pair.startswith("sha256:"):
-                continue
-            key, _, tenant = pair.partition(":")
-            key = key.strip()
-            if key:
-                keys[key] = tenant.strip() or "default"
-        if self.api_key and not self.api_key.startswith("sha256:"):
-            keys.setdefault(self.api_key, "default")
-        return keys
 
 
 def get_settings() -> Settings:

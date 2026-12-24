@@ -402,6 +402,8 @@ def parse_document(value: Any, what: str, model: IacModel) -> dict[str, Any] | N
             return None
         if isinstance(parsed, dict):
             return parsed
+        model.note(f"{what}: policy document is not a JSON object")
+        return None
     model.note(
         f"{what}: policy document is not known at plan time; its grants are not analyzed"
     )

@@ -124,7 +124,9 @@ def _llm_report(report: dict[str, Any], grounded: str, model: str) -> str:
         client = anthropic.Anthropic()
         response = client.messages.create(
             model=model,
-            max_tokens=1500,
+            # Opus 5 thinks by default and thinking counts toward max_tokens, so a
+            # small cap could cut the summary off mid-sentence.
+            max_tokens=16000,
             system=_SYSTEM_PROMPT,
             messages=[
                 {
@@ -147,5 +149,10 @@ def _llm_report(report: dict[str, Any], grounded: str, model: str) -> str:
             _template_report(report, grounded) + "\n\n<!-- LLM refused; used template -->"
         )
 
+    if response.stop_reason == "max_tokens":
+        return (
+            _template_report(report, grounded)
+            + "\n\n<!-- LLM output was truncated; used template -->"
+        )
     text = "".join(block.text for block in response.content if block.type == "text")
     return text.strip() or _template_report(report, grounded)

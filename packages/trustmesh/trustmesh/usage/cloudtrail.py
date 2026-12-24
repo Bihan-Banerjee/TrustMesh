@@ -58,7 +58,7 @@ def principal_of(identity: dict[str, Any]) -> tuple[str, str]:
         account = str(identity.get("accountId", ""))
         return (f"arn:aws:iam::{account}:root" if account else arn), ""
     if kind in {"AssumedRole", "FederatedUser"}:
-        issuer = identity.get("sessionContext", {}).get("sessionIssuer", {})
+        issuer = _mapping(_mapping(identity.get("sessionContext")).get("sessionIssuer"))
         return str(issuer.get("arn") or arn), arn
     if kind == "AWSAccount":
         # A principal in another account (cross-account AssumeRole): only the
@@ -92,6 +92,11 @@ def _references(params: Any, depth: int = 0) -> Iterator[str]:
                 yield from _references(item, depth + 1)
 
 
+def _mapping(value: Any) -> dict[str, Any]:
+    # CloudTrail writes null for absent nested objects (sessionContext, assumedRoleUser).
+    return value if isinstance(value, dict) else {}
+
+
 def event_from_record(record: dict[str, Any]) -> UsageEvent | None:
     """Turn one CloudTrail record into a usage event, or None to skip it."""
 
@@ -107,12 +112,12 @@ def event_from_record(record: dict[str, Any]) -> UsageEvent | None:
     response = record.get("responseElements") or {}
     target = new_session = ""
     source_identity = str(
-        identity.get("sessionContext", {}).get("sourceIdentity", "") or ""
+        _mapping(identity.get("sessionContext")).get("sourceIdentity") or ""
     )
     if action.split(":", 1)[1].lower() in _ASSUME and isinstance(params, dict):
         target = str(params.get("roleArn", ""))
         if isinstance(response, dict):
-            new_session = str(response.get("assumedRoleUser", {}).get("arn", "") or "")
+            new_session = str(_mapping(response.get("assumedRoleUser")).get("arn") or "")
             source_identity = str(response.get("sourceIdentity") or source_identity)
         source_identity = str(params.get("sourceIdentity") or source_identity)
     refs = tuple(dict.fromkeys(_references(params)))
@@ -145,7 +150,8 @@ def records_from_document(data: Any) -> Iterator[dict[str, Any]]:
             yield from records_from_document(event)
     elif "CloudTrailEvent" in data:
         raw = data["CloudTrailEvent"]
-        yield json.loads(raw) if isinstance(raw, str) else raw
+        # LookupEvents nests the record as a JSON string; anything but an object is skipped.
+        yield from records_from_document(json.loads(raw) if isinstance(raw, str) else raw)
     elif "eventName" in data:
         yield data
 

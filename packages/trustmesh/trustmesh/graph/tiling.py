@@ -60,14 +60,12 @@ def _select(
             seeds = sorted(nodes, key=lambda k: -len(adj.get(k, set())))
         max_depth = 1
 
+    # Seeds are distinct keys of ``nodes``: the focus is checked by the caller.
     included: set[str] = set()
     queue: deque[tuple[str, int]] = deque()
-    for seed in seeds:
-        if len(included) >= limit:
-            break
-        if seed in nodes and seed not in included:
-            included.add(seed)
-            queue.append((seed, 0))
+    for seed in seeds[:limit]:
+        included.add(seed)
+        queue.append((seed, 0))
 
     while queue and len(included) < limit:
         node, depth = queue.popleft()

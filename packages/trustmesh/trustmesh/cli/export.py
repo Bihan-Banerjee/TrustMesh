@@ -142,7 +142,7 @@ def _push(
             raise typer.BadParameter(str(exc)) from None
         try:
             import boto3
-        except ImportError:  # pragma: no cover - boto3 ships with the aws extra
+        except ImportError:
             raise typer.BadParameter(
                 "--push needs boto3: pip install 'trustmesh[aws]'"
             ) from None

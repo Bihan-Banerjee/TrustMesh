@@ -46,8 +46,14 @@ def test_license_is_an_spdx_expression_with_the_file() -> None:
 def test_project_urls() -> None:
     urls = PROJECT["urls"]
     assert {"Homepage", "Documentation", "Changelog", "Issues", "Source"} <= urls.keys()
+    assert urls["Documentation"] == "https://bihan-banerjee.github.io/TrustMesh/"
     for url in [*urls.values(), *CORE["urls"].values()]:
-        assert url.startswith("https://github.com/Bihan-Banerjee/TrustMesh"), url
+        assert url.startswith(
+            (
+                "https://github.com/Bihan-Banerjee/TrustMesh",
+                "https://bihan-banerjee.github.io/TrustMesh/",
+            )
+        ), url
 
 
 def test_supported_pythons_agree_everywhere() -> None:
@@ -65,7 +71,8 @@ def test_supported_pythons_agree_everywhere() -> None:
 
 def test_all_extra_covers_every_user_extra() -> None:
     extras = PROJECT["optional-dependencies"]
-    user_extras = set(extras) - {"all", "dev", "bench"}
+    # Contributor tooling, not features: dev (tests), bench (charts), docs (site).
+    user_extras = set(extras) - {"all", "dev", "bench", "docs"}
     (requirement,) = extras["all"]
     match = re.fullmatch(r"trustmesh\[([a-z0-9_,-]+)\]", requirement)
     assert match, requirement

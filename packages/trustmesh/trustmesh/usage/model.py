@@ -13,7 +13,6 @@ so a trail is read once with ``trustmesh ingest cloudtrail`` and reused by
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -140,10 +139,6 @@ class UsageIndex:
         self.events.append(event)
         self._records = None
 
-    def extend(self, events: Iterable[UsageEvent]) -> None:
-        self.events.extend(events)
-        self._records = None
-
     def finalize(self) -> UsageIndex:
         """Sort events by time and widen the window to cover them."""
 
@@ -185,9 +180,6 @@ class UsageIndex:
 
     def principals(self) -> set[str]:
         return {e.principal for e in self.events} | {p for p, _ in self.services}
-
-    def by_principal(self, principal: str) -> Iterator[UsageEvent]:
-        return (e for e in self.events if e.principal == principal and not e.denied)
 
     def summary(self) -> dict[str, Any]:
         records = self.records()

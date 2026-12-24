@@ -292,9 +292,7 @@ def _nodes(
     shade: Shade,
     samples: _Samples,
 ) -> None:
-    idx = np.nonzero(proj.visible)[0]
-    if idx.size == 0:
-        return
+    idx = np.nonzero(proj.visible)[0]  # render_frame returns early when none are
     depth = proj.depth[idx]
     r_px = np.maximum(scene.node_radius[idx] * proj.focal / depth, 0.75)
     cx, cy = proj.xy[idx, 0], proj.xy[idx, 1]

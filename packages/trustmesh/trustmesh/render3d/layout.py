@@ -184,13 +184,12 @@ def _repulsion(pos: FloatArray) -> FloatArray:
     return _repulsion_grid(pos)
 
 
-def _pairwise_push(a: FloatArray, b: FloatArray, same: bool) -> FloatArray:
-    """Sum over ``b`` of k^2 / d along (a - b), for each point of ``a``."""
+def _self_push(a: FloatArray) -> FloatArray:
+    """Sum over the other points of k^2 / d along (a_i - a_j), for each point."""
 
-    delta = a[:, None, :] - b[None, :, :]
+    delta = a[:, None, :] - a[None, :, :]
     dist2 = np.einsum("ijk,ijk->ij", delta, delta)
-    if same:
-        np.fill_diagonal(dist2, np.inf)
+    np.fill_diagonal(dist2, np.inf)
     dist2 = np.maximum(dist2, 1e-4)
     force: npt.NDArray[np.float64] = np.einsum("ijk,ij->ik", delta, 1.0 / dist2)
     return force
@@ -242,7 +241,7 @@ def _repulsion_grid(pos: FloatArray) -> FloatArray:
         )
         same = len(near_cells) == 1
         if same:
-            out[members] += _pairwise_push(pos[members], pos[members], True)
+            out[members] += _self_push(pos[members])
         else:
             push = pos[members][:, None, :] - pos[near_members][None, :, :]
             dist2 = np.einsum("ijk,ijk->ij", push, push)

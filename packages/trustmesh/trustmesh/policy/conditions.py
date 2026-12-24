@@ -173,23 +173,21 @@ def _apply_set_semantics(
     policy_values: list[str],
     ctx_values: tuple[str, ...],
 ) -> ConditionOutcome:
-    def matches(ctx_value: str) -> bool:
-        return any(base(policy_value, ctx_value) for policy_value in policy_values)
+    def holds(ctx_value: str) -> bool:
+        # A negated operator holds for one request value when that value matches
+        # none of the policy values (AWS negates per value, then applies the set
+        # qualifier): ForAnyValue:StringNotEquals on aws:TagKeys is true when any
+        # requested key is outside the listed ones.
+        hit = any(base(policy_value, ctx_value) for policy_value in policy_values)
+        return not hit if negative else hit
 
     if qualifier == "ForAllValues":
-        result = all(matches(v) for v in ctx_values)
-    elif qualifier == "ForAnyValue":
-        result = any(matches(v) for v in ctx_values)
-    elif negative:
-        # Default semantics for a negative operator: no context value may match.
-        result = not any(matches(v) for v in ctx_values)
-        return ConditionOutcome.TRUE if result else ConditionOutcome.FALSE
+        result = all(holds(v) for v in ctx_values)
+    elif qualifier == "ForAnyValue" or not negative:
+        result = any(holds(v) for v in ctx_values)
     else:
-        # Default semantics for a positive operator: at least one value matches.
-        result = any(matches(v) for v in ctx_values)
-
-    if negative and qualifier:
-        result = not result
+        # A negated operator without a qualifier: no request value may match.
+        result = all(holds(v) for v in ctx_values)
     return ConditionOutcome.TRUE if result else ConditionOutcome.FALSE
 
 

@@ -116,6 +116,9 @@ def _parse_principal(value: Any) -> list[str]:
         for principal_type, entries in value.items():
             for entry in _scalar_or_list(entries):
                 if principal_type == "AWS":
+                    # IAM reads a bare account id as that account's root.
+                    if len(entry) == 12 and entry.isdigit():
+                        entry = f"arn:aws:iam::{entry}:root"
                     principals.append(entry)
                 else:
                     principals.append(f"{principal_type}:{entry}")
