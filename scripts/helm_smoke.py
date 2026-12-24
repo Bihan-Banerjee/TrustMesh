@@ -51,6 +51,13 @@ CHART = ROOT / "infra" / "helm"
 NAMESPACE = "trustmesh-smoke"
 RELEASE = "tm"
 SAFE_PREFIXES = ("kind-", "k3d-trustmesh")
+MIGRATIONS = ROOT / "packages" / "trustmesh" / "trustmesh" / "migrations" / "versions"
+
+
+def head_revision() -> str:
+    """The newest migration's revision id (files are numbered, ``0004_schedules.py``)."""
+    return max(p.stem for p in MIGRATIONS.glob("[0-9][0-9][0-9][0-9]_*.py"))
+
 
 POSTGRES = """
 apiVersion: v1
@@ -331,7 +338,7 @@ def main() -> int:
             "--tail",
             "5",
         )
-        assert "0003_run_jobs" in logs, logs
+        assert head_revision() in logs, logs
         ok("migrate init containers ran (one migrated, the rest found nothing to do)")
 
         exercise(cluster, key, "redis")

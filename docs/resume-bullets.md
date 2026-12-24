@@ -23,7 +23,9 @@ write-ups. The numbers come from the demo environment and the benchmarks in
   a CI pipeline with SARIF, SBOM, and dependency auditing.
 - Made it pipeline-ready: a CI policy gate emitting SARIF for GitHub code scanning,
   continuous drift monitoring with webhook alerts, and cross-validation against AWS
-  Access Analyzer and last-accessed data, over a 254-test, strictly typed codebase.
+  Access Analyzer and last-accessed data, over a 1,280-test, strictly typed codebase
+  at 100% line and branch coverage, published to PyPI with native wheels for six
+  platforms.
 - Delivered a React WebGL frontend (Sigma.js explorer with graph tiling, a
   react-three-fiber 3D attack-path replay, a command palette, grouped findings, a
   remediation dashboard, and a temporal drift timeline).

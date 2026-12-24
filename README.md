@@ -105,9 +105,9 @@ it measures by re-running the analysis.
 | Native matcher throughput vs. Python reference | ~4.9x |
 | What-if: incremental rebuild vs. full re-analysis | ~2x faster |
 | Full analysis scales roughly linearly in environment size | see `benchmarks/` |
-| Escalation techniques modeled | 16 AWS + Azure and GCP vectors |
+| Escalation techniques modeled | 36: 16 AWS, 5 GCP, 2 Azure, 8 Kubernetes, 5 cross-cloud federation bridges |
 | Remediation on the demo org | 6 escalation paths to 0 (100%) with 4 targeted edits |
-| Tests | 254 (pytest + Hypothesis + Rust) |
+| Tests | 1,280 (pytest + Hypothesis + Rust), 100% line and branch coverage |
 
 Reproduce with `python benchmarks/run.py` (writes `matcher.png`, `scale.png`,
 `whatif.png`) and `pwsh scripts/demo.ps1`.
@@ -162,17 +162,24 @@ Offline, the sample picker in the top bar switches between three bundled
 reports: the starter org, the starter org with its CloudTrail sample applied, and
 the EKS + IRSA federated scenario (`?sample=usage` or `?sample=federated`).
 <!-- --8<-- [end:ui] -->
+
 ## Install
 
 <!-- --8<-- [start:install] -->
 
-From a release (1.x releases are on GitHub; PyPI starts with 2.0):
+TrustMesh needs Python 3.11 or newer and is on PyPI from 2.0 (1.x releases are
+GitHub Releases only):
 
 ```bash
-pip install "trustmesh[all]"                 # from 2.0 on PyPI
+pip install "trustmesh[all]"                  # everything
+pipx install "trustmesh[all]"                 # or as an isolated command
 pip install trustmesh-*.whl trustmesh_core-*.whl   # 1.x: wheels from a GitHub Release
 trustmesh doctor                              # what is installed and working
 ```
+
+The container image is `ghcr.io/bihan-banerjee/trustmesh` and the Helm chart is
+`oci://ghcr.io/bihan-banerjee/charts/trustmesh`, both signed with cosign; the
+Deploying section covers them.
 
 The `trustmesh` wheel is pure Python and runs anywhere. `trustmesh-core` (the
 `native` extra) adds the Rust matcher; without it TrustMesh uses an identical
@@ -183,12 +190,14 @@ pure-Python implementation. Pick only the extras you need:
 | `native` | the Rust matcher (several times faster on large environments) |
 | `api` | `trustmesh serve`, the HTTP API and the bundled web console |
 | `graph` | NetworkX graph export |
-| `aws`, `azure`, `gcp` | read-only live ingestion from each cloud |
+| `aws`, `azure`, `gcp`, `k8s` | read-only live ingestion from each cloud and from a Kubernetes cluster |
 | `redis`, `prod` | the durable job queue, shared rate limits, Postgres drivers |
 | `otel` | OpenTelemetry tracing |
 | `llm` | the LLM-assisted stakeholder report |
 | `tui` | `trustmesh graph render` and `trustmesh tui`: the 3D graph and the interactive terminal UI (numpy, Textual) |
+| `github` | `trustmesh remediate --open-pr` and the sticky pull-request comment |
 | `all` | all of the above |
+| `docs` | builds this documentation site (not part of `all`) |
 <!-- --8<-- [end:install] -->
 
 ## Quick start (from source)
@@ -591,6 +600,7 @@ replicas are safe. The API has the same operations per tenant: `/schedules`
 delete, `POST /integrations/{id}/test`). With Helm, set `scheduler.enabled`,
 `secrets.existingSecret` and an external database.
 <!-- --8<-- [end:schedules] -->
+
 ### Exports and compliance mapping
 
 <!-- --8<-- [start:exports] -->
@@ -626,6 +636,7 @@ met. The same mapping is in every report (`compliance`), in the HTML export, in
 the terminal UI (key `0`), and at `GET /environments/{id}/compliance` and
 `GET /environments/{id}/export?format=...`.
 <!-- --8<-- [end:exports] -->
+
 ### The terminal UI
 
 <!-- --8<-- [start:tui] -->
@@ -916,25 +927,32 @@ any other context.
 packages/core        Rust extension (PyO3): IAM action/ARN matching
 packages/trustmesh   Python package
   config.py          centralized, validated settings (TRUSTMESH_* env)
-  ir/ ingest/        canonical schema, fixtures, synthetic generator, live AWS (boto3), Azure/GCP
-  policy/            evaluator, condition engine, action catalog, matching seam
-  graph/ reach/      graph builder, incremental rebuild, tiling, reachability, techniques
+  cli/               the Typer commands, one module per command group
+  ir/ ingest/        canonical schema, fixtures, synthetic generator, live AWS (one account or a whole Organization), Azure, GCP, Kubernetes
+  policy/ data/      evaluator, condition engine, the generated AWS action catalog, escalation annotations, matching seam
+  graph/ reach/      graph builder, incremental rebuild, tiling, reachability, techniques, reach queries
   risk/ narrative/   scoring, confidence, preconditions, deterministic + LLM explanations
   remediate/         recommender, what-if simulator, diff + pull-request artifacts
-  azure/ gcp/        Azure RBAC and GCP IAM evaluation and escalation detection
+  azure/ gcp/ k8s/   Azure RBAC, GCP IAM, and Kubernetes RBAC evaluation and escalation detection
+  federate/          one graph across clouds: EKS IRSA and Pod Identity, aws-auth, GKE and AKS workload identity
   cloud/             multi-cloud report builder + measured cloud remediation
+  iac/               Terraform plan and CloudFormation template scanning, with source locations
+  usage/             CloudTrail ingestion: used, unused, and exercised edges
   validate/          Access Analyzer reconciliation, last-accessed analysis
-  monitor/           attack-surface drift detection and notifiers
-  formats/           SARIF output
-  render3d/          terminal 3D rendering: layout, camera, rasterizer, text and pixel encoders
+  monitor/ schedule/ drift detection, scheduled scans, and the alert integrations
+  formats/ compliance/   SARIF, OCSF, ASFF, CSV, Markdown, HTML, JUnit, Splunk HEC; CIS and NIST mappings
+  github/            pull requests and the sticky PR comment over the GitHub REST API
+  render3d/ tui/     terminal 3D rendering (layout, camera, rasterizer, encoders) and the Textual app
   snapshots/         temporal drift and the attack-surface timeline
-  api/ worker/ store/ obs/   FastAPI (middleware, problem+json), async jobs, tenant-scoped persistence, metrics/logs/tracing
+  api/ worker/ store/ obs/   FastAPI (middleware, problem+json), the Redis job queue and worker, tenant-scoped persistence, metrics/logs/tracing
   migrations/        Alembic database migrations (shipped in the package; `trustmesh db upgrade`)
+  ui_static/         the built web console, served by `trustmesh serve --ui`
 frontend             React + Vite + Sigma.js + react-three-fiber
 infra                Terraform vulnerable org, container image and compose stack, Helm chart, Grafana dashboard
 scenarios            CTF scenarios with golden verified paths
 benchmarks           scale, matcher, and what-if benchmarks
-docs                 architecture and evaluation-logic notes
+docs                 the MkDocs site: guides, CLI and API reference, architecture, evaluation logic
+action.yml           the GitHub Action
 ```
 
 ## How it works
@@ -952,6 +970,50 @@ path when it reaches an admin-equivalent identity or grants admin to a principal
 already controls. Every edge carries the statement ids that permitted it, which is
 what makes the findings explainable and the remediations exact.
 <!-- --8<-- [end:how-it-works] -->
+
+## Project status
+
+<!-- --8<-- [start:status] -->
+
+TrustMesh 2.0 is the first stable series. As of 2.0.2:
+
+- **Published:** `trustmesh` and `trustmesh-core` on PyPI (native wheels for
+  Linux x86_64 and aarch64, musl Linux, macOS on Intel and Apple silicon, and
+  Windows), the container image and Helm chart on GHCR, and GitHub Releases with
+  an SBOM and build-provenance attestations.
+- **Tested:** 1,280 tests (pytest, Hypothesis, and Rust), 100% line and
+  branch coverage of the Python package, mypy strict, and ruff. Before each
+  release, the built wheels are installed and run on Linux, macOS, and Windows
+  with Python 3.11, 3.12, and 3.13, and CI runs the Compose stack and the Helm
+  chart end to end on a kind cluster.
+- **Stable interfaces:** the CLI, the report, SARIF, and export formats, the HTTP
+  API, and the `TRUSTMESH_*` settings follow SemVer: anything breaking waits for
+  3.0, behind a deprecation warning in 2.x first.
+- **Known limits:** listed in
+  [docs/PROJECT.md](https://github.com/Bihan-Banerjee/TrustMesh/blob/main/docs/PROJECT.md#limitations-and-known-gaps).
+<!-- --8<-- [end:status] -->
+
+## Roadmap
+
+<!-- --8<-- [start:roadmap] -->
+
+Planned work, roughly in order of value. Nothing here is promised for a specific
+release.
+
+| Area | Next |
+| --- | --- |
+| AWS coverage | Turn the escalation methods the catalog already annotates into graph edges: `iam:CreatePolicyVersion` and `iam:SetDefaultPolicyVersion`, `iam:AddUserToGroup`, `lambda:UpdateFunctionCode` on an existing function, and `ec2:AssociateIamInstanceProfile` on a running instance. |
+| Azure | Deny assignments, Entra ID directory roles and application permissions, and PIM eligible assignments. |
+| GCP | IAM Conditions on bindings, deny policies, and organization-policy constraints. |
+| Kubernetes | Workload-to-node escapes (privileged pods, `hostPath`, `hostPID`) as edges, and admission policies (Pod Security, Kyverno, Gatekeeper) that block a path. |
+| Scale | Cache built graphs between tile requests and runs of one snapshot, move path enumeration into the Rust core, and re-scan only what changed. |
+| Console and API | Single sign-on (OIDC) for the web console, with read-only and admin roles inside a tenant. |
+| Shift left | A pre-commit hook for `trustmesh iac`, so a plan is checked before it is pushed. |
+| Maintenance | Move the docs site off Material for MkDocs before its end of life (May 2027), to its successor Zensical. |
+
+Ideas and requests are welcome as
+[GitHub issues](https://github.com/Bihan-Banerjee/TrustMesh/issues).
+<!-- --8<-- [end:roadmap] -->
 
 ## Releases, changelog, and security
 

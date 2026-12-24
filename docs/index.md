@@ -5,6 +5,7 @@ TrustMesh finds privilege-escalation paths across AWS, Azure, GCP and Kubernetes
 - New here? Start with [Install](install.md) and the [Quick start](quickstart.md).
 - Upgrading from 1.x? Read [Migrating to 2.0](migration-2.0.md).
 - Looking for a flag? See the [CLI reference](reference/cli.md).
+- What is stable, and what comes next? See [Status and roadmap](roadmap.md).
 
 ## Highlights
 

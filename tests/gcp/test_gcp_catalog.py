@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 import types
 from pathlib import Path
@@ -331,5 +332,7 @@ def test_cli_reports_a_bad_saved_response(
         ["catalog", "gcp-roles", "--from", str(saved), "-o", str(tmp_path / "c.json")],
     )
     assert result.exit_code == 2
-    # Rich wraps the error box; compare the words.
-    assert message in " ".join(result.output.replace("│", " ").split())
+    # Rich wraps the error box and may color it (macOS runners force color);
+    # drop the escape codes and the box border, then compare the words.
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", result.output).replace("│", " ")
+    assert message in " ".join(plain.split())

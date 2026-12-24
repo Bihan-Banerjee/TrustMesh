@@ -19,6 +19,25 @@ Every pull request that changes `packages/` must add an entry under
 
 ## [Unreleased]
 
+### Fixed
+
+- CI on `master` passes again. The Helm smoke test now expects the newest
+  database migration rather than `0003_run_jobs`. The test for a malformed saved
+  GCP response strips color codes before comparing, since macOS runners force
+  color. And a new worker test covers a fetch whose reclaimed jobs fill every
+  free slot, which the 100% coverage gate needs on Linux runners.
+
+### Changed
+
+- Documentation: the README has a "Project status" and a "Roadmap" section, also on the docs
+  site as "Status and roadmap". The install section covers pipx, the GHCR image
+  and the Helm chart. The extras table adds `k8s`, `github` and `docs`. The
+  package layout lists every subpackage, and the measured results count all 36
+  techniques across clouds.
+- `docs/PROJECT.md`: the scope, limitations and "What could be added next"
+  sections now match 2.0, including the AWS escalation methods that are
+  annotated but not yet modeled as graph edges.
+
 ## [2.0.2] - 2026-12-24
 
 The v2.0.1 tag never published either: its install test could not install

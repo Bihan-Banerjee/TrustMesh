@@ -159,6 +159,29 @@ def test_fetch_waits_no_longer_than_the_next_retry(
     assert worker._fetch(burst=False) == []
 
 
+def test_fetch_skips_the_read_when_reclaimed_jobs_fill_every_slot(
+    db: Database, queue: RedisJobQueue, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    worker = Worker(db, queue, fast_config())
+    free = worker._free_slots()
+    stale = [
+        JobMessage(
+            run_id=f"run-{i}",
+            environment_id="starter-org",
+            kind="analyze",
+            message_id=f"{i}-0",
+        )
+        for i in range(free)
+    ]
+    monkeypatch.setattr(queue, "reclaim", lambda *args: list(stale))
+
+    def no_read(*args: Any) -> list[JobMessage]:
+        raise AssertionError("read must not run when reclaim filled the slots")
+
+    monkeypatch.setattr(queue, "read", no_read)
+    assert worker._fetch(burst=False) == stale
+
+
 def test_a_handler_error_is_logged_and_left_for_redelivery(
     db: Database, queue: RedisJobQueue
 ) -> None:

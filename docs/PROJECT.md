@@ -77,8 +77,11 @@ What TrustMesh covers today:
 - AWS IAM: users, roles, groups, federated and service principals; managed and
   inline policies; resource-based policies; trust (assume-role) policies;
   permission boundaries; and service control policies (SCPs).
-- A documented subset of AWS actions and services (`iam`, `s3`, `lambda`, `ec2`,
-  `sts`, `kms`, `secretsmanager`, and more), expandable through a data file.
+- AWS Organizations: OUs, SCPs at every level of the hierarchy, and resource
+  control policies (RCPs), ingested across every member account.
+- The full AWS action catalog (every action, generated from AWS's Service
+  Authorization Reference), with a separate, curated file that marks which
+  actions matter for escalation.
 - A broad set of condition operators (string, numeric, date, IP/CIDR, ARN, Bool,
   Null, plus the `IfExists` and `ForAllValues`/`ForAnyValue` qualifiers).
 - Sixteen published privilege-escalation techniques (the Rhino Security Labs
@@ -145,9 +148,10 @@ What is intentionally out of scope (today):
   but its escalation reasoning covers a curated set of those actions. On Azure and
   GCP it models a documented subset. Anything it does not understand is surfaced as
   "unproven", never silently asserted.
-- Azure data-plane actions and deny assignments, and GCP conditional bindings and
-  organization-policy constraints, are not yet modeled; coverage focuses on the
-  control plane and the primary escalation vectors of each cloud.
+- Azure deny assignments, Entra ID directory roles and PIM eligibility, and GCP
+  conditional bindings, deny policies, and organization-policy constraints are not
+  yet modeled (Azure data actions are); coverage focuses on the control plane and
+  the primary escalation vectors of each cloud.
 - It does not change your cloud. Remediations are produced as diffs, patches, and
   PR artifacts for a human to apply.
 
@@ -382,18 +386,19 @@ check run every view in a real browser in CI.
 
 ## Limitations and known gaps
 
-- Static analysis only. It reasons about what policies permit, not about live
-  activity. It will flag a path that is allowed even if no one has ever used it
-  (which is usually what you want), and it cannot see controls enforced only at
-  runtime.
+- Static analysis first. It reasons about what policies permit. CloudTrail, when
+  you supply it, only reorders findings (used, unused, exercised); a path is
+  flagged even if no one has ever used it (which is usually what you want), and
+  controls enforced only at runtime are invisible to it.
 - Partial per-cloud coverage. The AWS action catalogue is complete, but the
   escalation techniques, the condition operators, the Azure action set, and the GCP
   role-to-permission catalog are documented subsets.
   Anything unsupported is surfaced as unproven or left out of the catalog, so you are
   never misled, but you may need to extend a catalog for full coverage of a specific
   service.
-- Multi-cloud, with AWS deepest. AWS IAM, Azure RBAC, and GCP Cloud IAM each have a
-  native evaluator and escalation detector; AWS additionally has cross-account and
+- Multi-cloud, with AWS deepest. AWS IAM, Azure RBAC, GCP Cloud IAM, and
+  Kubernetes RBAC each have a native evaluator and escalation detector; AWS
+  additionally has cross-account and
   public modeling, the remediation what-if simulator over the IR, temporal
   snapshots, and the full web pipeline. Azure and GCP focus on the control plane and
   the primary escalation vectors and render through the shared report.
@@ -401,9 +406,14 @@ check run every view in a real browser in CI.
   depth-first search is bounded by a maximum depth and a per-source cap, which on a
   pathologically dense graph can truncate before every path is enumerated. Real,
   sparse environments are unaffected, and the compiled core is the scale path.
-- The web API has optional API-key authentication with per-tenant scoping, but it
-  is still designed to run locally or behind your own gateway; terminate TLS (and
-  ideally mutual TLS) at a reverse proxy before exposing it to the internet.
+- The web API requires API keys (hashed, per tenant) by default since 2.0, and
+  the console signs in with a key rather than through single sign-on. It does not
+  terminate TLS itself: put it behind an ingress or reverse proxy (ideally with
+  mutual TLS) before exposing it to the internet.
+- Of the published AWS escalation methods, a few are recognized in the catalog's
+  escalation annotations but not yet turned into graph edges: creating or
+  reverting a managed-policy version, adding a user to a privileged group, and
+  taking over an existing function's code. See the roadmap below.
 - The LLM summary, when enabled, depends on an external service and is explicitly
   labelled; the deterministic template is the default.
 
@@ -456,7 +466,8 @@ check run every view in a real browser in CI.
   in behaviour is caught immediately.
 - Type checking (mypy strict) and linting (ruff) on the whole package, plus
   TypeScript strict mode and a production build for the frontend.
-- The full suite currently has 254 passing tests, including an edge-case suite that
+- The full suite has 1,280 tests (1,275 pytest and Hypothesis, 5 Rust) at 100%
+  line and branch coverage of the Python package, including an edge-case suite that
   runs empty and degenerate inputs through the whole pipeline, and a conformance test
   that proves incremental what-if matches a full rebuild. See
   `docs/frontend-contract.md` for the UI data contract and the memory note
@@ -622,13 +633,26 @@ gate (uploading its SARIF), an axe accessibility check, and a Lighthouse budget.
 
 ## What could be added next
 
-Mutual TLS termination at a gateway; live ingestion for Azure and GCP (the shapes
-the CLI already accepts); Azure data-plane actions and deny assignments, and GCP
-conditional bindings and organization-policy constraints; a frontend cloud selector
-so the console loads the Azure and GCP reports the API already serves; graph caching
-so repeated tile requests on a large environment do not rebuild; a Grafana dashboard
-over the Prometheus metrics; and generating a real GitHub pull request from
-``remediate --pr`` rather than the on-disk artifacts.
+Most of the earlier list has shipped: live Azure, GCP and Kubernetes ingestion,
+the console's Azure and GCP upload, the Grafana dashboard, and real GitHub pull
+requests from ``remediate --open-pr``. What remains, in rough order of value:
+
+- **AWS coverage:** turn the escalation methods the catalog already annotates into
+  graph edges: ``iam:CreatePolicyVersion`` and ``iam:SetDefaultPolicyVersion``,
+  ``iam:AddUserToGroup``, ``lambda:UpdateFunctionCode`` on an existing function,
+  and ``ec2:AssociateIamInstanceProfile`` on a running instance.
+- **Azure and GCP depth:** Azure deny assignments, Entra ID directory roles and
+  app permissions, and PIM eligible assignments; GCP IAM Conditions, deny
+  policies, and organization-policy constraints.
+- **Kubernetes:** workload-to-node escapes (privileged pods, ``hostPath``,
+  ``hostPID``) as edges, and admission policies (Pod Security, Kyverno,
+  Gatekeeper) that block a path.
+- **Scale:** cache built graphs between tile requests and runs of one snapshot,
+  move path enumeration into the Rust core, and re-scan only what changed.
+- **Product:** single sign-on (OIDC) for the console with read-only and admin
+  roles inside a tenant, and a pre-commit hook for ``trustmesh iac``.
+
+The README's "Roadmap" section is the maintained copy of this list.
 
 ---
 

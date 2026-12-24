@@ -76,4 +76,5 @@ nav:
       - Evaluation logic: evaluation-logic.md
       - Frontend contract: frontend-contract.md
       - Project overview: PROJECT.md
+  - Status and roadmap: roadmap.md
   - Changelog: changelog.md
