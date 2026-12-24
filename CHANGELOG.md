@@ -19,11 +19,24 @@ Every pull request that changes `packages/` must add an entry under
 
 ## [Unreleased]
 
+## [2.0.2] - 2026-12-24
+
+The v2.0.1 tag never published either: its install test could not install
+`trustmesh[all]`. 2.0.2 is the first PyPI release of the 2.x series and carries
+everything listed under 2.0.1 and 2.0.0.
+
+### Fixed
+
+- The `gcp` extra (and so `all`) named a package that does not exist,
+  `google-cloud-resourcemanager`, so `pip install "trustmesh[gcp]"` and
+  `pip install "trustmesh[all]"` always failed. It now requires
+  `google-cloud-resource-manager`, which provides
+  `google.cloud.resourcemanager_v3`.
+
 ## [2.0.1] - 2026-12-24
 
 The v2.0.0 tag never published: its release run failed in the test suite, so
-nothing reached PyPI, GHCR or GitHub Releases. 2.0.1 is the first PyPI release
-of the 2.x series and carries everything listed under 2.0.0.
+nothing reached PyPI, GHCR or GitHub Releases.
 
 ### Fixed
 
@@ -1385,7 +1398,8 @@ First tagged release. It captures everything built up to this point.
 - 1.0.0 is intended for local use or behind an authenticating gateway that
   terminates TLS. See `SECURITY.md` for the supported deployment posture.
 
-[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v2.0.1...HEAD
+[Unreleased]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v2.0.2...HEAD
+[2.0.2]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v2.0.0rc1...v2.0.0
 [2.0.0rc1]: https://github.com/Bihan-Banerjee/TrustMesh/compare/v1.16.1...v2.0.0rc1
