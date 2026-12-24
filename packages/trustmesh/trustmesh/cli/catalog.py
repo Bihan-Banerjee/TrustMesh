@@ -142,9 +142,10 @@ def update(
     total = sum(len(s["actions"]) for s in fresh["services"].values())
     console.print(
         f"wrote {escape(str(out))}: {len(fresh['services'])} services, {total} actions "
-        f"({len(changes['added'])} added, {len(changes['removed'])} removed vs the loaded catalog)"
+        f"({len(changes['added'])} added, {len(changes['removed'])} removed vs the loaded catalog)",
+        soft_wrap=True,
     )
-    console.print(f"use it with: TRUSTMESH_CATALOG={escape(str(out))}")
+    console.print(f"use it with: TRUSTMESH_CATALOG={escape(str(out))}", soft_wrap=True)
 
 
 @catalog_app.command("gcp-roles")
@@ -196,6 +197,7 @@ def gcp_roles(
     out.write_text(json.dumps(catalog, indent=2) + "\n", encoding="utf-8", newline="\n")
     console.print(
         f"wrote {escape(str(out))}: {len(catalog['roles'])} of "
-        f"{catalog['roles_scanned']} roles grant an escalation-relevant permission"
+        f"{catalog['roles_scanned']} roles grant an escalation-relevant permission",
+        soft_wrap=True,
     )
-    console.print(f"use it with: {CATALOG_ENV}={escape(str(out))}")
+    console.print(f"use it with: {CATALOG_ENV}={escape(str(out))}", soft_wrap=True)

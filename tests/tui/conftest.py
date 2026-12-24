@@ -39,5 +39,10 @@ def pilot(fn: Callable[..., Coroutine[Any, Any, None]]) -> Callable[..., None]:
 
 
 @pytest.fixture
-def snap_compare(request: pytest.FixtureRequest, tmp_path: Path) -> Callable[..., bool]:
+def snap_compare(
+    request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Callable[..., bool]:
+    # Snapshots are stored in color; a NO_COLOR in the caller's shell would
+    # render them grayscale and fail every comparison.
+    monkeypatch.delenv("NO_COLOR", raising=False)
     return make_compare(request, tmp_path)

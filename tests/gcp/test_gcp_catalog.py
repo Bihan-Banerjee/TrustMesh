@@ -280,13 +280,17 @@ runner = CliRunner()
 def test_cli_builds_from_a_saved_response(tmp_path: Path) -> None:
     saved = tmp_path / "roles-list.json"
     saved.write_text(json.dumps([STORAGE, KEYS]), encoding="utf-8")
-    out = tmp_path / "catalog.json"
+    # A long path, like a CI runner's temp dir, must not wrap the summary or
+    # split the copy-paste line across lines.
+    deep = tmp_path / ("d" * 70)
+    deep.mkdir()
+    out = deep / "catalog.json"
     result = runner.invoke(
         app, ["catalog", "gcp-roles", "--from", str(saved), "-o", str(out)]
     )
     assert result.exit_code == 0, result.output
     assert "1 of 2 roles" in result.output
-    assert CATALOG_ENV in result.output
+    assert f"{CATALOG_ENV}={out}" in result.output
     assert json.loads(out.read_text(encoding="utf-8"))["roles_scanned"] == 2
 
 

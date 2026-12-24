@@ -2,8 +2,8 @@ apiVersion: v2
 name: trustmesh
 description: Graph-based cloud IAM privilege-escalation analyzer (API, job worker, optional Redis)
 type: application
-version: 2.0.0
-appVersion: "2.0.0"
+version: 2.0.1
+appVersion: "2.0.1"
 kubeVersion: ">=1.25.0-0"
 home: https://github.com/Bihan-Banerjee/TrustMesh
 sources:
