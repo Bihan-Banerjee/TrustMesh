@@ -47,7 +47,7 @@ describe("AuditLog", () => {
 
     click(button(container, "Next"));
     await flush();
-    expect(fetchMock.mock.calls.at(-1)![0]).toBe("http://api.test/audit?limit=50&offset=50");
+    expect(fetchMock.mock.calls[fetchMock.mock.calls.length - 1][0]).toBe("http://api.test/audit?limit=50&offset=50");
     expect(container.textContent).toContain("page 2 of 3");
 
     change(container.querySelector('input[type="search"]'), "401");

@@ -395,7 +395,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: terraform init && terraform plan -out plan.out && terraform show -json plan.out > plan.json
-      - uses: Bihan-Banerjee/TrustMesh@v1.16.0
+      - uses: Bihan-Banerjee/TrustMesh@v1.16.1
         with:
           command: iac-terraform          # or check (environment JSON), iac-cfn
           target: plan.json

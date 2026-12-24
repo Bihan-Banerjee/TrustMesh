@@ -18,6 +18,27 @@ Every pull request that changes `packages/` must add an entry under
 
 ## [Unreleased]
 
+## [1.16.1] - 2026-12-23
+
+The `v1.16.0` tag has no GitHub Release: its release run failed while building
+the web console. 1.16.1 carries everything in 1.16.0.
+
+### Fixed
+
+- The web console build failed on a test that used `Array.prototype.at`, which
+  the ES2020 type library does not declare. Local checks had passed because
+  TypeScript also loaded `@types` from a `node_modules` folder above the
+  repository; `typeRoots` now limits it to the frontend's own, so local checks
+  match CI.
+- The dependency audit in CI failed on pytest (PYSEC-2026-1845). The suite now
+  runs on pytest 9.0.3 or later. The TUI snapshot tests no longer use
+  pytest-textual-snapshot, whose syrupy pin held pytest below 9; a small fixture
+  in `tests/tui/snapshots.py` compares the same SVGs, and `--snapshot-update` still
+  rewrites them.
+- CI no longer installs the `bench` extra: matplotlib only draws optional
+  benchmark charts, and its Pillow dependency has an advisory with no fixed
+  release yet (CVE-2026-137940). The benchmark results JSON is still uploaded.
+
 ## [1.16.0] - 2026-12-22
 
 ### Added

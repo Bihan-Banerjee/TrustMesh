@@ -50,7 +50,9 @@ jobs:
           # The toolcache Python ships an old setuptools that pip-audit flags.
           python -m pip install --upgrade pip setuptools
           python -m pip install maturin
-          python -m pip install -e ".[dev,graph,api,bench,aws,prod,tui]"
+          # No `bench` extra: matplotlib only draws optional benchmark charts, and
+          # its Pillow dependency would put an unshipped package in the audit below.
+          python -m pip install -e ".[dev,graph,api,aws,prod,tui]"
 
       - name: Build native core
         run: |
@@ -113,14 +115,12 @@ jobs:
           python benchmarks/run.py --quick
           python benchmarks/compare.py --correctness-only
 
-      - name: Upload benchmark charts
+      - name: Upload benchmark results
         if: always() && matrix.primary
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: benchmarks
-          path: |
-            benchmarks/results.json
-            benchmarks/*.png
+          path: benchmarks/results.json
           if-no-files-found: warn
 
   platforms:

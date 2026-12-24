@@ -1,4 +1,4 @@
-"""SVG snapshots of every view (pytest-textual-snapshot).
+"""SVG snapshots of every view (see tests/tui/snapshots.py).
 
 Update them on purpose with ``pytest tests/tui --snapshot-update`` and review the
 diff; the 3D canvas uses a fixed seed, so frames are deterministic.
@@ -15,8 +15,6 @@ from tests.tui.conftest import STARTER
 from trustmesh.tui.app import SCREENS, TrustMeshApp, screen_key
 from trustmesh.tui.source import FileSource
 from trustmesh.views import build_view
-
-pytest.importorskip("pytest_textual_snapshot")
 
 
 @pytest.mark.parametrize(

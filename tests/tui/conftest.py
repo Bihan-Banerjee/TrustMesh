@@ -10,6 +10,7 @@ import pytest
 
 pytest.importorskip("textual")
 
+from tests.tui.snapshots import make_compare
 from trustmesh.tui.source import FileSource
 from trustmesh.views import ReportView, build_view
 
@@ -35,3 +36,8 @@ def pilot(fn: Callable[..., Coroutine[Any, Any, None]]) -> Callable[..., None]:
         asyncio.run(fn(*args, **kwargs))
 
     return run
+
+
+@pytest.fixture
+def snap_compare(request: pytest.FixtureRequest, tmp_path: Path) -> Callable[..., bool]:
+    return make_compare(request, tmp_path)
